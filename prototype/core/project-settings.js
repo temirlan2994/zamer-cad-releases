@@ -4,7 +4,7 @@ export const PROJECT_UNITS = Object.freeze({
   m: Object.freeze({ factor: 1000, label: "м" }),
 });
 
-export const PROJECT_PRINT_SCALES = ["fit", "20", "50", "100", "150", "200"];
+export const PROJECT_PRINT_SCALES = ["fit", "1", "2", "5", "10", "20", "25", "50", "75", "100", "150", "200", "250", "500", "1000", "2000", "5000"];
 
 export const DEFAULT_MEASUREMENT_SETTINGS = Object.freeze({
   unit: "mm", precision: 0, anglePrecision: 0, areaPrecision: 2, printScale: "fit",

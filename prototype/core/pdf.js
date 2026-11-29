@@ -1,3 +1,4 @@
+import { normalizePlotSettings } from "./project-toolkit.js";
 import { ANNOTATION_LINE_SPACING, annotationTextLines, annotationTextWidth, leaderAppearance, leaderElbowPoint, leaderFrameSize, leaderPlanPath, leaderTextHeight, textBlockLayout } from "./annotation-text.js";
 import { arcGeometry, entityBounds, normalizeAnglePositive, transformBlockPoint } from "./geometry.js";
 import { entitySize } from "./blocks.js";
@@ -12,7 +13,7 @@ const PT_PER_MM = 72 / 25.4;
 const A4 = { width: 210 * PT_PER_MM, height: 297 * PT_PER_MM };
 const MARGIN = 30;
 const PLOT_TOP = 106;
-const PLOT_BOTTOM = 70;
+const PLOT_BOTTOM = 114;
 const PLOT_INSET = 34;
 const IMAGE_SCALE = 3;
 const JPEG_QUALITY = 0.88;
@@ -179,16 +180,24 @@ function fitScale(area, width, height) {
   return Math.min((area.width - PLOT_INSET * 2) / width, (area.height - PLOT_INSET * 2) / height);
 }
 
-export function pdfPlotLayout(bounds, scaleMode = "fit") {
+function plotPaper(options) {
+  const sizes = { A4: [210, 297], A3: [297, 420], A2: [420, 594] };
+  const [width, height] = sizes[normalizePlotSettings(options).paper];
+  return { width: width * PT_PER_MM, height: height * PT_PER_MM };
+}
+
+export function pdfPlotLayout(bounds, scaleMode = "fit", options = {}) {
   const plotWidth = Math.max(10, (bounds?.maxX ?? 1000) - (bounds?.minX ?? 0));
   const plotHeight = Math.max(10, (bounds?.maxY ?? 1000) - (bounds?.minY ?? 0));
-  const portrait = pagePlotArea(A4);
-  const landscapePage = { width: A4.height, height: A4.width };
+  const portraitPage = plotPaper(options);
+  const portrait = pagePlotArea(portraitPage);
+  const landscapePage = { width: portraitPage.height, height: portraitPage.width };
   const landscape = pagePlotArea(landscapePage);
   const portraitScale = fitScale(portrait, plotWidth, plotHeight);
   const landscapeScale = fitScale(landscape, plotWidth, plotHeight);
-  const useLandscape = landscapeScale > portraitScale * 1.02;
-  const page = useLandscape ? landscapePage : A4;
+  const orientation = normalizePlotSettings(options).orientation;
+  const useLandscape = orientation === "landscape" || (orientation === "auto" && landscapeScale > portraitScale * 1.02);
+  const page = useLandscape ? landscapePage : portraitPage;
   const area = useLandscape ? landscape : portrait;
   const maximumScale = useLandscape ? landscapeScale : portraitScale;
   const requested = scaleMode === "fit" ? null : Number(scaleMode);
@@ -197,7 +206,7 @@ export function pdfPlotLayout(bounds, scaleMode = "fit") {
   }
   const scale = requested === null ? Math.min(maximumScale, PT_PER_MM) : PT_PER_MM / requested;
   if (scale > maximumScale * (1 + 1e-9)) {
-    throw new Error(`Чертёж не помещается на A4 в масштабе 1:${requested}. Выберите меньший масштаб или «Вписать в лист».`);
+    throw new Error(`Чертёж не помещается на ${normalizePlotSettings(options).paper} в масштабе 1:${requested}. Включите разбиение, выберите меньший масштаб или «Вписать в лист».`);
   }
   const middleX = ((bounds?.minX ?? 0) + (bounds?.maxX ?? 1000)) / 2;
   const middleY = ((bounds?.minY ?? 0) + (bounds?.maxY ?? 1000)) / 2;
@@ -205,6 +214,52 @@ export function pdfPlotLayout(bounds, scaleMode = "fit") {
     page, area, ratio: PT_PER_MM / scale, fitted: requested === null,
     view: { scale, panX: area.x + area.width / 2 - middleX * scale, panY: area.y + area.height / 2 - middleY * scale },
   };
+}
+
+/** Exact-scale tiles share 10 mm of geometry at adjoining edges. */
+export function pdfPlotSheets(bounds, scaleMode = "fit", options = {}) {
+  const settings = normalizePlotSettings(options);
+  if (!settings.tiled || scaleMode === "fit" || !bounds) return [pdfPlotLayout(bounds, scaleMode, settings)];
+  const ratio = Number(scaleMode);
+  if (!(ratio > 0 && Number.isFinite(ratio))) throw new Error("Укажите масштаб листа");
+  const scale = PT_PER_MM / ratio;
+  const width = Math.max(10, bounds.maxX - bounds.minX), height = Math.max(10, bounds.maxY - bounds.minY);
+  function grid(orientation) {
+    const layout = pdfPlotLayout(bounds, "fit", { ...settings, orientation });
+    const spanX = (layout.area.width - PLOT_INSET * 2) / scale;
+    const spanY = (layout.area.height - PLOT_INSET * 2) / scale;
+    const overlap = 10 * PT_PER_MM / scale;
+    const stepX = spanX - overlap, stepY = spanY - overlap;
+    const columns = Math.max(1, Math.ceil((width - spanX - 1e-8) / stepX) + 1);
+    const rows = Math.max(1, Math.ceil((height - spanY - 1e-8) / stepY) + 1);
+    return { layout, spanX, spanY, stepX, stepY, columns, rows, count: columns * rows };
+  }
+  const portrait = grid("portrait"), landscape = grid("landscape");
+  const chosen = settings.orientation === "landscape" ? landscape : settings.orientation === "portrait" ? portrait
+    : landscape.count < portrait.count ? landscape : portrait;
+  if (chosen.count > 100) throw new Error(`Получается ${chosen.count} листов. Уменьшите масштаб или выберите больший лист (максимум 100).`);
+  const { layout, spanX, spanY, stepX, stepY, columns, rows } = chosen;
+  const startX = (bounds.minX + bounds.maxX - (spanX + (columns - 1) * stepX)) / 2;
+  const startY = (bounds.minY + bounds.maxY - (spanY + (rows - 1) * stepY)) / 2;
+  return Array.from({ length: rows * columns }, (_, index) => {
+    const column = index % columns, row = Math.floor(index / columns);
+    const minX = startX + column * stepX, minY = startY + row * stepY;
+    return { ...layout, ratio, fitted: false, row: row + 1, column: column + 1, rows, columns,
+      world: { minX, minY, maxX: minX + spanX, maxY: minY + spanY },
+      view: { scale, panX: layout.area.x + PLOT_INSET - minX * scale, panY: layout.area.y + PLOT_INSET - minY * scale } };
+  });
+}
+
+function titleBlock(ctx, page, project, details, options) {
+  const x = MARGIN, y = page.height - 81, width = page.width - MARGIN * 2;
+  ctx.strokeStyle = border; ctx.lineWidth = .55; ctx.strokeRect(x, y, width, 36);
+  ctx.beginPath(); ctx.moveTo(x + width / 2, y); ctx.lineTo(x + width / 2, y + 36); ctx.stroke();
+  const organization = project.organization || {};
+  ctx.fillStyle = ink; ctx.font = `8px ${fontFamily}`;
+  const left = [`Объект: ${details.site || project.survey?.site || project.name || "—"}`, `Заказчик: ${organization.client || "—"}`, `Этаж: ${organization.floor || "—"}`];
+  const right = [`Чертёж: ${options.drawingNumber || "—"}`, `Выполнил: ${options.designer || "—"}`, `Дата: ${details.visitDate || project.survey?.visitDate || "—"}`];
+  left.forEach((text, i) => ctx.fillText(text, x + 5, y + 10 + i * 10, width / 2 - 10));
+  right.forEach((text, i) => ctx.fillText(text, x + width / 2 + 5, y + 10 + i * 10, width / 2 - 10));
 }
 
 export function pdfScaleBar(scale) {
@@ -404,42 +459,55 @@ export async function buildPlotPdf(project, entities, details, options, renderPl
     probe.font = `${weight} ${height}px Inter, Arial, sans-serif`;
     return lines.reduce((width, line) => Math.max(width, probe.measureText(line).width), height * 0.8);
   }, project.annotationScale, measurementSettings);
-  const { page, area, view, ratio, fitted } = pdfPlotLayout(bounds, options.scale || measurementSettings.printScale);
+  const layouts = pdfPlotSheets(bounds, options.scale || measurementSettings.printScale, options);
   const title = project.name || "Замер";
   const room = [details.site, details.room, details.visitDate].filter(Boolean).join(" · ");
   const revision = details.revision ?? project.revision ?? "—";
   const savedTime = Date.parse(project.savedAt);
   const generatedAt = sheetDate.format(Number.isFinite(savedTime) ? savedTime : Date.now());
-  const image = newPage(page);
-  const { ctx } = image;
-  const readings = tablePages(ctx, details, project);
+  const readings = tablePages(probe, details, project);
   const photos = options.photos ? details.records.filter(({ photo }) => /^data:image\/(jpeg|png|webp);base64,/u.test(photo || "")) : [];
-  const total = 1 + readings.length + Math.ceil(photos.length / 2);
-  pageHeader(ctx, page, title, room || "План обмера");
-  ctx.font = `10px ${fontFamily}`;
-  const subtitle = fitted ? `Вписано в лист · 1:${mm.format(ratio)}` : `Масштаб 1:${mm.format(ratio)}`;
-  ctx.fillText(`${subtitle} · ${options.layerLabel} · ${entities.length} объектов`, MARGIN, 83, page.width - MARGIN * 2);
-  ctx.strokeStyle = border;
-  ctx.lineWidth = 0.55;
-  ctx.strokeRect(area.x, area.y, area.width, area.height);
-  if (bounds) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(area.x, area.y, area.width, area.height);
-    ctx.clip();
-    renderPlot(ctx, view, entities, project.annotationScale, measurementSettings);
-    ctx.restore();
-    drawScaleBar(ctx, MARGIN, page.height - 54, view.scale, measurementSettings);
-    ctx.textAlign = "right";
-    ctx.fillText("Для масштаба листа печатайте при 100 %", page.width - MARGIN, page.height - 52);
-    ctx.textAlign = "left";
-  } else {
-    ctx.textAlign = "center";
-    ctx.fillText("На листе нет геометрии", page.width / 2, area.y + area.height / 2);
-    ctx.textAlign = "left";
+  const total = layouts.length + readings.length + Math.ceil(photos.length / 2);
+  const pages = [];
+  for (const layout of layouts) {
+    const { page, area, view, ratio, fitted } = layout;
+    const image = newPage(page); const { ctx } = image;
+    pageHeader(ctx, page, title, room || "План обмера");
+    ctx.font = `10px ${fontFamily}`;
+    const subtitle = fitted ? `Вписано в лист · 1:${mm.format(ratio)}` : `Масштаб 1:${mm.format(ratio)}`;
+    const tile = layouts.length > 1 ? ` · ряд ${layout.row}/${layout.rows}, колонка ${layout.column}/${layout.columns} · перекрытие 10 мм` : "";
+    ctx.fillText(`${subtitle} · ${options.layerLabel} · ${entities.length} объектов${tile}`, MARGIN, 83, page.width - MARGIN * 2);
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 0.55;
+    ctx.strokeRect(area.x, area.y, area.width, area.height);
+    if (bounds) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(area.x + PLOT_INSET, area.y + PLOT_INSET, area.width - PLOT_INSET * 2, area.height - PLOT_INSET * 2);
+      ctx.clip();
+      renderPlot(ctx, view, entities, project.annotationScale, measurementSettings);
+      ctx.restore();
+      drawScaleBar(ctx, MARGIN, page.height - 96, view.scale, measurementSettings);
+      ctx.textAlign = "right";
+      ctx.fillText("Для масштаба листа печатайте при 100 %", page.width - MARGIN, page.height - 94);
+      ctx.textAlign = "left";
+    } else {
+      ctx.textAlign = "center";
+      ctx.fillText("На листе нет геометрии", page.width / 2, area.y + area.height / 2);
+      ctx.textAlign = "left";
+    }
+    if (layout.world) {
+      const left = area.x + PLOT_INSET, right = area.x + area.width - PLOT_INSET;
+      const top = area.y + PLOT_INSET, bottom = area.y + area.height - PLOT_INSET;
+      ctx.strokeStyle = muted; ctx.lineWidth = .5;
+      for (const [x, y, dx, dy] of [[left, top, -1, -1], [right, top, 1, -1], [left, bottom, -1, 1], [right, bottom, 1, 1]]) {
+        ctx.beginPath(); ctx.moveTo(x + dx * 2, y); ctx.lineTo(x + dx * 10, y); ctx.moveTo(x, y + dy * 2); ctx.lineTo(x, y + dy * 10); ctx.stroke();
+      }
+    }
+    titleBlock(ctx, page, project, details, options);
+    pageFooter(ctx, page, pages.length + 1, total, revision, generatedAt, unit);
+    pages.push(await capturePage(image.canvas, page));
   }
-  pageFooter(ctx, page, 1, total, revision, generatedAt, unit);
-  const pages = [await capturePage(image.canvas, page)];
   for (const lines of readings) {
     const sheet = newPage(A4);
     drawTablePage(sheet.ctx, A4, title, lines);

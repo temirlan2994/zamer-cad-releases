@@ -124,10 +124,18 @@ test("server keeps project revisions safe across conflicts and restart", { timeo
     const created = await jsonRequest(`${baseUrl}/api/projects`, {
       method: "POST",
       headers: { Cookie: activeCookie },
-      body: JSON.stringify({ name: "Надежный замер" }),
+      body: JSON.stringify({ name: "Надежный замер", project: {
+        organization: { folder: "Мебель", client: "Иванов", floor: "2", favorite: true },
+        plotSettings: { paper: "A3", orientation: "landscape", tiled: true, designer: "Автор", drawingNumber: "М-1" },
+        templateId: "furniture",
+      } }),
     });
     assert.equal(created.response.status, 200);
     assert.equal(created.payload.project.revision, 1);
+    assert.deepEqual(created.payload.project.organization, { folder: "Мебель", client: "Иванов", floor: "2", favorite: true });
+    assert.equal(created.payload.project.plotSettings.paper, "A3");
+    assert.equal(created.payload.project.plotSettings.tiled, true);
+    assert.equal(created.payload.project.templateId, "furniture");
     const projectId = created.payload.project.projectId;
 
     const firstSave = await jsonRequest(`${baseUrl}/api/projects/${projectId}`, {
@@ -174,6 +182,7 @@ test("server keeps project revisions safe across conflicts and restart", { timeo
     const list = await jsonRequest(`${baseUrl}/api/projects`, { headers: { Cookie: activeCookie } });
     assert.equal(list.response.status, 200);
     assert.ok(list.payload.projects.some((project) => project.id === projectId));
+    assert.equal(list.payload.projects.find(project => project.id === projectId).organization.folder, "Мебель");
     assert.equal(list.payload.projects.filter((project) => project.id === recoveryProjectId).length, 1);
 
     await stopServer(server);

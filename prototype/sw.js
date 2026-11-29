@@ -2,19 +2,19 @@
 // Strategy: network-first (always fresh when online, updates the cache),
 // falling back to cache when offline. Saves (/api/*) always go to the network.
 // Bump CACHE when you want to force-clear old cached files.
-const CACHE = "zamer-v345";
+const CACHE = "zamer-v346";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./app.js?v=343",
+  "./app.js?v=344",
   "./core/cad-source.js",
   "./core/cad-document.js",
   "./core/cad-text.js",
   "./core/dwg-compat.js",
   "./core/project-storage.js",
   "./core/native-file-import.js",
-  "./styles.css?v=325",
+  "./styles.css?v=326",
   "./core/geometry.js?v=225",
   "./core/geometry.js",
   "./core/interaction.js?v=235",
@@ -48,6 +48,9 @@ const ASSETS = [
   "./core/survey-panel.js",
   "./core/survey-laser.js",
   "./core/pdf.js",
+  "./core/drawing-check.js",
+  "./core/project-toolkit.js",
+  "./core/project-toolkit-ui.js",
   "./core/project-format.js",
   "./core/project-import.js",
   "./core/project-preview.js",

@@ -1,21 +1,23 @@
 // Unmodified npm @node-projects/acad-ts@3.9.0 ESM bundle (MIT).
 // Source: https://github.com/node-projects/acad-ts
 // SHA-256: a4356a398d3b8a90cbfc84aa6a513266507dd6896e567ba7652a6e8a3de74c54
-import { ACadVersion, DwgReader, DxfReader, DxfWriter } from "./vendor/acad-ts-3.9.0/index.js";
+import { ACadVersion, DwgReader, DxfReader, DxfWriter, Layer, LineType, TextStyle, DimensionStyle } from "./vendor/acad-ts-3.9.0/index.js";
 import { writeDwgDocument } from "./dwg-compat.js";
 import { saveCadDocument } from "./cad-document.js";
 
 function repairCurrentTableEntries(document) {
   const { header, layers, lineTypes, textStyles, dimensionStyles } = document;
-  for (const [field, table, fallback] of [
-    ["currentLayerName", layers, "0"],
-    ["currentLineTypeName", lineTypes, "ByLayer"],
-    ["currentTextStyleName", textStyles, "Standard"],
-    ["currentDimensionStyleName", dimensionStyles, "Standard"],
+  for (const name of ["ByLayer", "ByBlock", "Continuous"]) if (!lineTypes.contains(name)) lineTypes.add(new LineType(name));
+  for (const [field, table, fallback, Type] of [
+    ["currentLayerName", layers, "0", Layer],
+    ["currentLineTypeName", lineTypes, "ByLayer", LineType],
+    ["currentTextStyleName", textStyles, "Standard", TextStyle],
+    ["currentDimensionStyleName", dimensionStyles, "Standard", DimensionStyle],
   ]) {
     if (table.contains(header[field])) continue;
     const existing = table.tryGetValue(fallback) || table[Symbol.iterator]().next().value;
     if (existing) header[field] = existing.name;
+    else { const entry = new Type(fallback); table.add(entry); header[field] = fallback; }
   }
 }
 

@@ -317,11 +317,12 @@ function blockRecords(records, scale, getLayer) {
         current = null;
         continue;
       }
-      current = { name: normalizeBlockName(blockName), base, parts: [], unsupported: 0 };
+      current = { name: normalizeBlockName(blockName), base, parts: [], entries: [], unsupported: 0 };
       blocks.set(blockName.toUpperCase(), current);
     } else if (record.type === "ENDBLK") {
       current = null;
     } else if (current) {
+      if (record.type === "INSERT") { current.entries.push(record); continue; }
       const entity = importEntity(record, scale, vertices);
       if (!entity || !["line", "polyline", "circle", "arc"].includes(entity.type) || record.type === "DIMENSION") {
         current.unsupported += 1;
@@ -331,6 +332,26 @@ function blockRecords(records, scale, getLayer) {
       current.parts.push({ ...entity, ...(layerName !== "0" && { layer: getLayer(layerName) }) });
     }
   }
+  function resolve(source, ancestors = new Set()) {
+    if (source.resolved) return true;
+    if (ancestors.has(source) || ancestors.size >= 16) return false;
+    const path = new Set(ancestors).add(source);
+    for (const record of source.entries) {
+      const child = blocks.get(valueOf(record, 2).toUpperCase());
+      if (!child || !resolve(child, path)) { source.unsupported += 1; continue; }
+      // Missing layers stay unset so nested layer 0 inherits the outer INSERT.
+      const layerName = valueOf(record, 8, "0");
+      const layer = layerName === "0" ? undefined : getLayer(layerName);
+      const imported = importBlock(record, blocks, scale, "nested", layer);
+      const parts = imported && expandReusableBlock(imported.entity);
+      if (!parts || source.parts.length + parts.length > 256) { source.unsupported += 1; continue; }
+      source.parts.push(...parts);
+      source.unsupported += child.unsupported;
+    }
+    source.resolved = true;
+    return true;
+  }
+  for (const source of blocks.values()) resolve(source);
   return blocks;
 }
 
@@ -349,7 +370,7 @@ function importBlock(record, blocks, scale, id, layer) {
   });
   if (!source.localParts) return null;
   const parts = source.localParts.map(part => ({ ...part, layer: part.layer || layer }));
-  const local = createReusableBlockInstance({ id: definitionId, name: source.name, parts }, id, origin, layer);
+  const local = createReusableBlockInstance({ id: definitionId, name: source.name, parts }, id, origin, layer ?? null);
   if (!local) return null;
   const reflect = Math.sign(xScale) !== Math.sign(yScale);
   const entity = { ...local, rotation, flipX: reflect, scale: Math.abs(xScale) };

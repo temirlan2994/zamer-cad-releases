@@ -49,6 +49,30 @@ jobs:
       - run: bash ./gradlew assembleDebug lintDebug
         working-directory: android-offline
 
+  browser:
+    if: github.event_name != 'workflow_dispatch' || inputs.release_tag == ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototype/package-lock.json
+      - run: npm ci
+        working-directory: prototype
+      - run: npx playwright install --with-deps chromium
+        working-directory: prototype
+      - run: npm run test:browser
+        working-directory: prototype
+        env:
+          BROWSER_ARTIFACTS: ${{ runner.temp }}/zamer-browser-artifacts
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: zamer-browser-failure
+          path: ${{ runner.temp }}/zamer-browser-artifacts
+
   publish-release-assets:
     if: github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && inputs.staging_ref != ''
     runs-on: ubuntu-24.04
