@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Ellipse, Line, XYZ, DwgReader, DwgObjectWriter } from "./vendor/acad-ts-3.9.0/index.js";
+import { Ellipse, Line, XYZ, DwgReader, DwgObjectWriter, DxfReader, BlockRecord, Insert, Layer } from "./vendor/acad-ts-3.9.0/index.js";
 import { writeDwgDocument } from "./dwg-compat.js";
 import { buildDxf } from "./dxf.js";
 import { dwgToDxf, dxfToDwg, saveSourceDwg } from "./dwg.js";
@@ -197,4 +197,31 @@ test("moving, rotating, scaling and reflecting a block preserves its CAD definit
   const [actualLine] = expandReusableBlock(actual);
   for (const key of ["x1", "y1", "x2", "y2"]) assert.ok(Math.abs(expectedLine[key] - actualLine[key]) < 1e-7,
     `${key}: expected ${JSON.stringify(expectedLine)}, got ${JSON.stringify(actualLine)}`);
+});
+
+
+test("editing a nested INSERT preserves native inner block references and definitions", async () => {
+  const document = DxfReader.readFromStream(new TextEncoder().encode(buildDxf([
+    { id: "reference", type: "line", layer: "measure", x1: 0, y1: 0, x2: 100, y2: 0 },
+  ])));
+  const inner = new BlockRecord("Inner"); const outer = new BlockRecord("Outer");
+  document.blockRecords.add(inner); document.blockRecords.add(outer);
+  const part = new Line(); part.startPoint = new XYZ(0, 0, 0); part.endPoint = new XYZ(100, 0, 0); inner.entities.add(part);
+  const nested = new Insert(inner); nested.insertPoint = new XYZ(200, 300, 0); nested.rotation = Math.PI / 2;
+  outer.entities.add(nested);
+  const placed = new Insert(outer); placed.insertPoint = new XYZ(1000, 2000, 0); document.entities.add(placed);
+  const bytes = writeDwgDocument(document);
+  const imported = importDxf(await dwgToDxf(bytes)); const source = createCadSource(bytes, "nested.dwg", imported);
+  const block = imported.project.entities.find(entity => entity.type === "block"); assert.ok(block);
+  const originalParts = structuredClone(block.parts); block.x += 350; block.rotation += 30;
+  const output = await saveSourceDwg(source, imported.project);
+  const actual = DwgReader.readFromStream(output.buffer.slice(output.byteOffset, output.byteOffset + output.byteLength));
+  const actualOuter = actual.blockRecords.get("Outer"); const actualInner = actual.blockRecords.get("Inner");
+  assert.equal([...actualOuter.entities][0].objectName, "INSERT");
+  assert.equal([...actualOuter.entities][0].block.name, "Inner");
+  assert.equal([...actualInner.entities][0].endPoint.x, 100);
+  const restored = importDxf(await dwgToDxf(output)).project.entities.find(entity => entity.type === "block");
+  assert.deepEqual(restored.parts, originalParts);
+  const expectedLine = expandReusableBlock(block)[0], actualLine = expandReusableBlock(restored)[0];
+  for (const key of ["x1", "x2", "y1", "y2"]) assert.ok(Math.abs(expectedLine[key] - actualLine[key]) < 1e-7);
 });

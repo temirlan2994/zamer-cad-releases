@@ -56,3 +56,37 @@ test("CAD import rejects invalid or unsupported input", () => {
   assert.throws(() => importDxf("0\nSECTION\n2\n"), /повреждён/);
   assert.throws(() => importDxf(fixture([0, "POINT", 10, 0, 20, 0])), /нет поддерживаемых объектов/);
 });
+
+test("nested CAD blocks resolve forward definitions with rotation, base points and inherited layers", async () => {
+  const input = [0,"SECTION",2,"HEADER",9,"$INSUNITS",70,4,0,"ENDSEC",
+    0,"SECTION",2,"BLOCKS",
+    0,"BLOCK",2,"Outer",10,10,20,20,
+      0,"INSERT",2,"Inner",8,"0",10,110,20,220,41,2,42,2,50,90,
+    0,"ENDBLK",
+    0,"BLOCK",2,"Inner",10,5,20,7,
+      0,"LINE",8,"0",10,5,20,7,11,15,21,7,
+      0,"CIRCLE",8,"Details",10,5,20,7,40,3,
+    0,"ENDBLK",0,"ENDSEC",
+    0,"SECTION",2,"ENTITIES",0,"INSERT",2,"Outer",8,"Assembly",10,1000,20,2000,0,"ENDSEC",0,"EOF"].join("\n")+"\n";
+  for (const bytes of [input]) {
+    const result = importDxf(bytes);
+    validateZamerProject(result.project);
+    assert.equal(result.skipped, 0);
+    const outer = result.project.entities[0];
+    const parts = expandReusableBlock(outer);
+    assert.equal(parts.length, 2);
+    const line = parts.find(part => part.type === "line");
+    assert.deepEqual([line.x1,line.y1,line.x2,line.y2], [1100,-2200,1100,-2220]);
+    assert.equal(result.project.customLineLayers.find(layer => layer.id === line.layer)?.name, "Assembly");
+    const circle = parts.find(part => part.type === "circle");
+    assert.equal(circle.radius, 6);
+    assert.equal(result.project.customLineLayers.find(layer => layer.id === circle.layer)?.name, "Details");
+  }
+});
+
+test("recursive block references are bounded and report unsupported contents", () => {
+  const text = [0,"SECTION",2,"BLOCKS",0,"BLOCK",2,"Loop",10,0,20,0,
+    0,"LINE",10,0,20,0,11,10,21,0,0,"INSERT",2,"Loop",10,0,20,0,0,"ENDBLK",0,"ENDSEC",
+    0,"SECTION",2,"ENTITIES",0,"INSERT",2,"Loop",10,0,20,0,0,"ENDSEC",0,"EOF"].join("\n")+"\n";
+  const result = importDxf(text); assert.equal(result.skipped, 1); assert.equal(result.project.entities[0].parts.length, 1);
+});

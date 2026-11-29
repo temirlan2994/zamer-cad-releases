@@ -7,6 +7,10 @@
     "start": "node server.js",
     "test": "node --test \"core/*.test.js\" \"server.test.js\"",
     "check:encoding": "node scripts/check-encoding.js",
-    "icons": "node scripts/make-icons.js"
+    "icons": "node scripts/make-icons.js",
+    "test:browser": "node scripts/check-browser.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
   }
 }

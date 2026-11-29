@@ -1,3 +1,5 @@
+import { bindProjectToolkit } from "./core/project-toolkit-ui.js";
+import { normalizeOrganization, normalizePlotSettings, filterOrganizedProjects } from "./core/project-toolkit.js";
 import { requiresActivation, canStartGeometryDrag, activationGestureMode, canDragEntityDirectly, guideDirectionsParallel, nearestCompoundGuideIntersection, nonOverlappingPanelTop, normalizeDirectionalSnapModes, polarRayGuides, preferredSnapCandidate, resolvePolarSnap, selectionFilterForProject, shouldDelayTapZoom, snapCandidateScore, tapZoomMoveIntent, tapZoomScale } from "./core/interaction.js?v=235";
 import { radToDeg, normalizeDegrees, normalizeAnglePositive, offsetWall, transformBlockPoint, distanceWorld, angleBetweenPoints, arcGeometry, segmentMetrics, normalizeScreenVector, entityBounds, pointInSelectionRect, rectEdges, segmentsIntersect, pointInPolygon, pointToSegmentDistance } from "./core/geometry.js?v=225";
 import { entitySize, blockSegments } from "./core/blocks.js";
@@ -163,6 +165,7 @@ function apkProjectMeta(project) {
   return {
     id: project.projectId,
     name: String(project.name || "Без названия").slice(0, 80),
+    organization: normalizeOrganization(project.organization),
     site: project.survey?.site || "",
     visitDate: project.survey?.visitDate || "",
     createdAt: project.createdAt,
@@ -355,6 +358,9 @@ function apkCreateProject(body = {}, owner) {
     annotationScale: Number.isFinite(source.annotationScale) ? source.annotationScale : 1,
     measurementSettings: normalizeMeasurementSettings(source.measurementSettings),
     selectionFilter: selectionFilterForProject(source.selectionFilter),
+    organization: normalizeOrganization(source.organization),
+    plotSettings: normalizePlotSettings(source.plotSettings),
+    templateId: source.templateId,
     survey: normalizeSurvey(source.survey),
     draft: source.draft,
     reusableBlocks: normalizeReusableBlocks(source.reusableBlocks),
@@ -2062,15 +2068,12 @@ function projectMetaParts(project, showingTrash) {
   return [showingTrash && date ? `Удалён ${date}` : date, `${projectNumberFormat.format(count)} ${unit}`].filter(Boolean);
 }
 
+const toolkitProjectFilter = { folder: "", favorites: false };
 function filteredProjects() {
   const query = (projectSearchInput?.value || "").trim().toLowerCase();
   const projects = persistence.showingTrash ? persistence.trash : persistence.projects;
-  if (!query) return projects;
-  const terms = query.split(/\s+/u);
-  return projects.filter((project) => {
-    const searchable = [project.name, project.site, project.visitDate].join(" ").toLowerCase();
-    return terms.every((term) => searchable.includes(term));
-  });
+  if (!persistence.showingTrash && toolkitProjectFilter.folder && !projects.some(project => project.organization?.folder === toolkitProjectFilter.folder)) toolkitProjectFilter.folder = "";
+  return filterOrganizedProjects(projects, persistence.showingTrash ? { query } : { query, ...toolkitProjectFilter });
 }
 
 async function projectPreviewDocument(identity, archived) {
@@ -2236,7 +2239,7 @@ function renderProjectList() {
     main.className = "project-card-main";
     const title = document.createElement("strong");
     title.className = "project-card-title";
-    title.textContent = name;
+    title.textContent = `${project.organization?.favorite ? "★ " : ""}${name}`;
     const meta = document.createElement("span");
     meta.className = "project-card-meta";
     for (const text of projectMetaParts(project, showingTrash)) {
@@ -2244,6 +2247,9 @@ function renderProjectList() {
       part.textContent = text;
       meta.append(part);
     }
+    const info = normalizeOrganization(project.organization);
+    const location = [info.folder, info.client, info.floor && `Этаж: ${info.floor}`].filter(Boolean).join(" · ");
+    if (location) { const part = document.createElement("span"); part.className = "project-card-location"; part.textContent = location; part.title = location; meta.append(part); }
     main.append(title, meta);
     open.append(media, main);
 
@@ -2289,6 +2295,8 @@ function showProjectActions(opener) {
   projectActionsDialog.querySelector("h2").textContent = project.name || "Без названия";
   const actions = projectActionsDialog.querySelector(".project-action-menu-items");
   const items = persistence.showingTrash ? [["restore", "Восстановить", "undo"]] : [
+    ["organize", "Папка, заказчик, этаж", "layers"],
+    ["favorite", project.organization?.favorite ? "Убрать из избранного" : "В избранное", "plus"],
     ["rename", "Переименовать", "edit"],
     ["duplicate", "Создать копию", "copy"],
     ["export", "Скачать .zamer", "import"],
@@ -3094,6 +3102,7 @@ async function handleProjectAction(action, projectId) {
   showProjectMessage();
   try {
     if (action === "open") await openProject(projectId);
+    else if (action === "organize" || action === "favorite") await toolkit.organize(projectId, action);
     else if (action === "rename") await renameProject(projectId);
     else if (action === "duplicate") await duplicateProject(projectId);
     else if (action === "versions" && nativeApkMode) await showProjectVersions(projectId);
@@ -3152,6 +3161,9 @@ function serializableProjectContent() {
     annotationScale: state.annotationScale,
     measurementSettings: { ...state.measurementSettings },
     tapZoomEnabled: state.tapZoomEnabled,
+    organization: normalizeOrganization(state.organization),
+    plotSettings: normalizePlotSettings(state.plotSettings),
+    templateId: state.templateId,
     survey: state.survey,
     draft: acceptedSurveyDraft(),
     ...(state.reusableBlocks.length ? { reusableBlocks: state.reusableBlocks } : {}),
@@ -3227,6 +3239,10 @@ function restoreProject(project) {
   persistence.restoring = true;
   try {
     state.entities = restoredEntities;
+    state.organization = normalizeOrganization(project.organization);
+    state.plotSettings = normalizePlotSettings(project.plotSettings);
+    state.templateId = project.templateId;
+    state.inspectionPoint = null;
     state.cadSource = project.cadSource || null;
     state.quickMeasure = null;
     state.reusableBlocks = normalizeReusableBlocks(project.reusableBlocks);
@@ -3314,6 +3330,7 @@ function restoreProject(project) {
 }
 
 function markProjectDirty(reason = "change") {
+  state.inspectionPoint = null;
   if (!persistence.ready || persistence.restoring) return;
   const snapshot = projectSnapshotKey();
   if (!persistence.dirty && snapshot === persistence.lastHash) return;
@@ -4128,6 +4145,11 @@ function renderFrame() {
     } : { ...editedLeader, ...options, text: leaderUi.text.value.trim() || editedLeader.text };
   }
   drawPlanScene(visible, c);
+  if (state.inspectionPoint) {
+    const point = worldToScreen(state.inspectionPoint);
+    ctx.save(); ctx.strokeStyle = "#24baff"; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.arc(point.x, point.y, 22, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  }
   if (state.blockPlacement) drawBlock({ ...state.blockPlacement.preview, ...cursorWorld() }, c, true);
   drawSurveyMarks(c, rect);
   drawPlanAnnotationDraft(c);
@@ -4567,6 +4589,18 @@ function canApplySelectionAction(action) {
   return false;
 }
 
+// Geometry objects are mutated in place; rebuilding is needed only for membership changes.
+let indexedEntities = null;
+let indexedEntityCount = -1;
+let entitiesById = new Map();
+function entityLookup() {
+  if (indexedEntities !== state.entities || indexedEntityCount !== state.entities.length) {
+    indexedEntities = state.entities; indexedEntityCount = state.entities.length;
+    entitiesById = new Map(state.entities.map(entity => [entity.id, entity]));
+  }
+  return entitiesById;
+}
+
 function selectedEntities() {
   const ids = state.selectedIds?.length ? state.selectedIds : state.selectedId ? [state.selectedId] : [];
   const seen = new Set();
@@ -4576,7 +4610,7 @@ function selectedEntities() {
       seen.add(id);
       return true;
     })
-    .map((id) => state.entities.find((entity) => entity.id === id))
+    .map((id) => entityLookup().get(id))
     .filter((entity) => entity && !isLayerLocked(entity.layer) && traceMatchesEditingContext(entity));
 }
 
@@ -4607,8 +4641,8 @@ function selectedCommonGroupId(selected = selectedEntities()) {
 function setSelection(ids, options = {}) {
   state.selectionPickCycle = null;
   const requested = selectionWithGroups(ids);
-  const nextIds = requested.filter((id) => state.entities.some((entity) => entity.id === id &&
-    !isLayerLocked(entity.layer) && traceMatchesEditingContext(entity)));
+  const lookup = entityLookup();
+  const nextIds = requested.filter((id) => { const entity = lookup.get(id); return entity && !isLayerLocked(entity.layer) && traceMatchesEditingContext(entity); });
   if (options.toggle) {
     const current = new Set(state.selectedIds || []);
     for (const id of nextIds) {
@@ -4623,7 +4657,8 @@ function setSelection(ids, options = {}) {
   }
   state.selectedId = state.selectedIds.at(-1) || null;
   if (state.dimensionAttach?.entityId !== state.selectedId) state.dimensionAttach = null;
-  state.directManipulationIds = new Set([...state.directManipulationIds].filter(id => state.selectedIds.includes(id)));
+  const selected = new Set(state.selectedIds);
+  state.directManipulationIds = new Set([...state.directManipulationIds].filter(id => selected.has(id)));
   state.selectedEndpoint = null;
   state.selectedFigureGrip = null;
   syncSelectionActions();
@@ -10105,7 +10140,7 @@ function updateLinkedDimensions() {
 
 function dimensionLinkedPoint(ref) {
   if (!ref) return null;
-  const entity = state.entities.find((item) => item.id === ref.entityId);
+  const entity = entityLookup().get(ref.entityId);
   if (!entity) return null;
   if (ref.pointKey === "fraction" && isDraftLine(entity) && Number.isFinite(ref.t) && ref.t >= 0 && ref.t <= 1) {
     return { x: entity.x1 + (entity.x2 - entity.x1) * ref.t, y: entity.y1 + (entity.y2 - entity.y1) * ref.t };
@@ -14388,16 +14423,7 @@ function toggleProjectTrash() {
 projectTrashButton?.addEventListener("click", toggleProjectTrash);
 projectTrashBack.addEventListener("click", toggleProjectTrash);
 createBlankProjectButton?.addEventListener("click", async () => {
-  const name = await askProjectName("Название нового проекта", "Новый замер");
-  if (!name) return;
-  createProject({
-    name,
-    template: "blank",
-    project: { theme: shell.dataset.theme, snaps: NEW_PROJECT_SNAPS, polarStep: NEW_PROJECT_POLAR_STEP },
-  }).catch((error) => {
-    console.warn("Create blank project failed", error);
-    showProjectMessage(error.message || "Проект не создан", true);
-  });
+  toolkit.newProject();
 });
 projectImportButton?.addEventListener("click", () => projectImportInput?.click());
 projectImportInput?.addEventListener("change", () => {
@@ -15559,7 +15585,7 @@ function showExportStage(type = null) {
   exportPdfSettings.hidden = !type;
   exportSheetTitle.textContent = type === "zip" ? "Настройки PDF в комплекте" : type ? "Настройки PDF" : "Файлы чертежа";
   confirmPdfExport.textContent = type === "zip" ? "Сохранить ZIP" : "Сохранить PDF";
-  if (type) exportScale.focus({ preventScroll: true });
+  if (type) document.getElementById("exportScaleOpener").focus({ preventScroll: true });
 }
 const exportScale = document.getElementById("exportScale");
 const exportPhotos = document.getElementById("exportPhotos");
@@ -15732,6 +15758,7 @@ async function exportCurrentProject(type) {
     details.records.push(...dimensionExportNotes(entities));
     const pdf = () => buildPlotPdf(project, expandDrawingBlocks(entities), details, {
       scale: exportScale.value, photos: exportPhotos.checked,
+      ...normalizePlotSettings(state.plotSettings),
       layerLabel: exportScope.value === "all" ? "все слои" : "видимые слои",
     }, (...args) => renderExportPlan(...args, project.customLineLayers ?? [], project.layerStyles ?? {}));
     const dxf = (revit = false, forDwg = false) => {
@@ -17345,3 +17372,11 @@ if (appUpdateSettingsButton && window.ZamerAndroid?.showUpdateSettings) {
   appUpdateSettingsButton.hidden = false;
   appUpdateSettingsButton.addEventListener("click", () => window.ZamerAndroid.showUpdateSettings());
 }
+
+const toolkit = bindProjectToolkit({ state, persistence, shell, projectSettingsSheet, statusChip, toolkitProjectFilter,
+  renderProjectList, createProject, askProjectName, NEW_PROJECT_SNAPS, NEW_PROJECT_POLAR_STEP,
+  latestProjectFor, projectIdentity, createClientSaveId, projectRevision, saveProjectToLocalStore, projectRequestError,
+  loadProjects, isActiveProject, projectSnapshotKey, showProjectMessage, nativeApkMode,
+  setTool, setSelection, dimensionLinkedPoint, viewportEntityBounds, clampScale, draw, renderLayerList, markProjectDirty,
+  formatLength: value => formatProjectLength(value, { unit: "mm", precision: 4 }),
+});

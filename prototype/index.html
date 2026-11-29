@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual" />
     <title>Zamer CAD</title>
-    <link rel="stylesheet" href="./styles.css?v=325" />
+    <link rel="stylesheet" href="./styles.css?v=326" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -527,8 +527,7 @@
           <div class="export-options">
             <label for="exportScale">Масштаб PDF</label>
             <select id="exportScale">
-              <option value="fit">Вписать в A4</option><option value="20">1:20</option><option value="50">1:50</option>
-              <option value="100">1:100</option><option value="150">1:150</option><option value="200">1:200</option>
+              <option value="fit">Вписать в лист</option><option value="1">1:1</option><option value="2">1:2</option><option value="5">1:5</option><option value="10">1:10</option><option value="20">1:20</option><option value="25">1:25</option><option value="50">1:50</option><option value="75">1:75</option><option value="100">1:100</option><option value="150">1:150</option><option value="200">1:200</option><option value="250">1:250</option><option value="500">1:500</option><option value="1000">1:1000</option><option value="2000">1:2000</option><option value="5000">1:5000</option>
             </select>
             <label class="export-photo-option" id="exportPhotoOption" hidden><input type="checkbox" id="exportPhotos"> Добавить фотографии в PDF</label>
           </div>
@@ -609,7 +608,7 @@
               </button>
             </div>
             <label class="survey-field" for="projectPrintScale"><span>Масштаб PDF по умолчанию</span>
-              <select id="projectPrintScale"><option value="fit">Вписать в A4</option><option value="20">1:20</option><option value="50">1:50</option><option value="100">1:100</option><option value="150">1:150</option><option value="200">1:200</option></select>
+              <select id="projectPrintScale"><option value="fit">Вписать в лист</option><option value="1">1:1</option><option value="2">1:2</option><option value="5">1:5</option><option value="10">1:10</option><option value="20">1:20</option><option value="25">1:25</option><option value="50">1:50</option><option value="75">1:75</option><option value="100">1:100</option><option value="150">1:150</option><option value="200">1:200</option><option value="250">1:250</option><option value="500">1:500</option><option value="1000">1:1000</option><option value="2000">1:2000</option><option value="5000">1:5000</option></select>
             </label>
             <label class="survey-field" for="projectLengthUnit"><span>Единицы длины и высоты</span>
               <select id="projectLengthUnit"><option value="mm">Миллиметры</option><option value="cm">Сантиметры</option><option value="m">Метры</option></select>
@@ -726,7 +725,7 @@
       </dialog>
     </main>
 
-    <script type="module" src="./app.js?v=343"></script>
+    <script type="module" src="./app.js?v=344"></script>
     <script>
       if (!(new URLSearchParams(window.location.search).get("apk") === "1") && "serviceWorker" in navigator) {
         window.addEventListener("load", function () {
