@@ -76,6 +76,15 @@ export function handleExport(kind) {
   } else if (kind === 'dxf') {
     download(`${safeFileName()}.dxf`, buildProjectDxf(state.project), 'application/dxf');
     toast('DXF сохраняется');
+  } else if (kind === 'fbx') {
+    const project = state.project, filename = `${safeFileName()}.fbx`;
+    toast('Подготовка 3D-модели FBX…');
+    return import('../core/fbx.js').then(async ({ buildFbx }) => {
+      const { data, counts } = buildFbx(project);
+      if (await download(filename, data, 'application/octet-stream')) {
+        toast(`FBX готов: объектов ${counts.meshes} · все этажи, мебель и участок`);
+      }
+    }).catch((error) => toast(`Не удалось подготовить FBX: ${error.message}`, true));
   } else if (kind === 'sheet-pdf') {
     const name = safeFileName();
     buildSheetsPdf(state.project).then((pdf) => {
