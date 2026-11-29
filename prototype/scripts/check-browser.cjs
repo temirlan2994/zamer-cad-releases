@@ -77,7 +77,7 @@ async function main() {
     const card=page.locator('.project-card').filter({hasText:'Мебель — UI'}); await card.locator('.project-card-menu').click(); await page.locator('[data-project-action="organize"]').click();
     const form=page.locator('#projectOrganizationForm'); await form.locator('[name="folder"]').fill('Заказы'); await form.locator('[name="client"]').fill('Иванов'); await form.locator('[name="floor"]').fill('2'); await form.locator('[name="favorite"]').check(); await form.locator('[type="submit"]').click();
     await page.locator('#projectOrganizationDialog').waitFor({state:'hidden'}); await page.locator('#projectOrganizationFilters button').filter({hasText:'Избранное'}).click(); assert.equal(await page.locator('.project-card').count(),1);
-    await page.locator('#projectSearchInput').fill('иванов'); assert.equal(await page.locator('.project-card').count(),1); await page.screenshot({path:path.join(artifacts,'organized-project.png')}); await page.reload(); await page.locator('#projectHome').waitFor({state:'visible'});
+    await page.locator('#projectSearchInput').fill('иванов'); assert.equal(await page.locator('.project-card').count(),1); const overflow=await page.locator('.project-card-location').evaluate(node=>{const text=node.textContent;node.textContent='Длинное название '.repeat(20);const card=node.closest('.project-card');const overflow=card.scrollWidth>card.clientWidth+1;node.textContent=text;return overflow;}); assert.equal(overflow,false); await page.screenshot({path:path.join(artifacts,'organized-project.png')}); await page.reload(); await page.locator('#projectHome').waitFor({state:'visible'});
     await page.locator('.project-card').filter({hasText:'Мебель — UI'}).locator('.project-card-open').click();
     project=await backup('organized'); assert.deepEqual(project.organization,{folder:'Заказы',client:'Иванов',floor:'2',favorite:true});
     await home(); await page.locator('#projectSearchInput').fill(''); await page.locator('.project-card[data-project-id="inspection"] .project-card-open').click();
@@ -97,9 +97,12 @@ async function main() {
     await page.locator('#closeExportButton').click(); project=await backup('pdf-options'); assert.equal(project.plotSettings.paper,'A3'); assert.equal(project.plotSettings.tiled,true); assert.equal(project.plotSettings.designer,'Автор');
     await home(); await page.reload(); await page.locator('.project-card[data-project-id="inspection"] .project-card-open').click(); project=await backup('reloaded'); assert.equal(project.plotSettings.drawingNumber,'М-1'); assert.equal(project.plotSettings.orientation,'portrait');
     // Phone and desktop layouts keep modal controls inside the viewport in both themes.
+    for (const theme of ['light','dark']) {
+    await page.locator('#themeButton').click();
     for (const width of [360,768,1280]) {
       await page.setViewportSize({width,height:900}); await page.locator('#projectSettingsButton').click(); await page.locator('#openDrawingCheck').click();
-      const overflow=await page.locator('#drawingCheckDialog').evaluate(node=>node.scrollWidth>node.clientWidth+1); assert.equal(overflow,false,`checker overflow at ${width}`); await page.locator('#drawingCheckDialog header button').click();
+      const overflow=await page.locator('#drawingCheckDialog').evaluate(node=>node.scrollWidth>node.clientWidth+1); assert.equal(overflow,false,`checker overflow at ${width}`); if(width===360)await page.screenshot({path:path.join(artifacts,`checker-${theme}.png`)}); await page.locator('#drawingCheckDialog header button').click();
+    }
     }
     const activity=await fs.readFile(path.join(root,'../android-offline/app/src/main/java/com/zamercad/offline/MainActivity.java'),'utf8');
     const scriptDeclaration=activity.match(/HANDLE_BACK_SCRIPT =([\s\S]*?);\n/)[1];
