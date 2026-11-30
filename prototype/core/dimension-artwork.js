@@ -9,7 +9,7 @@ function toward(from, to, distance, fallback) {
   return { x: to.x + x * distance, y: to.y + y * distance };
 }
 
-export function linearDimensionArtwork(geometry, scaleFactor) {
+export function linearDimensionArtwork(geometry, scaleFactor, style = {}) {
   if (!geometry) return null;
   let { start, end, lineStart, lineEnd } = geometry;
   const dx = lineEnd.x - lineStart.x;
@@ -23,8 +23,8 @@ export function linearDimensionArtwork(geometry, scaleFactor) {
   const ux = (lineEnd.x - lineStart.x) / length;
   const uy = (lineEnd.y - lineStart.y) / length;
   const vertical = Math.abs(ux) <= 0.08;
-  const gap = annotationWorldSize(15, scaleFactor);
-  const extension = annotationWorldSize(12, scaleFactor);
+  const gap = style.textGap ?? annotationWorldSize(15, scaleFactor);
+  const extension = style.extensionBeyond ?? annotationWorldSize(12, scaleFactor);
   const fromLine = { x: -uy * Math.sign(geometry.offset || 1), y: ux * Math.sign(geometry.offset || 1) };
   const side = ux > 0 ? -1 : 1;
   const mid = { x: lineStart.x + (lineEnd.x - lineStart.x) / 2, y: lineStart.y + (lineEnd.y - lineStart.y) / 2 };
@@ -32,15 +32,17 @@ export function linearDimensionArtwork(geometry, scaleFactor) {
   const angle = Math.atan2(uy, ux);
   return {
     start, end, lineStart, lineEnd, ux, uy, label,
+    witnessStart: toward(lineStart, start, -Math.min(style.extensionGap || 0, Math.hypot(lineStart.x - start.x, lineStart.y - start.y)), fromLine),
+    witnessEnd: toward(lineEnd, end, -Math.min(style.extensionGap || 0, Math.hypot(lineEnd.x - end.x, lineEnd.y - end.y)), fromLine),
     extensionStart: toward(start, lineStart, extension, fromLine),
     extensionEnd: toward(end, lineEnd, extension, fromLine),
-    arrowSize: Math.min(annotationWorldSize(9, scaleFactor), length * 0.22),
-    textHeight: annotationWorldSize(12, scaleFactor),
+    arrowSize: Math.min(style.arrowSize ?? annotationWorldSize(9, scaleFactor), length * 0.22),
+    textHeight: style.textHeight ?? annotationWorldSize(12, scaleFactor),
     rotation: vertical ? -Math.PI / 2 : (angle > Math.PI / 2 ? angle - Math.PI : angle),
   };
 }
 
-export function angularDimensionArtwork(geometry, scaleFactor, arcRadius) {
+export function angularDimensionArtwork(geometry, scaleFactor, arcRadius, style = {}) {
   if (!geometry) return null;
   const { vertex, arm1, arm2, startAngle, sweep } = geometry;
   const firstLength = Math.hypot(arm1.x - vertex.x, arm1.y - vertex.y);
@@ -58,12 +60,12 @@ export function angularDimensionArtwork(geometry, scaleFactor, arcRadius) {
     firstLegEnd: firstLength >= radius ? arm1 : firstArcEnd,
     secondLegEnd: secondLength >= radius ? arm2 : secondArcEnd,
     base: pointAt(middle, radius),
-    label: pointAt(middle, radius + annotationWorldSize(18, scaleFactor)),
-    textHeight: annotationWorldSize(12, scaleFactor),
+    label: pointAt(middle, radius + (style.textGap ?? annotationWorldSize(18, scaleFactor))),
+    textHeight: style.textHeight ?? annotationWorldSize(12, scaleFactor),
   };
 }
 
-export function radialDimensionArtwork(entity, scaleFactor) {
+export function radialDimensionArtwork(entity, scaleFactor, style = {}) {
   const { x1, y1, x2, y2, circleRadius: radius, dimensionKind } = entity;
   if (![x1, y1, x2, y2, radius].every(Number.isFinite) || radius <= 0) return null;
   const diameter = dimensionKind === "diameter";
@@ -84,18 +86,18 @@ export function radialDimensionArtwork(entity, scaleFactor) {
     start: diameter ? opposite : center,
     end: inside || landing ? rim : label,
     measurement: diameter ? radius * 2 : radius,
-    textHeight: annotationWorldSize(13, scaleFactor),
-    arrowSize: Math.min(radius * 0.27, annotationWorldSize(8, scaleFactor)),
+    textHeight: style.textHeight ?? annotationWorldSize(13, scaleFactor),
+    arrowSize: Math.min(radius * 0.27, style.arrowSize ?? annotationWorldSize(8, scaleFactor)),
   };
 }
 
 export const additionalDimensionKinds = ["arc-length", "ordinate", "jogged-radius", "rotated"];
 
-export function additionalDimensionArtwork(entity, scaleFactor) {
+export function additionalDimensionArtwork(entity, scaleFactor, style = {}) {
   const start = { x: entity.x1, y: entity.y1 };
   const label = { x: entity.x2, y: entity.y2 };
-  const textHeight = annotationWorldSize(13, scaleFactor);
-  const arrowSize = annotationWorldSize(8, scaleFactor);
+  const textHeight = style.textHeight ?? annotationWorldSize(13, scaleFactor);
+  const arrowSize = style.arrowSize ?? annotationWorldSize(8, scaleFactor);
   if (![start.x, start.y, label.x, label.y].every(Number.isFinite)) return null;
   const text = { textHeight, label, arrowSize, arrows: [] };
   if (entity.dimensionKind === "ordinate") {

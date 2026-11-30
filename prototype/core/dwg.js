@@ -31,7 +31,7 @@ async function convert(operation, input, options) {
     worker.onmessage = ({ data: result }) => {
       if (result.error) return fail(result.error);
       stop();
-      resolve(result.bytes);
+      resolve(result.result ?? result.bytes);
     };
     worker.onerror = () => fail("Не удалось запустить обработку DWG");
     worker.onmessageerror = () => fail("Не удалось прочитать результат обработки DWG");
@@ -49,7 +49,9 @@ export function dwgToDxf(input) {
 
 export async function saveSourceDwg(source, drawing) {
   validateCadSource(source, validStoredEntity);
-  const fields = ["entities", "customLineLayers", "layerStyles", "lockedLayers", "annotationScale", "measurementSettings"];
+  const fields = ["entities", "customLineLayers", "layerStyles", "lockedLayers", "annotationScale", "measurementSettings", "dimensionStyle"];
   const current = Object.fromEntries(fields.filter(key => drawing[key] !== undefined).map(key => [key, drawing[key]]));
   return convert("save-source-dwg", cadSourceBytes(source), { source: { ...source, data: undefined }, drawing: current });
 }
+
+export function inspectDwg(input) { return convert("inspect-dwg", input); }

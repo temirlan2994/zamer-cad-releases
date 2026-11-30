@@ -8,6 +8,8 @@ const { normalizeNumericStep } = require("./core/numeric-stepper.js");
 
 const { normalizeOrganization, normalizePlotSettings } = require("./core/project-toolkit.js");
 
+const { normalizeCadImportReport } = require("./core/cad-import-report.js");
+const { normalizeDimensionStyle } = require("./core/dimension-style.js");
 const root = __dirname;
 // Development serves the same files that the Docker image embeds under core/.
 const sharedCad = path.resolve(root, "../shared/cad");
@@ -680,6 +682,8 @@ function defaultProjectPayload(client, body = {}) {
     organization: normalizeOrganization(source.organization),
     plotSettings: normalizePlotSettings(source.plotSettings),
     templateId: source.templateId,
+    cadImportReport: normalizeCadImportReport(source.cadImportReport),
+    dimensionStyle: normalizeDimensionStyle(source.dimensionStyle),
     survey: source.survey,
     draft: source.draft,
     reusableBlocks: normalizeReusableBlocks(source.reusableBlocks),

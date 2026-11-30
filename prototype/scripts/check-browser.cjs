@@ -38,7 +38,7 @@ async function main() {
     const home = async () => { await page.locator('#backToProjectsButton').click(); await page.locator('#projectHome').waitFor({state:'visible'}); };
     const download = async (type, name) => {
       if (!await page.locator('#exportSheet').isVisible()) await page.locator('#exportButton').click();
-      const pending = page.waitForEvent('download'); await page.locator(`[data-export="${type}"]`).click(); const file = await pending;
+      const pending = page.waitForEvent('download'); pending.catch(()=>{}); await page.locator(`[data-export="${type}"]`).click(); const file = await pending;
       const filename = path.join(artifacts,name); await file.saveAs(filename); await page.locator('#closeExportButton').click(); return fs.readFile(filename);
     };
     const backup = async name => JSON.parse(await download('zamer', name + '.zamer'));
@@ -96,12 +96,22 @@ async function main() {
     const media = text.match(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)/); assert.ok(media && Math.abs(Number(media[1])-841.88976)<.01 && Math.abs(Number(media[2])-1190.55118)<.01, 'A3 page dimensions');
     await page.locator('#closeExportButton').click(); project=await backup('pdf-options'); assert.equal(project.plotSettings.paper,'A3'); assert.equal(project.plotSettings.tiled,true); assert.equal(project.plotSettings.designer,'Автор');
     await home(); await page.reload(); await page.locator('.project-card[data-project-id="inspection"] .project-card-open').click(); project=await backup('reloaded'); assert.equal(project.plotSettings.drawingNumber,'М-1'); assert.equal(project.plotSettings.orientation,'portrait');
+    await require('./workflow-browser-scenarios.cjs')({page,home,backup,download,penTap,artifacts});
     // Phone and desktop layouts keep modal controls inside the viewport in both themes.
     for (const theme of ['light','dark']) {
     await page.locator('#themeButton').click();
     for (const width of [360,768,1280]) {
       await page.setViewportSize({width,height:900}); await page.locator('#projectSettingsButton').click(); await page.locator('#openDrawingCheck').click();
       const overflow=await page.locator('#drawingCheckDialog').evaluate(node=>node.scrollWidth>node.clientWidth+1); assert.equal(overflow,false,`checker overflow at ${width}`); if(width===360)await page.screenshot({path:path.join(artifacts,`checker-${theme}.png`)}); await page.locator('#drawingCheckDialog header button').click();
+      await page.locator('.tool[data-tool="line"]').click();
+      const canvasRect=await page.locator('#cadCanvas').boundingBox();
+      const first={x:canvasRect.x+canvasRect.width*.4,y:canvasRect.y+130};
+      await penTap(first);
+      await page.evaluate(point=>window.dispatchEvent(new CustomEvent('zamer-spen-hover',{detail:{hovering:true,x:point.x+60,y:point.y+35,width:innerWidth,height:innerHeight}})),first);
+      await page.locator('#commandDock').waitFor({state:'visible'});
+      const dockOverflow=await page.locator('.command-dock-body').evaluate(node=>node.scrollWidth>node.clientWidth+1);assert.equal(dockOverflow,false,`parameter dock overflow at ${width}`);
+      if(width===360)await page.screenshot({path:path.join(artifacts,`parameters-${theme}.png`)});
+      await page.locator('#commandDockCancel').click();
     }
     }
     const activity=await fs.readFile(path.join(root,'../android-offline/app/src/main/java/com/zamercad/offline/MainActivity.java'),'utf8');

@@ -1,3 +1,5 @@
+import { dimensionStyleFor, dimensionMeasurementSettings, isStyledDimension } from "./dimension-style.js";
+import { createVectorPdf } from "./vector-pdf.js";
 import { normalizePlotSettings } from "./project-toolkit.js";
 import { ANNOTATION_LINE_SPACING, annotationTextLines, annotationTextWidth, leaderAppearance, leaderElbowPoint, leaderFrameSize, leaderPlanPath, leaderTextHeight, textBlockLayout } from "./annotation-text.js";
 import { arcGeometry, entityBounds, normalizeAnglePositive, transformBlockPoint } from "./geometry.js";
@@ -15,8 +17,6 @@ const MARGIN = 30;
 const PLOT_TOP = 106;
 const PLOT_BOTTOM = 114;
 const PLOT_INSET = 34;
-const IMAGE_SCALE = 3;
-const JPEG_QUALITY = 0.88;
 const ink = "#1b2936";
 const muted = "#4c5968";
 const border = "#8c9aaa";
@@ -64,37 +64,52 @@ function centeredTextCorners(origin, width, height, rotation) {
   return textCorners(origin, -width / 2, -height / 2, width / 2, height / 2, rotation);
 }
 
+function arrowPoints(point, ux, uy, size, style) {
+  if (style.arrowType === "none") return [];
+  if (style.arrowType === "tick") return [-1, 1].map(sign => ({ x: point.x + sign * (ux + uy) * size / 2, y: point.y + sign * (uy - ux) * size / 2 }));
+  return [point, ...[-1, 1].map(sign => ({ x: point.x + ux * size + sign * -uy * size * .62, y: point.y + uy * size + sign * ux * size * .62 }))];
+}
+
 function dimensionPlotBounds(entity, textWidth, scaleFactor, measurementSettings) {
+  const style = dimensionStyleFor(entity);
+  measurementSettings = dimensionMeasurementSettings(measurementSettings, style);
   if (entity.dimensionKind === "angular") {
     const geometry = angularDimensionGeometry(entity);
-    const art = angularDimensionArtwork(geometry, scaleFactor, entity.arcRadius);
+    const art = angularDimensionArtwork(geometry, scaleFactor, entity.arcRadius, style);
     if (!art) return null;
     const { vertex, startAngle, sweep, measurement } = geometry;
     const text = formatProjectAngle(measurement, measurementSettings);
     const width = textWidth([text], art.textHeight, 700) + art.textHeight * 0.25;
-    return boundsOf([vertex, art.firstLegEnd, art.secondLegEnd, ...arcExtrema(vertex, art.radius, startAngle, sweep),
+    const size = style.arrowType || style.arrowSize ? Math.min(style.arrowSize || 9 * (scaleFactor || 1) / .085, art.radius * Math.abs(sweep) * .22) : 0;
+    const sign = Math.sign(sweep);
+    return boundsOf([vertex, art.firstLegEnd, art.secondLegEnd,
+      ...arrowPoints(art.firstArcEnd, -Math.sin(startAngle) * sign, Math.cos(startAngle) * sign, size, style),
+      ...arrowPoints(art.secondArcEnd, Math.sin(startAngle + sweep) * sign, -Math.cos(startAngle + sweep) * sign, size, style),
+      ...arcExtrema(vertex, art.radius, startAngle, sweep),
       ...centeredTextCorners(art.label, width, art.textHeight * 1.25)]);
   }
   if (additionalDimensionKinds.includes(entity.dimensionKind)) {
-    const art = additionalDimensionArtwork(entity, scaleFactor);
+    const art = additionalDimensionArtwork(entity, scaleFactor, style);
     if (!art) return null;
     const text = art.prefix + formatProjectLength(art.measurement, measurementSettings);
     const width = textWidth([text], art.textHeight, 700) + art.textHeight * 0.5;
     const extrema = art.arc ? arcExtrema(art.arc.center, art.arc.radius, art.arc.startAngle, art.arc.sweep) : [];
-    return boundsOf([...art.paths.flat(), ...extrema, ...centeredTextCorners(art.label, width, art.textHeight * 1.28)]);
+    return boundsOf([...art.paths.flat(), ...extrema, ...art.arrows.flatMap(({point,ux,uy}) => arrowPoints(point, ux, uy, art.arrowSize, style)), ...centeredTextCorners(art.label, width, art.textHeight * 1.28)]);
   }
   if (entity.dimensionKind === "radius" || entity.dimensionKind === "diameter") {
-    const art = radialDimensionArtwork(entity, scaleFactor);
+    const art = radialDimensionArtwork(entity, scaleFactor, style);
     if (!art) return null;
     const text = `${art.diameter ? "⌀" : "R"} ${formatProjectLength(art.measurement, measurementSettings)}`;
     const width = textWidth([text], art.textHeight, 700) + art.textHeight * 0.5;
-    return boundsOf([art.start, art.end, ...centeredTextCorners(art.label, width, art.textHeight * 1.28)]);
+    return boundsOf([art.start, art.end, ...arrowPoints(art.rim, art.ux * (art.inside ? -1 : 1), art.uy * (art.inside ? -1 : 1), art.arrowSize, style),
+      ...(art.diameter ? arrowPoints(art.opposite, art.ux, art.uy, art.arrowSize, style) : []), ...centeredTextCorners(art.label, width, art.textHeight * 1.28)]);
   }
   const geometry = dimensionGeometry(entity);
-  const art = linearDimensionArtwork(geometry, scaleFactor);
+  const art = linearDimensionArtwork(geometry, scaleFactor, style);
   if (!art) return null;
   const width = textWidth([formatProjectLength(geometry.measurement, measurementSettings)], art.textHeight, 700) + art.textHeight * 0.25;
   return boundsOf([art.start, art.end, art.lineStart, art.lineEnd, art.extensionStart, art.extensionEnd,
+    ...arrowPoints(art.lineStart, art.ux, art.uy, art.arrowSize, style), ...arrowPoints(art.lineEnd, -art.ux, -art.uy, art.arrowSize, style),
     ...centeredTextCorners(art.label, width, art.textHeight * 1.25, art.rotation)]);
 }
 
@@ -269,16 +284,7 @@ export function pdfScaleBar(scale) {
   return { lengthMm, lengthPt: lengthMm * scale };
 }
 
-function newPage(page) {
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(page.width * IMAGE_SCALE);
-  canvas.height = Math.round(page.height * IMAGE_SCALE);
-  const ctx = canvas.getContext("2d", { alpha: false });
-  ctx.setTransform(canvas.width / page.width, 0, 0, canvas.height / page.height, 0, 0);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, page.width, page.height);
-  return { ctx, canvas };
-}
+function newPage(page, vector) { return vector.addPage(page); }
 
 function pageHeader(ctx, page, title, subtitle = "") {
   ctx.fillStyle = ink;
@@ -401,14 +407,10 @@ async function drawPhotoPage(ctx, page, title, records) {
   }
 }
 
-async function capturePage(canvas, page) {
-  const image = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY));
-  if (!image) throw new Error("Не удалось подготовить лист PDF");
-  const record = { bytes: new Uint8Array(await image.arrayBuffer()), pixelWidth: canvas.width, pixelHeight: canvas.height, ...page };
-  // Some WebViews retain a large drawing buffer even after toBlob.
-  canvas.width = 1;
-  canvas.height = 1;
-  return record;
+async function capturePage(canvas) {
+  // Release the event loop between tiles; the editor camera is already restored.
+  await new Promise(resolve => setTimeout(resolve, 0));
+  return canvas.vectorPage;
 }
 
 export function pdfFromJpegPages(pages) {
@@ -451,14 +453,18 @@ export function pdfFromJpegPages(pages) {
 }
 
 export async function buildPlotPdf(project, entities, details, options, renderPlot) {
+  entities = entities.map(entity => isStyledDimension(entity) ? { ...entity, dimensionStyle: dimensionStyleFor(entity, project.dimensionStyle) } : entity);
   const measurementSettings = normalizeMeasurementSettings(project.measurementSettings);
   const unit = projectUnit(measurementSettings).label;
-  const probe = document.createElement("canvas").getContext("2d");
-  const bounds = pdfPlotBounds(entities, (lines, height, weight) => {
-    if (!probe) return annotationTextWidth(lines, height);
+  const vector = options.vectorDocument || await createVectorPdf();
+  const probe = vector.measureContext();
+  const textWidth = (lines, height, weight) => {
     probe.font = `${weight} ${height}px Inter, Arial, sans-serif`;
     return lines.reduce((width, line) => Math.max(width, probe.measureText(line).width), height * 0.8);
-  }, project.annotationScale, measurementSettings);
+  };
+  const bounds = pdfPlotBounds(entities, textWidth, project.annotationScale, measurementSettings);
+  const anchors = planAnnotationAnchors(entities);
+  const extents = entities.map(entity => ({ entity, bounds: entityPlotBounds(entity, textWidth, project.annotationScale, anchors, measurementSettings) }));
   const layouts = pdfPlotSheets(bounds, options.scale || measurementSettings.printScale, options);
   const title = project.name || "Замер";
   const room = [details.site, details.room, details.visitDate].filter(Boolean).join(" · ");
@@ -471,7 +477,7 @@ export async function buildPlotPdf(project, entities, details, options, renderPl
   const pages = [];
   for (const layout of layouts) {
     const { page, area, view, ratio, fitted } = layout;
-    const image = newPage(page); const { ctx } = image;
+    const image = newPage(page, vector); const { ctx } = image;
     pageHeader(ctx, page, title, room || "План обмера");
     ctx.font = `10px ${fontFamily}`;
     const subtitle = fitted ? `Вписано в лист · 1:${mm.format(ratio)}` : `Масштаб 1:${mm.format(ratio)}`;
@@ -485,7 +491,9 @@ export async function buildPlotPdf(project, entities, details, options, renderPl
       ctx.beginPath();
       ctx.rect(area.x + PLOT_INSET, area.y + PLOT_INSET, area.width - PLOT_INSET * 2, area.height - PLOT_INSET * 2);
       ctx.clip();
-      renderPlot(ctx, view, entities, project.annotationScale, measurementSettings);
+      const visible = layout.world ? extents.filter(({ entity, bounds }) => entity.type === "area" || entity.type === "elevation" || !bounds ||
+        bounds.maxX >= layout.world.minX && bounds.minX <= layout.world.maxX && bounds.maxY >= layout.world.minY && bounds.minY <= layout.world.maxY).map(({ entity }) => entity) : entities;
+      renderPlot(ctx, view, visible, project.annotationScale, measurementSettings);
       ctx.restore();
       drawScaleBar(ctx, MARGIN, page.height - 96, view.scale, measurementSettings);
       ctx.textAlign = "right";
@@ -509,16 +517,16 @@ export async function buildPlotPdf(project, entities, details, options, renderPl
     pages.push(await capturePage(image.canvas, page));
   }
   for (const lines of readings) {
-    const sheet = newPage(A4);
+    const sheet = newPage(A4, vector);
     drawTablePage(sheet.ctx, A4, title, lines);
     pageFooter(sheet.ctx, A4, pages.length + 1, total, revision, generatedAt, unit);
     pages.push(await capturePage(sheet.canvas, A4));
   }
   for (let index = 0; index < photos.length; index += 2) {
-    const sheet = newPage(A4);
+    const sheet = newPage(A4, vector);
     await drawPhotoPage(sheet.ctx, A4, title, photos.slice(index, index + 2));
     pageFooter(sheet.ctx, A4, pages.length + 1, total, revision, generatedAt, unit);
     pages.push(await capturePage(sheet.canvas, A4));
   }
-  return pdfFromJpegPages(pages);
+  return vector.save();
 }

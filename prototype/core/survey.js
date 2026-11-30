@@ -1,3 +1,4 @@
+import { normalizeCadImportReport } from "./cad-import-report.js";
 import { distanceWorld, pointInPolygon, segmentsIntersect } from "./geometry.js";
 import { parseLineDecimal } from "./line-input.js";
 import { planAnnotationPointsFromEntity } from "./plan-annotations.js";
@@ -116,7 +117,8 @@ export function normalizeSurvey(value) {
     }
     if (Array.isArray(entry.drawing?.entities)) {
       room.drawing = { entities: entry.drawing.entities, view: entry.drawing.view, draft: entry.drawing.draft,
-        ...(entry.drawing.cadSource ? { cadSource: entry.drawing.cadSource } : {}) };
+        ...(entry.drawing.cadSource ? { cadSource: entry.drawing.cadSource } : {}),
+        ...(entry.drawing.cadImportReport ? { cadImportReport: normalizeCadImportReport(entry.drawing.cadImportReport) } : {}) };
     }
     rooms.push(room);
     roomIds.add(room.id);
