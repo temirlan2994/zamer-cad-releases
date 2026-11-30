@@ -1,0 +1,9 @@
+{
+  "packageName": "com.zamercad.offline",
+  "versionCode": 103,
+  "versionName": "0.1.102",
+  "minSdk": 29,
+  "apkUrl": "https://github.com/temirlan2994/zamer-cad-releases/releases/download/v0.1.102/Zamer-CAD-0.1.102-release.apk",
+  "sha256": "a7f8c2f60b117aef2ff312764e9b5f167321b95530171bc9cdecff39f3c1df8f",
+  "notes": "Единая панель параметров, векторный PDF, отчёт DWG/DXF, общий и выбранный стиль размеров, история действий. Добавлены проверка чертежа, шаблоны мебели/квартиры/участка, папки и избранное, PDF A4/A3/A2 с разбиением. Улучшена бесплатная работа с исходными DWG и вложенными блоками. Устанавливайте поверх текущей версии, не удаляя приложение."
+}
