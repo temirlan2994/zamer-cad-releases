@@ -79,6 +79,18 @@ function template(entity, drawing, unitScale) {
   const entities = [...document.entities];
   const main = entities.find(object => object instanceof Leader) || entities[0];
   if (!main) throw unsafe();
+  if (unitScale !== 1 && main instanceof Dimension) {
+    // The DXF writer works in model millimetres. Use its world-space reference
+    // for physical sizes and label placement before returning to source units.
+    const world = template(entity, drawing, 1).main;
+    for (const key of ["textHeight", "arrowSize", "extensionLineOffset", "extensionLineExtension", "dimensionLineGap", "tickSize"]) main.style[key] = world.style[key] / unitScale;
+    main.style.linearScaleFactor = world.style.linearScaleFactor * unitScale;
+    main.textMiddlePoint = new XYZ(world.textMiddlePoint.x / unitScale, world.textMiddlePoint.y / unitScale, world.textMiddlePoint.z / unitScale);
+    main.text = world.text;
+    main.block = null;
+    if (!document.layers.contains("defpoints")) document.layers.add(new Layer("defpoints"));
+    main.updateBlock();
+  }
   return { main, entities };
 }
 
@@ -185,12 +197,17 @@ function patchObject(target, before, entity, drawing, scale, changed) {
   }
   if (target instanceof Dimension) {
     if (JSON.stringify(before.dimensionStyle || {}) !== JSON.stringify(entity.dimensionStyle || {})) {
-      const style = candidate.style.clone(); let index = 1;
+      const style = target.style.clone(); let index = 1;
+      const fields = { textHeight: "textHeight", arrowSize: "arrowSize", extensionGap: "extensionLineOffset", extensionBeyond: "extensionLineExtension", textGap: "dimensionLineGap", precision: "decimalPlaces", anglePrecision: "angularDecimalPlaces" };
+      for (const [key, field] of Object.entries(fields)) if (before.dimensionStyle?.[key] !== entity.dimensionStyle?.[key]) style[field] = candidate.style[field];
+      if (before.dimensionStyle?.arrowType !== entity.dimensionStyle?.arrowType) {
+        for (const key of ["arrowSize", "tickSize", "dimArrow1", "dimArrow2", "dimArrowBlock", "separateArrowBlocks"]) style[key] = candidate.style[key];
+      } else if (style.tickSize > 0 && before.dimensionStyle?.arrowSize !== entity.dimensionStyle?.arrowSize) style.tickSize = style.arrowSize / 2;
       while (target.document.dimensionStyles.contains(`ZAMER_Style_${index}`)) index += 1;
       style.name = `ZAMER_Style_${index}`; target.document.dimensionStyles.add(style); target.style = style;
     }
-    // Keep the original style and leave its old anonymous block intact. A new
-    // cache belongs only to the changed dimension, including shared-block cases.
+    // Leave the old anonymous block intact. A new cache belongs only to the
+    // changed dimension, including shared-block cases.
     target.block = null;
     if (!target.document.layers.contains("defpoints")) target.document.layers.add(new Layer("defpoints"));
     target.updateBlock();

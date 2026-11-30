@@ -137,3 +137,39 @@ test("adding a styled dimension does not reuse an unrelated same-named CAD style
     [120, 500],
   );
 });
+
+test("dimension styles entered in millimetres retain physical sizes in a metre-source DWG", async () => {
+  const sourceDimension = {
+    ...dimension,
+    x2: 2,
+    offset: 0.5,
+    dimensionStyle: { textHeight: 0.2, arrowSize: 0.08, textGap: 0.15 },
+  };
+  const dxf = buildDxf([sourceDimension])
+    .replace("$INSUNITS\n70\n4", "$INSUNITS\n70\n6")
+    .replaceAll("144\n1\n", "144\n1000\n");
+  const bytes = await dxfToDwg(dxf),
+    imported = importDxf(await dwgToDxf(bytes)),
+    source = createCadSource(bytes, "metre-style.dwg", imported);
+  assert.equal(source.unitScale, 1000);
+  imported.project.entities[0].dimensionStyle = {
+    textHeight: 250,
+    arrowSize: 8,
+    extensionGap: 20,
+    extensionBeyond: 40,
+    textGap: 150,
+    precision: 1,
+  };
+  const output = await saveSourceDwg(source, imported.project),
+    doc = DwgReader.readFromStream(
+      output.buffer.slice(output.byteOffset, output.byteOffset + output.length),
+    );
+  const entity = [...doc.entities].find(
+    (entity) => entity instanceof Dimension,
+  );
+  assert.ok(Math.abs(entity.style.textHeight - 0.25) < 1e-9);
+  assert.ok(Math.abs(entity.style.arrowSize - 0.008) < 1e-9);
+  assert.ok(Math.abs(entity.style.extensionLineOffset - 0.02) < 1e-9);
+  assert.equal(entity.style.linearScaleFactor, 1000);
+  assert.ok(Math.abs(entity.textMiddlePoint.y + 0.35) < 1e-9);
+});
