@@ -1,6 +1,6 @@
 # Zamer CAD — подписанный офлайн APK
 
-Версия **0.1.102**, versionCode **103**, пакет `com.zamercad.offline`.
+Версия **0.1.103**, versionCode **104**, пакет `com.zamercad.offline`.
 Требуется **Android 10+** (minSdk 29, targetSdk 35). HTML, JavaScript, CSS и
 символы встроены в APK. Режим `?apk=1` хранит проекты в WebView localStorage и
 IndexedDB. Чертежи работают офлайн. Интернет нужен для обновлений и для входа и синхронизации с Google Диском.
