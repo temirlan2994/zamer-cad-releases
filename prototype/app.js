@@ -4243,7 +4243,6 @@ function renderFrame() {
 }
 
 function syncCornerMetricsLayout() {
-  if (cornerMetrics.closest("#commandDock")) return;
   if (cornerMetrics.hidden || !workspace) {
     cornerMetrics.style.removeProperty("--corner-metrics-top");
     return;
@@ -17425,8 +17424,7 @@ const toolkit = bindProjectToolkit({ state, persistence, shell, projectSettingsS
 });
 
 workflowUi = bindWorkflowUi({ state, shell, projectSettingsSheet, statusChip,
-  undoLastAction, redoLastAction, selectedEntities, isLayerLocked, cloneProjectEntity, commitEntityBatch, markProjectDirty, draw, bindPointAction,
+  undoLastAction, redoLastAction, selectedEntities, isLayerLocked, cloneProjectEntity, commitEntityBatch, markProjectDirty, draw,
   canNavigateHistory: () => !state.drawing && !state.moveCommand && !state.offsetCommand && !state.lineEdit && !state.planZone && !state.selectedEndpoint && !state.selectedFigureGrip && !state.leaderInput && !state.dimensionAttach,
-  cursorScreen: () => spenInputScreen(spenSettings, spenRuntime, state.view) || { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 },
 });
 workflowUi.sync();
