@@ -15739,12 +15739,13 @@ document.getElementById("closeLayersButton").addEventListener("click", () => hid
 addLineLayerButton.addEventListener("click", () => void addLineLayer());
 document.getElementById("closeExportButton").addEventListener("click", () => hideSheet(exportSheet));
 
-function renderExportPlan(context, view, entities, scaleFactor, measurementSettings, customLineLayers, layerStyles) {
+function renderExportPlan(context, view, entities, scaleFactor, measurementSettings, customLineLayers, layerStyles, dimensionStyle) {
   const editorContext = ctx;
   const editorView = state.view;
   const editorTheme = state.theme;
   const editorAnnotationScale = state.annotationScale;
   const editorMeasurementSettings = state.measurementSettings;
+  const editorDimensionStyle = state.dimensionStyle;
   const palette = { bg: "#ffffff", wall: "#203245", line: "#203245", dimension: "#183d72", accent: "#183d72", surface: "#ffffff", revisionCloud: "#b62e3b" };
   // Only the synchronous paint uses the print camera. Browser events and
   // attachment decoding run after the editor context has been restored.
@@ -15753,6 +15754,7 @@ function renderExportPlan(context, view, entities, scaleFactor, measurementSetti
   state.theme = "light";
   state.annotationScale = annotationScaleFactor(scaleFactor);
   state.measurementSettings = measurementSettings;
+  state.dimensionStyle = normalizeDimensionStyle(dimensionStyle);
   printRendering = true;
   try {
     drawPlanScene(entities, palette, customLineLayers, layerStyles);
@@ -15760,6 +15762,7 @@ function renderExportPlan(context, view, entities, scaleFactor, measurementSetti
     printRendering = false;
     state.annotationScale = editorAnnotationScale;
     state.measurementSettings = editorMeasurementSettings;
+    state.dimensionStyle = editorDimensionStyle;
     state.theme = editorTheme;
     state.view = editorView;
     ctx = editorContext;
@@ -15794,7 +15797,7 @@ async function exportCurrentProject(type) {
       scale: exportScale.value, photos: exportPhotos.checked,
       ...normalizePlotSettings(state.plotSettings),
       layerLabel: exportScope.value === "all" ? "все слои" : "видимые слои",
-    }, (...args) => renderExportPlan(...args, project.customLineLayers ?? [], project.layerStyles ?? {}));
+    }, (...args) => renderExportPlan(...args, project.customLineLayers ?? [], project.layerStyles ?? {}, project.dimensionStyle));
     const dxf = (revit = false, forDwg = false) => {
       const includeReadings = exportScope.value === "all" || project.visibleLayers.includes("dimensions");
       let drawing = includeReadings ? entities.concat(surveyDxfLegend(entities, details.records)) : entities;
