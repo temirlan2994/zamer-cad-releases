@@ -127,7 +127,7 @@ export function envelopeSettingsHtml(project = state.project) {
   const title = pending ? 'Укажите ±0.000' : (conflict ? 'Посадка конфликтует с землёй' : 'Дом собирается автоматически');
   const cardStatus = pending ? 'pending' : (conflict ? 'conflict' : 'ready');
   const route = pending ? 'Сначала задайте высоту пола над землёй.' : `Земля ${meters(grade)} м → пол ±0.000${absolute == null ? '' : ` · абс. ${meters(absolute)} м`}`;
-  return `<section class="envelope-card" data-status="${cardStatus}" aria-labelledby="envelopeTitle">
+  const markup = `<section class="envelope-card" data-status="${cardStatus}" aria-labelledby="envelopeTitle">
     <header><span class="envelope-icon" aria-hidden="true">⌂</span><div><strong id="envelopeTitle">${escapeHtml(title)}</strong><small>${escapeHtml(route)}</small></div><b>АВТО</b></header>
     ${statusBar(statuses)}
     ${panel('datum', 'Проектный ноль', `<label class="prop-field envelope-zero"><span>Пол ±0.000 над землёй, м</span>
@@ -151,6 +151,8 @@ export function envelopeSettingsHtml(project = state.project) {
       <div class="prop-grid"><label class="prop-field"><span>Рабочий отступ, м</span><input id="earthworksMargin" type="number" min="0" max="10" step="0.25" value="${meters(envelope.earthworks.margin)}"></label><label class="prop-field"><span>Смещение, м</span><input id="earthworksOffset" type="number" min="-5" max="5" step="0.05" value="${meters(envelope.earthworks.gradeOffset)}"></label></div>
       <p class="envelope-flow">Предварительно по точкам топосъёмки; вне её границ объём не додумывается.</p>`)}
   </section>`;
+  if (!state.workbench) return markup;
+  return `<details class="wb-envelope" ${state.workbench.envelopeOpen ? 'open' : ''}><summary>Модель дома · ${escapeHtml(pending ? 'задайте отметку пола' : conflict ? 'проверьте посадку' : 'автосборка')}</summary>${markup}</details>`;
 }
 
 function metersValue(event, min, max, label) {
@@ -161,6 +163,7 @@ function metersValue(event, min, max, label) {
 
 export function bindEnvelopeSettings(panel, project = state.project) {
   const q = (id) => panel.querySelector(`#${id}`);
+  panel.querySelector('.wb-envelope')?.addEventListener('toggle', (event) => { if (state.workbench) state.workbench.envelopeOpen = event.target.open; });
   const set = (fn) => mutate(() => fn(project.envelope));
   panel.querySelectorAll('[data-envelope-tab]').forEach((button) => button.addEventListener('click', () => {
     activeSystem = activeSystem === button.dataset.envelopeTab ? null : button.dataset.envelopeTab;

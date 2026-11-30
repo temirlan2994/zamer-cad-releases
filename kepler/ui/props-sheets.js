@@ -97,7 +97,7 @@ export function renderSheetsPanel(panel) {
     else openSheet(b.dataset.sheetOpen);
   }));
   panel.querySelectorAll('[data-sheet-del]').forEach((b) => b.addEventListener('click', () => deleteUserSheet(b.dataset.sheetDel)));
-  panel.querySelector('#sheetsAddBtn').addEventListener('click', () => addUserSheet());
+  panel.querySelector('#sheetsAddBtn').addEventListener('click', () => { const sheet = addUserSheet(); if (state.workbench && sheet) openSheet(`user:${sheet.id}`); });
   panel.querySelector('#sheetsPdfBtn')?.addEventListener('click', () => handleExport('sheet-pdf'));
   panel.querySelector('#sheetsPdfSelected').addEventListener('click', () => downloadSheetPdf(state.sheetSel));
   panel.querySelector('#sheetsPngBtn')?.addEventListener('click', () => {

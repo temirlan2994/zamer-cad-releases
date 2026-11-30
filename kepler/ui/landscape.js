@@ -1300,7 +1300,7 @@ function plantTableHtml(sch) {
       <label class="prop-field"><span>Цветение / примечание</span><input type="text" data-pf="note" maxlength="200" placeholder="${escapeHtml(r.noteDefault || '')}" value="${escapeHtml(r.note || '')}"></label>
     </details>`).join('')}`).join('');
   return `${groups}
-    <div class="prop-row ls-plant-total"><span>Итого озеленение</span><strong id="lsPlantTotal">${fmtMoney(sch.total)}</strong></div>
+    <div class="prop-row ls-plant-total"><span>${sch.unpriced ? 'Известные позиции' : 'Итого озеленение'}</span><strong id="lsPlantTotal">${sch.unpriced && !sch.groups.some((g) => g.rows.some((r) => r.sum != null)) ? 'Не рассчитано' : fmtMoney(sch.total)}</strong></div>
     ${sch.unpriced ? `<p class="hint">Без цены: ${sch.unpriced} поз. — откройте строку и впишите цену.</p>` : ''}`;
 }
 

@@ -207,7 +207,7 @@ export function fitView() {
   // Боковой каталог лежит поверх холста. Участок должен помещаться справа
   // от него даже на узком планшете. У нижнего листа телефона такого отступа нет.
   const landscapeCatalog = state.modeName === 'landscape' && window.matchMedia('(min-width: 641px)').matches;
-  const covered = landscapeCatalog ? document.querySelector('.library').offsetWidth : 0;
+  const covered = landscapeCatalog && !document.body.classList.contains('workbench-enabled') ? document.querySelector('.library').offsetWidth : 0;
   const box = fitBox(canvas.clientWidth - covered, canvas.clientHeight, fitMargins(!covered && state.project.rooms.length > 0));
   box.left += covered;
   // Массы (core/masses.js) — основания в осях дома: эскиз тоже вписывается.
@@ -297,8 +297,14 @@ export function bindView() {
   let previousHeight = options.offsetHeight;
   let previousTop = canvas.getBoundingClientRect().top;
   let previousMode = state.modeName;
+  let previousWidth = canvas.clientWidth, previousCanvasHeight = canvas.clientHeight;
   new ResizeObserver(() => {
     const height = options.offsetHeight;
+    if (document.body.classList.contains('workbench-enabled') && previousMode === state.modeName && previousWidth > 0) {
+      state.view.panX += (canvas.clientWidth - previousWidth) / 2;
+      if (height === previousHeight) state.view.panY += (canvas.clientHeight - previousCanvasHeight) / 2;
+    }
+    previousWidth = canvas.clientWidth; previousCanvasHeight = canvas.clientHeight;
     const top = canvas.getBoundingClientRect().top;
     const shift = previousTop - top;
     if (window.innerWidth > 640 && previousMode === state.modeName && height !== previousHeight &&

@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setStorageScope } from '../ui/storage-scope.js';
+import { formDraftKey, rememberFormDraft, readFormDraft, restoreFormDraft, forgetFormDraft } from '../ui/form-drafts.js';
+
+test('drafts: account/document/variant isolation, checkboxes, empty values and unavailable storage', () => {
+  const map = new Map();
+  globalThis.localStorage = { getItem: (k) => map.get(k) ?? null, setItem: (k,v) => map.set(k,v), removeItem: (k) => map.delete(k) };
+  const project = { concept: { projectId: 'doc', activeVariantId: 'A' } };
+  const elements = [{ name: 'region', type: 'text', value: 'Бишкек <draft>', checked: false }, { name: 'confirmed', type: 'checkbox', value: 'on', checked: true }, { name: 'source', type: 'textarea', value: '', checked: false }];
+  elements.namedItem = () => null;
+  const form = { elements, dataset: { conceptForm: 'budget' }, querySelector: () => null };
+  setStorageScope('account-a');
+  const key = formDraftKey(project, form, 'budget');
+  assert.equal(rememberFormDraft(key, form), true);
+  project.concept.activeVariantId = 'B';
+  assert.equal(readFormDraft(formDraftKey(project, form, 'budget')),null);
+  setStorageScope('account-b');
+  assert.equal(readFormDraft(key),null);
+  setStorageScope('account-a');
+  const draft=readFormDraft(key);
+  elements[0].value='';elements[1].checked=false;elements[2].value='other';
+  restoreFormDraft(draft,form);
+  assert.equal(elements[0].value,'Бишкек <draft>');assert.equal(elements[1].checked,true);assert.equal(elements[2].value,'');
+  globalThis.localStorage.setItem=()=>{throw new Error('quota')};
+  elements[0].value='Без хранилища';
+  assert.equal(rememberFormDraft(key,form),false);
+  assert.equal(readFormDraft(key).values[0].value,'Без хранилища','draft remains in this tab');
+  forgetFormDraft(key);assert.equal(readFormDraft(key),null);
+  delete globalThis.localStorage;
+});

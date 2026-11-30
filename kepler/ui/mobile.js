@@ -126,6 +126,7 @@ export function closeSheets() {
 // Нажали на план или выбрали помещение для размещения — библиотека уезжает,
 // чтобы освободить план.
 export function closeLibrarySheet() {
+  if (state.workbench && isPhone()) document.dispatchEvent(new CustomEvent('kepler:catalog-picked'));
   if (!has(LIB)) return;
   document.body.classList.remove(LIB, TALL);
   syncMobileBar();

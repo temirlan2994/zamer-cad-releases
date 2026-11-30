@@ -28,3 +28,17 @@ test('вид режима: план — активного этажа, учас�
   assert.equal(viewIdOf(p, 'site'), 'site');
   assert.equal(viewIdOf(p, 'landscape'), 'landscape');
 });
+
+test('presets: hide optional annotations without changing geometry and keep each view independent', async () => {
+  const { applyViewPreset } = await import('../core/view-display.js');
+  const project={activeLevel:'L1',rooms:[{id:'r',x:0,y:0,w:5000,h:4000}]};
+  const rooms=JSON.stringify(project.rooms);
+  assert.equal(applyViewPreset(project,'plan:L1','presentation'),true);
+  assert.equal(viewDisplay(project,'plan:L1').annotations,'none');
+  assert.equal(viewDisplay(project,'plan:L2').annotations,'auto');
+  assert.equal(applyViewPreset(project,'plan:L1','drawing'),true);
+  assert.equal(viewDisplay(project,'plan:L1').annotations,'all');
+  assert.equal(viewDisplay(project,'plan:L1').rooms,'gray');
+  assert.equal(JSON.stringify(project.rooms),rooms);
+  assert.equal(applyViewPreset(project,'plan:L1','unknown'),false);
+});

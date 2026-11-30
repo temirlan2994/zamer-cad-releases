@@ -2220,6 +2220,7 @@ function focusableInPanel() {
 }
 
 function handleDocumentKeydown(event) {
+  if (document.querySelector('dialog:modal')) return;
   if (event.key === 'Escape' && routeMenuPinnedView) {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -2260,7 +2261,7 @@ function handleDocumentKeydown(event) {
     switchHomeView(tabs[next]);
     return;
   }
-  if (event.key !== 'Tab' || !isPhone()) return;
+  if (event.key !== 'Tab' || !isPhone() || state.workbench) return;
   const focusable = focusableInPanel();
   if (!focusable.length) return;
   const first = focusable[0];

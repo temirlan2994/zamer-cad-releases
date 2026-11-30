@@ -1062,12 +1062,13 @@ export function createRenderer(canvas) {
     const text = planTextScale(scale * 1000, { print });
     state._labelBoxes = [];
     if (detail) {
-      if (text.labels) {
+      const annotations = print ? 'all' : vd.annotations;
+      if (text.labels && annotations !== 'none') {
         const obstacles = labelObstacles(state.project, walls);
-        for (const room of visibleRooms) drawRoomLabel(ctx, state, room, p2s, tokens, obstacles, text, print);
+        for (const room of [...visibleRooms].sort((a, b) => Number(b.id === state.selection?.id) - Number(a.id === state.selection?.id))) drawRoomLabel(ctx, state, room, p2s, tokens, obstacles, text, print);
       }
       // Полупрозрачные размерные линии у всех комнат: внутренние и габаритные.
-      if (text.dims && (!thumbnail || planSnapshot)) {
+      if (text.dims && annotations !== 'none' && (!thumbnail || planSnapshot)) {
         drawAllRoomDims(ctx, state, walls, p2s, tokens, visibleRooms);
       }
     }
@@ -2809,7 +2810,7 @@ function drawRoomLabel(ctx, state, room, w2s, tokens, obstacles = [], text = { f
   const shaft = isShaft(room);
   const area = shaft ? roomShapeArea(room) / 1_000_000 : roomNetAreaM2(state.project, room);
   const ins = !shaft && state.project.site?.sun?.enabled ? state.norms?.insolation.rooms.find((r) => r.id === room.id) : null;
-  const showIns = Boolean(ins && (ins.living || ins.windows));
+  const showIns = Boolean(ins && (ins.living || ins.windows) && (!state.workbench || print || state.workbench.workspace === 'checks'));
   const k = text.font / 13;
   const fontOf = (weight, size) => `${weight}${(size * k).toFixed(1)}px system-ui, sans-serif`;
   const areaText = `${area.toFixed(1)} м²`;
@@ -2837,7 +2838,10 @@ function drawRoomLabel(ctx, state, room, w2s, tokens, obstacles = [], text = { f
   }
   const anchor = roomLabelAnchor(room, obstacles, { labelW, labelH });
   const center = w2s(anchor.x, anchor.y);
-  state._labelBoxes?.push({ x: center.x - bw / 2, y: center.y - bh / 2, w: bw, h: bh, roomId: room.id });
+  const box = { x: center.x - bw / 2, y: center.y - bh / 2, w: bw, h: bh, roomId: room.id };
+  const automatic = viewDisplay(state.project, viewIdOf(state.project, state.modeName)).annotations === 'auto';
+  if (state.workbench && automatic && !print && state.selection?.id !== room.id && state._labelBoxes?.some((other) => box.x < other.x + other.w + 4 && box.x + box.w + 4 > other.x && box.y < other.y + other.h + 4 && box.y + box.h + 4 > other.y)) return;
+  state._labelBoxes?.push(box);
   const lift = showIns ? 8 : 0;
   ctx.textAlign = 'center';
   ctx.fillStyle = tokens.text;

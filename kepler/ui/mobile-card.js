@@ -26,6 +26,7 @@ function placeToolbar() {
   const bar = el('selectionToolbar');
   const acts = el('mobileCard')?.querySelector('.mc-acts');
   if (!bar || !acts || !home) return;
+  if (state.workbench) { const actions = el('workbenchActions'); if (actions && bar.parentElement !== actions) actions.append(bar); return; }
   if (opts.isPhone()) { if (bar.parentElement !== acts) acts.appendChild(bar); return; }
   if (bar.parentElement !== home.parent) home.parent.insertBefore(bar, home.next);
 }
@@ -116,6 +117,7 @@ export function syncMobileCard() {
   if (!card || !bar || !opts) return;
   placeToolbar();
   const phone = opts.isPhone();
+  if (state.workbench) { card.hidden = true; setCardHeight(0); syncSofaModules(phone, !bar.hidden); return; }
   const show = phone && !bar.hidden && !opts.sheetOpen();
   syncSofaModules(phone, show);
   if (show) opts.ensurePropsTab(); // размеры берутся из полей «Свойств» выбранного объекта

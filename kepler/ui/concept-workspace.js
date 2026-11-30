@@ -15,6 +15,16 @@ import { switchLevel } from './levels.js';
 import { fitView } from './view.js';
 import { openHomeMission } from './project-route.js';
 import { saveFile, saveZip, getBackend } from './cloud.js';
+import { formDraftKey, rememberFormDraft, readFormDraft, restoreFormDraft, forgetFormDraft } from './form-drafts.js';
+
+let draftStorageAvailable = true;
+function updateDraftStatus() {
+  const status = document.getElementById('conceptDraftStatus');
+  if (!status || !content) return;
+  const hasDraft = [...content.querySelectorAll('[data-concept-form]')].some((form) => readFormDraft(formDraftKey(state.project, form, tab)));
+  document.getElementById('conceptDiscardDraft').hidden = !hasDraft;
+  status.textContent = hasDraft ? draftStorageAvailable ? 'Черновик сохранён в этом браузере · примените форму для изменения проекта' : 'Хранилище недоступно: черновик сохранён до закрытия вкладки' : 'Данные проекта';
+}
 
 let dialog, content, tab = 'overview', token = 0, lastReport = null;
 const number = (value, digits = 1) => value == null ? '—' : new Intl.NumberFormat('ru-RU', { maximumFractionDigits: digits }).format(value);
@@ -32,8 +42,8 @@ const snapshotDifference = (snapshot) => {
 
 
 function change(fn) {
-  try { if (!mutate(fn)) toast('Проект сейчас доступен только для чтения', true); }
-  catch (error) { toast(error.message, true); }
+  try { const result = mutate(fn); if (!result) toast('Проект сейчас доступен только для чтения', true); return Boolean(result); }
+  catch (error) { toast(error.message, true); return false; }
 }
 
 function findingsHtml(findings) {
@@ -72,8 +82,8 @@ function variantsHtml() {
 
 function budgetHtml(report) {
   const budget = report.budget, config = budget.config;
-  return `<h2>Предварительный бюджет</h2><div class="concept-summary"><strong>${budget.complete ? 'Итого' : 'Подытог известных позиций'}: ${money(budget.subtotal, config.currency)}</strong>
-    <span>Диапазон ${money(budget.low, config.currency)}–${money(budget.high, config.currency)}</span>${badge(budget.complete ? 'checked' : 'unknown')}</div>
+  return `<h2>Предварительный бюджет</h2><div class="concept-summary"><strong>${!budget.pricedCount ? 'Стоимость не рассчитана' : `${budget.complete ? 'Итого' : 'Подытог известных позиций'}: ${money(budget.subtotal, config.currency)}`}</strong>
+    ${budget.complete ? `<span>Диапазон ${money(budget.low, config.currency)}–${money(budget.high, config.currency)}</span>` : '<span>Полный диапазон требует оценки всех разделов</span>'}${badge(budget.complete ? 'checked' : 'unknown')}</div>
     <p>Оценено ${budget.pricedCount} из ${budget.requiredCount} разделов.${budget.provenance.length ? ` Укажите: ${esc(budget.provenance.join(', '))}.` : ''}</p>
     <form data-concept-form="budget"><div class="concept-fields">${field('region', 'Регион цен', config.region)}${field('currency', 'Валюта (трёхбуквенный код)', config.currency, 'text', 'pattern="[A-Z]{3}" maxlength="3" required')}
       ${field('date', 'Дата цен', config.date, 'date')}${field('target', 'Бюджет заказчика', config.target, 'number', 'min="0" step="any"')}${area('source', 'Источник расценок и состав работ', config.source)}</div>
@@ -136,7 +146,10 @@ async function render() {
     const selected = button.dataset.conceptTab === tab; button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
   }
   content.setAttribute('aria-labelledby', `concept-tab-${tab}`); content.setAttribute('aria-busy', 'true');
-  content.innerHTML = '<p role="status">Проверяем текущую модель…</p>';
+  const scroll = content.scrollTop;
+  const focused = content.contains(document.activeElement) ? document.activeElement?.name : null;
+  const caret = focused && typeof document.activeElement.selectionStart === 'number' ? document.activeElement.selectionStart : null;
+  if (!content.children.length) content.innerHTML = '<p role="status">Проверяем текущую модель…</p>';
   try {
     await new Promise((resolve) => requestAnimationFrame(resolve));
     const report = await analyzeConceptReadiness(project);
@@ -144,6 +157,19 @@ async function render() {
     lastReport = report;
     const renderer = { overview: overviewHtml, variants: variantsHtml, budget: budgetHtml, construction: constructionHtml, rules: rulesHtml, review: reviewHtml, handoff: handoffHtml }[tab];
     content.innerHTML = renderer(report); content.setAttribute('aria-busy', 'false');
+    for (const form of content.querySelectorAll('[data-concept-form]')) {
+      const draft = readFormDraft(formDraftKey(project, form, tab));
+      const layers = form.querySelector('#conceptLayers');
+      if (layers && draft?.layerCount) layers.innerHTML = Array.from({ length: Math.min(20, draft.layerCount) }, (_, i) => layerHtml({}, i)).join('');
+      restoreFormDraft(draft, form);
+    }
+    content.scrollTop = scroll;
+    if (focused) {
+      const field = [...content.querySelectorAll('[name]')].find((e) => e.name === focused);
+      field?.focus({ preventScroll: true });
+      if (caret != null && field?.setSelectionRange && /^(text|search|url|tel|password)$/.test(field.type)) field.setSelectionRange(caret, caret);
+    }
+    updateDraftStatus();
   } catch (error) {
     if (current !== token || !dialog.open) return;
     content.innerHTML = `<p role="alert">Не удалось проверить модель: ${esc(error.message)}</p>`; content.setAttribute('aria-busy', 'false');
@@ -217,14 +243,17 @@ async function handleAction(button) {
 }
 
 function submit(form) {
+  const key = formDraftKey(state.project, form, tab);
+  let committed = false;
+  const save = (fn) => { committed = change(fn); };
   const data = new FormData(form), p = state.project, values = Object.fromEntries(data);
   if (form.dataset.conceptForm === 'variant') {
     if (designVariants(p).length >= 20) { toast('В одном проекте поддерживается до 20 вариантов', true); return; }
-    change(() => createDesignVariant(p, values.name));
-  } else if (form.dataset.conceptForm === 'budget') change(() => {
+    save(() => createDesignVariant(p, values.name));
+  } else if (form.dataset.conceptForm === 'budget') save(() => {
     ensureConcept(p).budget = normalizeBudget({ ...values, rates: Object.fromEntries(COST_CATEGORIES.map(([id]) => [id, values[`rate-${id}`]])) });
   });
-  else if (form.dataset.conceptForm === 'construction') change(() => {
+  else if (form.dataset.conceptForm === 'construction') save(() => {
     const count = form.querySelector('#conceptLayers').children.length;
     const layers = Array.from({ length: count }, (_, index) => ({ material: values[`material-${index}`], thickness: values[`thickness-${index}`], bearing: data.has(`bearing-${index}`) }));
     const config = normalizeConstruction({ ...values, layers });
@@ -233,29 +262,37 @@ function submit(form) {
     ensureConcept(p).construction = config;
     if (data.has('applyThickness')) p.settings.exterior = total;
   });
-  else if (form.dataset.conceptForm === 'rules') change(() => {
+  else if (form.dataset.conceptForm === 'rules') save(() => {
     ensureConcept(p).regulations = normalizeRegulations({ ...values, confirmedAt: data.has('confirmed') ? new Date().toISOString() : '', limits: Object.fromEntries(REGULATION_LIMITS.map(([id]) => [id, values[id]])) });
   });
-  else if (form.dataset.conceptForm === 'decision') change(() => {
+  else if (form.dataset.conceptForm === 'decision') save(() => {
     const snapshot = p.concept.reviewSnapshots.find((entry) => entry.id === values.snapshotId);
     importReviewResponse(p, makeReviewResponse(snapshot, { ...values, target: state.selection }));
   });
+  if (committed) forgetFormDraft(key);
 }
 
 export function openConceptWorkspace(nextTab = 'overview') {
   if (!state.project.concept?.projectId) change(() => ensureConcept(state.project));
   tab = CONCEPT_STAGES.some(([id]) => id === nextTab) ? nextTab : 'overview';
-  if (!dialog.open) dialog.showModal(); render();
+  if (!dialog.open) {
+    if (document.body.classList.contains('workbench-enabled')) {
+      document.dispatchEvent(new CustomEvent('kepler:workspace-request', { detail: { workspace: nextTab === 'rules' ? 'checks' : nextTab === 'handoff' ? 'deliverables' : 'project', keepTask: true } }));
+      dialog.show();
+    } else dialog.showModal();
+  }
+  render();
 }
 
 export function bindConceptWorkspace() {
   if (dialog) return;
-  dialog = document.createElement('dialog'); dialog.id = 'conceptDialog'; dialog.className = 'concept-dialog'; dialog.setAttribute('aria-labelledby', 'conceptTitle');
-  dialog.innerHTML = `<header><div><span class="concept-eyebrow" id="conceptProjectName"></span><h1 id="conceptTitle">Концепция дома</h1></div><div class="concept-actions">${action('undo', '↶', 'aria-label="Отменить изменение"')}${action('redo', '↷', 'aria-label="Повторить изменение"')}<button type="button" id="conceptClose" aria-label="Закрыть концепцию">×</button></div></header><div class="concept-layout"><nav role="tablist" aria-label="Разделы концепции">${CONCEPT_STAGES.map(([id, title]) => `<button type="button" role="tab" id="concept-tab-${id}" aria-controls="conceptContent" data-concept-tab="${id}">${title}</button>`).join('')}</nav><section id="conceptContent" role="tabpanel" tabindex="0"></section></div>`;
+  dialog = document.getElementById('conceptDialog');
+  dialog.innerHTML = `<header><div><span class="concept-eyebrow" id="conceptProjectName"></span><h1 id="conceptTitle">Проект дома</h1><span id="conceptDraftStatus" role="status"></span></div><div class="concept-actions"><button type="button" id="conceptDiscardDraft" hidden>Сбросить черновик</button>${action('undo', '↶', 'aria-label="Отменить изменение"')}${action('redo', '↷', 'aria-label="Повторить изменение"')}<button type="button" id="conceptClose" aria-label="Закрыть концепцию">×</button></div></header><div class="concept-layout"><nav role="tablist" aria-label="Разделы концепции">${CONCEPT_STAGES.map(([id, title]) => `<button type="button" role="tab" id="concept-tab-${id}" aria-controls="conceptContent" data-concept-tab="${id}">${title}</button>`).join('')}</nav><section id="conceptContent" role="tabpanel" tabindex="0"></section></div>`;
   document.body.append(dialog); content = dialog.querySelector('#conceptContent');
+  dialog.querySelector('#conceptDiscardDraft').addEventListener('click', () => { for (const form of content.querySelectorAll('[data-concept-form]')) forgetFormDraft(formDraftKey(state.project, form, tab)); render(); });
   document.getElementById('conceptBtn')?.addEventListener('click', () => openConceptWorkspace());
   dialog.querySelector('#conceptClose').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => { ++token; document.getElementById('conceptBtn')?.focus({ preventScroll: true }); });
+  dialog.addEventListener('close', () => { if (dialog.open) return; ++token; const target = document.body.classList.contains('workbench-enabled') ? document.getElementById('wbToolsToggle') : document.getElementById('conceptBtn'); target?.focus({ preventScroll: true }); });
   dialog.addEventListener('keydown', (event) => {
     event.stopPropagation();
     const current = event.target.closest('[data-concept-tab]');
@@ -270,5 +307,13 @@ export function bindConceptWorkspace() {
     else if (button.dataset.conceptAction) handleAction(button);
   });
   dialog.addEventListener('submit', (event) => { event.preventDefault(); if (event.target.matches('[data-concept-form]')) submit(event.target); });
+  const remember = (event) => {
+    const form = event.target.closest('[data-concept-form]');
+    if (form) { draftStorageAvailable = rememberFormDraft(formDraftKey(state.project, form, tab), form); updateDraftStatus(); }
+  };
+  dialog.addEventListener('input', remember);
+  dialog.addEventListener('change', remember);
+  dialog.addEventListener('click', (event) => { if (event.target.closest('[data-concept-action="add-layer"]')) { const form = content.querySelector('form'); if (form) remember({ target: form }); } });
+  document.addEventListener('kepler:project-replaced', () => { if (dialog.open) dialog.close(); });
   document.addEventListener(PROJECT_CHANGE_EVENT, () => { if (dialog.open) render(); });
 }

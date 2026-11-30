@@ -1713,6 +1713,7 @@ async function refreshBackend({ restartWatch = true } = {}) {
 }
 
 export async function openProjects() {
+  el('projectsTitle').textContent = state.workbench ? 'Версии и сохранённые проекты' : 'Проекты';
   rememberEditor(false);
   el('projectsScreen').hidden = false;
   document.querySelector('.app')?.setAttribute('inert', '');

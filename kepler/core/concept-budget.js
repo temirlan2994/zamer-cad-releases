@@ -80,7 +80,9 @@ export function budgetCsv(report) {
     ['Регион', report.config.region, 'Валюта', report.config.currency, 'Дата цен', report.config.date],
     ['Источник', report.config.source], ['Раздел', 'Количество', 'Ед.', 'Расценка', 'Стоимость', 'Состояние'],
     ...report.rows.filter((row) => row.included).map((row) => [row.title, row.quantity == null ? '' : round(row.quantity), row.unit, row.rate, row.total, row.status]),
-    [report.complete ? 'Итого' : 'Подытог известных позиций', report.subtotal], ['Диапазон известных позиций', report.low, report.high],
+    [report.pricedCount ? report.complete ? 'Итого' : 'Подытог известных позиций' : 'Стоимость не рассчитана', report.pricedCount ? report.subtotal : ''],
+    ['Полнота оценки', report.pricedCount, report.requiredCount],
+    ...(report.complete ? [['Диапазон', report.low, report.high]] : []),
     ['Не хватает исходных данных', report.provenance.join(', ')], ['Примечание', report.limitations.join(' ')],
   ].map((row) => row.map(csvCell).join(';')).join('\r\n');
 }
