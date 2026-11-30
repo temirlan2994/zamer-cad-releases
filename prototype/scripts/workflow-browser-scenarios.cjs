@@ -222,7 +222,7 @@ module.exports = async function workflows({
     undefined,
   );
   assert.equal(project.dimensionStyle.textHeight, 180);
-  // One dock and at most one confirmation are visible across command families.
+  // Each command retains its compact controls in the canvas, with no bottom dock.
   for (const id of [
     "quickMoveTool",
     "quickCopyTool",
@@ -233,27 +233,22 @@ module.exports = async function workflows({
   ]) {
     await page.locator("#escapeSelectButton").click();
     await page.locator("#" + id).click();
-    await page.locator("#commandDock").waitFor({ state: "visible" });
-    assert.equal(
-      await page.locator("#commandDock .dock-original-action:visible").count(),
-      0,
-    );
-    assert.ok((await page.locator("#commandDockApply:visible").count()) <= 1);
+    const controls = page.locator(["quickTrimTool", "quickExtendTool"].includes(id)
+      ? "#lineEditOptions" : "#copyControls");
+    await controls.waitFor({ state: "visible" });
+    assert.equal(await page.locator("#commandDock").count(), 0);
+    assert.equal(await controls.evaluate(node => node.parentElement.classList.contains("workspace")), true);
     await page.screenshot({ path: path.join(artifacts, id + ".png") });
-    await page.locator("#commandDockCancel").click();
+    await page.locator("#escapeSelectButton").click();
   }
   await page.locator('.tool[data-tool="line"]').click();
-  await page.locator("#commandDock").waitFor({ state: "visible" });
-  assert.equal(await page.locator("#commandDockTitle").textContent(), "Линия");
-  const dockBox = await page.locator("#commandDock").boundingBox(),
+  await page.locator("#lineLengthEntryToggle").waitFor({ state: "visible" });
+  const metricsBox = await page.locator("#cornerMetrics").boundingBox(),
     canvasBox = await page.locator("#cadCanvas").boundingBox();
-  assert.ok(dockBox.x >= 0 && dockBox.x + dockBox.width <= 390);
-  assert.ok(
-    dockBox.y >= canvasBox.y &&
-      dockBox.y + dockBox.height <= canvasBox.y + canvasBox.height,
-  );
-  await page.locator("#commandDockCancel").click();
-  // The common confirmation must preserve focus while committing a typed pen length.
+  assert.ok(metricsBox.x >= 0 && metricsBox.x + metricsBox.width <= 390);
+  assert.ok(metricsBox.y >= canvasBox.y && metricsBox.y + metricsBox.height < canvasBox.y + 150);
+  await page.locator("#escapeSelectButton").click();
+  // The original confirmation commits the exact length above the native keyboard.
   const oldIds = new Set(project.entities.map((entity) => entity.id));
   await page.locator('.tool[data-tool="line"]').click();
   const entry = page.locator("#lineLengthEntryToggle");
@@ -263,10 +258,20 @@ module.exports = async function workflows({
     second = { x: 300, y: canvasBox.y + 170 };
   await penTap(first);
   await penTap(second);
-  const lengthField = page.locator("#draftLengthInput");
+  const lengthField = page.locator("#lengthInput");
   await lengthField.fill("400");
-  await page.locator("#commandDockApply").waitFor({ state: "visible" });
-  await page.locator("#commandDockApply").click();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("zamer-ime-insets", {
+    detail: { visible: true, availableHeight: 470 },
+  })));
+  for (const selector of ["#lengthInput", "#angleInput", "#keyboardConfirmButton"]) {
+    const bounds = await page.locator(selector).boundingBox();
+    assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 470, `${selector} above keyboard`);
+  }
+  assert.equal(await lengthField.evaluate(node => document.activeElement === node), true);
+  await page.locator("#keyboardConfirmButton").click();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("zamer-ime-insets", {
+    detail: { visible: false, availableHeight: innerHeight },
+  })));
   await page.locator("#escapeSelectButton").click();
   project = await backup("typed-pen-length");
   const added = project.entities.filter((entity) => !oldIds.has(entity.id));

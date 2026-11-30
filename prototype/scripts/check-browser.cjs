@@ -108,10 +108,21 @@ async function main() {
       const first={x:canvasRect.x+canvasRect.width*.4,y:canvasRect.y+130};
       await penTap(first);
       await page.evaluate(point=>window.dispatchEvent(new CustomEvent('zamer-spen-hover',{detail:{hovering:true,x:point.x+60,y:point.y+35,width:innerWidth,height:innerHeight}})),first);
-      await page.locator('#commandDock').waitFor({state:'visible'});
-      const dockOverflow=await page.locator('.command-dock-body').evaluate(node=>node.scrollWidth>node.clientWidth+1);assert.equal(dockOverflow,false,`parameter dock overflow at ${width}`);
-      if(width===360)await page.screenshot({path:path.join(artifacts,`parameters-${theme}.png`)});
-      await page.locator('#commandDockCancel').click();
+      await page.locator('#inlineEditors').waitFor({state:'visible'});
+      assert.equal(await page.locator('#commandDock').count(),0);
+      const metricBox=await page.locator('#cornerMetrics').boundingBox();
+      assert.ok(metricBox.y>=canvasRect.y && metricBox.y+metricBox.height<canvasRect.y+160,`compact top input at ${width}`);
+      const input=page.locator('#lengthInput');
+      await input.fill('400');
+      await page.evaluate(()=>window.dispatchEvent(new CustomEvent('zamer-ime-insets',{detail:{visible:true,availableHeight:480}})));
+      for(const selector of ['#lengthInput','#angleInput','#keyboardConfirmButton']) {
+        const bounds=await page.locator(selector).boundingBox();
+        assert.ok(bounds && bounds.x>=0 && bounds.x+bounds.width<=width+1 && bounds.y>=0 && bounds.y+bounds.height<=480,`${selector} above keyboard at ${width}`);
+      }
+      if(width===360)await page.screenshot({path:path.join(artifacts,`parameters-keyboard-${theme}.png`)});
+      await page.locator('#keyboardConfirmButton').click();
+      await page.evaluate(()=>window.dispatchEvent(new CustomEvent('zamer-ime-insets',{detail:{visible:false,availableHeight:innerHeight}})));
+      await page.locator('#escapeSelectButton').click();
     }
     }
     const activity=await fs.readFile(path.join(root,'../android-offline/app/src/main/java/com/zamercad/offline/MainActivity.java'),'utf8');
