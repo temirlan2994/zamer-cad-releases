@@ -1,3 +1,4 @@
+import { dimensionStyleFor, isStyledDimension } from "./dimension-style.js";
 import {
   DwgReader, DwgReaderConfiguration, DwgWriterConfiguration, DxfReader, DxfWriter, DxfWriterConfiguration,
   Dimension, Leader, Insert, MText, TextEntity, LwPolyline, Polyline2D, XYZ, Transform, Layer, Color,
@@ -183,6 +184,11 @@ function patchObject(target, before, entity, drawing, scale, changed) {
     }
   }
   if (target instanceof Dimension) {
+    if (JSON.stringify(before.dimensionStyle || {}) !== JSON.stringify(entity.dimensionStyle || {})) {
+      const style = candidate.style.clone(); let index = 1;
+      while (target.document.dimensionStyles.contains(`ZAMER_Style_${index}`)) index += 1;
+      style.name = `ZAMER_Style_${index}`; target.document.dimensionStyles.add(style); target.style = style;
+    }
     // Keep the original style and leave its old anonymous block intact. A new
     // cache belongs only to the changed dimension, including shared-block cases.
     target.block = null;
@@ -193,6 +199,12 @@ function patchObject(target, before, entity, drawing, scale, changed) {
 
 function addObject(document, object) {
   const copy = object.clone();
+  if (copy instanceof Dimension && object.style.name.startsWith("ZAMER_DIM_CUSTOM_")) {
+    const style = object.style.clone(); let index = 1;
+    while (document.dimensionStyles.contains(`ZAMER_Style_${index}`)) index += 1;
+    style.name = `ZAMER_Style_${index}`; document.dimensionStyles.add(style); copy.style = style;
+  }
+  if (copy instanceof Dimension) copy.block = null;
   if (copy.block) {
     let index = 1;
     while (document.blockRecords.contains(`ZAMER_Block_${index}`)) index += 1;
@@ -203,6 +215,10 @@ function addObject(document, object) {
     if (copy.associatedAnnotation) document.entities.add(copy.associatedAnnotation);
   }
   document.entities.add(copy);
+  if (copy instanceof Dimension) {
+    if (!document.layers.contains("defpoints")) document.layers.add(new Layer("defpoints"));
+    copy.updateBlock();
+  }
 }
 
 function save(bytes, { source, drawing }) {
@@ -216,8 +232,9 @@ function save(bytes, { source, drawing }) {
   const document = strictRead(bytes);
   const before = recordSnapshot(document);
   const model = new Map([...document.entities].map(object => [object.handle.toString(16).toUpperCase(), object]));
-  const live = new Map(drawing.entities.map(entity => [entity.id, entity]));
-  const baseline = new Map(source.baseline.entities.map(entity => [entity.id, entity]));
+  const resolved = (entity, project) => isStyledDimension(entity) ? { ...entity, dimensionStyle: dimensionStyleFor(entity, project.dimensionStyle) } : entity;
+  const live = new Map(drawing.entities.map(entity => [entity.id, resolved(entity, drawing)]));
+  const baseline = new Map(source.baseline.entities.map(entity => [entity.id, resolved(entity, source.baseline)]));
   const changed = new Set();
   const removedLabels = new Set();
   for (const binding of source.bindings) {

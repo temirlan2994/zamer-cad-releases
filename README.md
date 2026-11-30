@@ -27,6 +27,8 @@ Current workspace contains the first interactive prototype and architecture note
 
 Инструменты проверки, шаблоны, папки и PDF: [docs/drafting-toolkit.md](docs/drafting-toolkit.md).
 
+Единая панель, векторный PDF, отчёт CAD, стили и история: [docs/drafting-workflow.md](docs/drafting-workflow.md).
+
 ## What is included
 
 - `prototype/` - browser-based mobile Canvas prototype.

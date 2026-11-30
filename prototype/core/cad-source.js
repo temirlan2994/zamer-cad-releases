@@ -1,5 +1,6 @@
+import { dimensionStyleFor, isStyledDimension } from "./dimension-style.js";
 export const MAX_CAD_SOURCE_BYTES = 24 * 1024 * 1024;
-const drawingKeys = ["entities", "customLineLayers", "layerStyles", "lockedLayers"];
+const drawingKeys = ["entities", "customLineLayers", "layerStyles", "lockedLayers", "dimensionStyle"];
 const ignoredEntityKeys = new Set(["id", "groupId", "startLink", "endLink", "startAnchor", "endAnchor"]);
 
 function canonical(value) {
@@ -9,12 +10,12 @@ function canonical(value) {
 }
 
 export function cadEntityState(entity) {
-  return JSON.stringify(canonical(Object.fromEntries(Object.entries(entity).filter(([key]) => !ignoredEntityKeys.has(key)))));
+  return JSON.stringify(canonical(Object.fromEntries(Object.entries(entity).filter(([key, value]) => !ignoredEntityKeys.has(key) && !(key === "dimensionStyle" && !Object.keys(value || {}).length)))));
 }
 
 export function cadDrawingState(drawing) {
   return JSON.stringify(canonical({
-    entities: drawing.entities.map(entity => [entity.id, cadEntityState(entity)]).sort(([a], [b]) => a.localeCompare(b)),
+    entities: drawing.entities.map(entity => [entity.id, cadEntityState(isStyledDimension(entity) ? { ...entity, dimensionStyle: dimensionStyleFor(entity, drawing.dimensionStyle) } : entity)]).sort(([a], [b]) => a.localeCompare(b)),
     customLineLayers: drawing.customLineLayers || [], layerStyles: drawing.layerStyles || {}, lockedLayers: drawing.lockedLayers || [],
   }));
 }

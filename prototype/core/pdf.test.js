@@ -197,3 +197,8 @@ test("tiled plans cover every edge with 10 mm overlap and never change the reque
   assert.equal(pdfPlotSheets(bounds, "fit", { tiled: true }).length, 1);
   assert.throws(() => pdfPlotSheets(bounds, "1", { tiled: true }), /максимум 100/);
 });
+
+test('large styled arrowheads are included in print bounds instead of being cut at the dimension line', () => {
+  const dimension={id:'d',type:'line',layer:'dimensions',x1:0,y1:0,x2:2000,y2:0,offset:500,measurementType:'aligned',dimensionStyle:{arrowSize:1500,textHeight:10,textGap:0,extensionBeyond:0}};
+  const bounds=pdfPlotBounds([dimension]);assert.ok(bounds.maxY>=772.8-1e-6);assert.ok(bounds.minY<=0);
+});

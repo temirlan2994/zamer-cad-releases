@@ -1,3 +1,7 @@
+import { bindWorkflowUi } from "./core/workflow-ui.js";
+import { normalizeDimensionStyle, dimensionStyleFor, dimensionMeasurementSettings, isStyledDimension } from "./core/dimension-style.js";
+import { createCadImportReport, normalizeCadImportReport } from "./core/cad-import-report.js";
+import { showCadImportReport } from "./core/cad-import-report-ui.js";
 import { bindProjectToolkit } from "./core/project-toolkit-ui.js";
 import { normalizeOrganization, normalizePlotSettings, filterOrganizedProjects } from "./core/project-toolkit.js";
 import { requiresActivation, canStartGeometryDrag, activationGestureMode, canDragEntityDirectly, guideDirectionsParallel, nearestCompoundGuideIntersection, nonOverlappingPanelTop, normalizeDirectionalSnapModes, polarRayGuides, preferredSnapCandidate, resolvePolarSnap, selectionFilterForProject, shouldDelayTapZoom, snapCandidateScore, tapZoomMoveIntent, tapZoomScale } from "./core/interaction.js?v=235";
@@ -361,6 +365,8 @@ function apkCreateProject(body = {}, owner) {
     organization: normalizeOrganization(source.organization),
     plotSettings: normalizePlotSettings(source.plotSettings),
     templateId: source.templateId,
+    cadImportReport: normalizeCadImportReport(source.cadImportReport),
+    dimensionStyle: normalizeDimensionStyle(source.dimensionStyle),
     survey: normalizeSurvey(source.survey),
     draft: source.draft,
     reusableBlocks: normalizeReusableBlocks(source.reusableBlocks),
@@ -495,6 +501,7 @@ if (nativeApkMode) {
 const canvas = document.getElementById("cadCanvas");
 let ctx = canvas.getContext("2d");
 let printRendering = false;
+let workflowUi = null;
 const viewportActionStatus = document.getElementById("viewportActionStatus");
 const viewportCoordinates = document.getElementById("viewportCoordinates");
 const cursorCoordinateX = document.getElementById("cursorCoordinateX");
@@ -3049,12 +3056,15 @@ async function importProjectFileContent(file) {
     showProjectMessage("Открываю чертёж…");
     let bytes = await file.arrayBuffer();
     const original = bytes;
+    let sourceSummary = {};
     if (extension === "dwg") {
-      const { dwgToDxf } = await import("./core/dwg.js");
-      bytes = await dwgToDxf(bytes);
+      const { inspectDwg } = await import("./core/dwg.js");
+      const inspected = await inspectDwg(bytes);
+      bytes = inspected.bytes; sourceSummary = inspected.summary;
     }
-    const imported = importDxf(bytes, fileName);
+    const imported = importDxf(bytes, fileName, { allowEmpty: true });
     ({ project, skipped } = imported);
+    project.cadImportReport = createCadImportReport(imported, extension, file.name, sourceSummary);
     if (extension === "dwg") {
       try {
         project.cadSource = createCadSource(original, file.name, imported);
@@ -3074,13 +3084,8 @@ async function importProjectFileContent(file) {
   validateZamerProject(project);
   showProjectMessage();
   if (cad) {
-    const name = await showProjectDialog({
-      title: "Название импортируемого проекта", value: project.name || fileName, inputLabel: "Название проекта",
-      confirmText: "Импортировать", message: [
-        project.cadSource ? "Исходный DWG сохранится вместе с проектом. Экспорт DWG внесёт правки в исходную структуру с проверкой сохранности прочитанных данных. Совместимость с AutoCAD пока неполная." :
-          sourceWarning || "Это импорт в проект Замера. Полное сохранение исходного DWG/DXF при обратном экспорте пока не поддерживается.",
-        skipped ? `Не отображается объектов, которые Zamer не смог открыть — ${skipped}.` : "",
-      ].filter(Boolean).join("\n"),
+    const name = await showCadImportReport(shell, project.cadImportReport, {
+      originalRetained: Boolean(project.cadSource), importName: project.name || fileName, warning: sourceWarning,
     });
     if (!name) return;
     await createProject({ name, project });
@@ -3164,6 +3169,8 @@ function serializableProjectContent() {
     organization: normalizeOrganization(state.organization),
     plotSettings: normalizePlotSettings(state.plotSettings),
     templateId: state.templateId,
+    cadImportReport: normalizeCadImportReport(state.cadImportReport),
+    dimensionStyle: normalizeDimensionStyle(state.dimensionStyle),
     survey: state.survey,
     draft: acceptedSurveyDraft(),
     ...(state.reusableBlocks.length ? { reusableBlocks: state.reusableBlocks } : {}),
@@ -3242,6 +3249,8 @@ function restoreProject(project) {
     state.organization = normalizeOrganization(project.organization);
     state.plotSettings = normalizePlotSettings(project.plotSettings);
     state.templateId = project.templateId;
+    state.cadImportReport = normalizeCadImportReport(project.cadImportReport);
+    state.dimensionStyle = normalizeDimensionStyle(project.dimensionStyle);
     state.inspectionPoint = null;
     state.cadSource = project.cadSource || null;
     state.quickMeasure = null;
@@ -4229,10 +4238,12 @@ function renderFrame() {
   drawDimensionSnapHint(c);
   drawCursorSnap(c);
   normalizeDynamicText();
+  workflowUi?.sync();
   syncCornerMetricsLayout();
 }
 
 function syncCornerMetricsLayout() {
+  if (cornerMetrics.closest("#commandDock")) return;
   if (cornerMetrics.hidden || !workspace) {
     cornerMetrics.style.removeProperty("--corner-metrics-top");
     return;
@@ -4764,7 +4775,7 @@ function sampleSelectionArc(center, radius, start, sweep) {
 
 function angularSelectionGeometry(entity) {
   const geometry = angularDimensionGeometry(entity);
-  const art = angularDimensionArtwork(geometry, state.annotationScale, entity.arcRadius);
+  const art = angularDimensionArtwork(geometry, state.annotationScale, entity.arcRadius, dimensionArtworkStyle(entity));
   if (!art) return { points: [], segments: [] };
   const { vertex, startAngle, sweep, measurement } = geometry;
   const arc = sampleSelectionArc(vertex, art.radius, startAngle, sweep);
@@ -4779,13 +4790,13 @@ function angularSelectionGeometry(entity) {
 function selectionEntityPoints(entity) {
   if (isReusableBlock(entity)) return (expandReusableBlock(entity) ?? []).filter(part => isLayerVisible(part.layer)).flatMap(selectionEntityPoints);
   if (additionalDimensionKinds.includes(entity.dimensionKind)) {
-    const art = additionalDimensionArtwork(entity, state.annotationScale);
+    const art = additionalDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity));
     return art ? [...additionalDimensionPaths(art).flat(), art.label] : [];
   }
   if (isPlanAnnotationZone(entity)) return entity.contours?.flat() ?? entity.points;
   if (!entity) return [];
   if (isRadialDimension(entity)) {
-    const art = radialDimensionArtwork(entity, state.annotationScale);
+    const art = radialDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity));
     return art ? [art.start, art.end, art.label] : [];
   }
   if (entity.dimensionKind === "angular") return angularSelectionGeometry(entity).points;
@@ -4814,14 +4825,14 @@ function selectionEntityPoints(entity) {
 function selectionEntitySegments(entity) {
   if (isReusableBlock(entity)) return (expandReusableBlock(entity) ?? []).filter(part => isLayerVisible(part.layer)).flatMap(selectionEntitySegments);
   if (additionalDimensionKinds.includes(entity?.dimensionKind)) {
-    const art = additionalDimensionArtwork(entity, state.annotationScale);
+    const art = additionalDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity));
     return art ? additionalDimensionPaths(art).flatMap(path => path.slice(1).map((point, index) => [path[index], point])) : [];
   }
   if (isPlanAnnotationZone(entity)) {
     return (entity.contours ?? [entity.points]).flatMap((ring) => ring.map((point, index) => [point, ring[(index + 1) % ring.length]]));
   }
   if (entity && isRadialDimension(entity)) {
-    const art = radialDimensionArtwork(entity, state.annotationScale);
+    const art = radialDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity));
     return art ? [[art.start, art.end], ...(art.landing ? [[art.rim, art.label]] : [])] : [];
   }
   if (entity?.dimensionKind === "angular") return angularSelectionGeometry(entity).segments;
@@ -5687,7 +5698,7 @@ function commitAdditionalDimension(world, screen) {
     statusChip.textContent = "Укажите положение надписи";
   } else {
     const entity = additionalDimensionAtCursor();
-    if (!additionalDimensionArtwork(entity, state.annotationScale)) return;
+    if (!additionalDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity))) return;
     pushEntity({ ...entity, id: newLineId("dimension") });
     state.additionalDimensionDraft = null;
     resetSnapTracking();
@@ -5697,7 +5708,7 @@ function commitAdditionalDimension(world, screen) {
 }
 
 function drawAdditionalDimension(entity, c, preview = false) {
-  const art = additionalDimensionArtwork(entity, state.annotationScale);
+  const art = additionalDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity));
   if (!art) return;
   const color = preview || (canShowEntitySelection() && state.selectedId === entity.id) ? c.accent : c.dimension;
   ctx.save();
@@ -5720,9 +5731,9 @@ function drawAdditionalDimension(entity, c, preview = false) {
     ctx.stroke();
   }
   for (const { point, ux, uy } of art.arrows) {
-    drawDimensionArrow(worldToScreen(point), ux, uy, art.arrowSize * state.view.scale, { dimension: color });
+    drawDimensionArrow(worldToScreen(point), ux, uy, art.arrowSize * state.view.scale, { dimension: color, dimensionStyle: dimensionArtworkStyle(entity) });
   }
-  drawDimensionCaption(art.label, art.textHeight, art.prefix + projectLength(art.measurement), c.dimensionText ?? color, c.bg);
+  drawDimensionCaption(art.label, art.textHeight, art.prefix + dimensionLength(entity, art.measurement), c.dimensionText ?? color, c.bg);
   ctx.restore();
 }
 
@@ -5787,14 +5798,14 @@ function commitRadialDimension(screen) {
 }
 
 function drawRadialDimension(entity, c, preview = false) {
-  const art = radialDimensionArtwork(entity, state.annotationScale);
+  const art = radialDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity));
   if (!art) return;
   const selected = canShowEntitySelection() && state.selectedId === entity.id;
   const color = preview || selected ? c.accent : c.dimension;
   const start = worldToScreen(art.start);
   const end = worldToScreen(art.end);
   const arrowSize = art.arrowSize * state.view.scale;
-  const text = `${art.diameter ? "⌀" : "R"} ${projectLength(art.measurement)}`;
+  const text = `${art.diameter ? "⌀" : "R"} ${dimensionLength(entity, art.measurement)}`;
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineWidth = 1.5;
@@ -5805,13 +5816,16 @@ function drawRadialDimension(entity, c, preview = false) {
     linePath(from.x, from.y, to.x, to.y);
   }
   const sign = art.inside ? -1 : 1;
-  drawDimensionArrow(worldToScreen(art.rim), art.ux * sign, art.uy * sign, arrowSize, { dimension: color });
-  if (art.diameter) drawDimensionArrow(worldToScreen(art.opposite), art.ux, art.uy, arrowSize, { dimension: color });
+  drawDimensionArrow(worldToScreen(art.rim), art.ux * sign, art.uy * sign, arrowSize, { dimension: color, dimensionStyle: dimensionArtworkStyle(entity) });
+  if (art.diameter) drawDimensionArrow(worldToScreen(art.opposite), art.ux, art.uy, arrowSize, { dimension: color, dimensionStyle: dimensionArtworkStyle(entity) });
   drawDimensionCaption(art.label, art.textHeight, text, c.dimensionText ?? color, c.bg);
   ctx.restore();
 }
 
+function dimensionArtworkStyle(entity) { return dimensionStyleFor(entity, state.dimensionStyle); }
+function dimensionLength(entity, value) { return formatProjectLength(value, dimensionMeasurementSettings(state.measurementSettings, dimensionArtworkStyle(entity))); }
 function drawDimensionEntity(entity, c, options = {}) {
+  c = { ...c, dimensionStyle: dimensionArtworkStyle(entity) };
   if (additionalDimensionKinds.includes(entity.dimensionKind)) {
     drawAdditionalDimension(entity, c, options.active);
     return;
@@ -5830,7 +5844,7 @@ function drawDimensionEntity(entity, c, options = {}) {
   }
   const geometry = dimensionWorldGeometry(entity);
   if (!geometry) return;
-  drawDimensionGeometry(geometry, c, options);
+  drawDimensionGeometry(geometry, c, { ...options, entity });
 }
 
 function drawLeaderEntity(entity, c, options = {}) {
@@ -5931,13 +5945,15 @@ function screenRectDistance(point, rect) {
 }
 
 function drawDimensionGeometry(geometry, c, options = {}) {
-  const artwork = linearDimensionArtwork(geometry, state.annotationScale);
+  const style = dimensionArtworkStyle(options.entity);
+  c = { ...c, dimensionStyle: style };
+  const artwork = linearDimensionArtwork(geometry, state.annotationScale, style);
   if (!artwork) return;
   const { ux, uy, label, textHeight, rotation } = artwork;
   const a = worldToScreen(artwork.lineStart);
   const b = worldToScreen(artwork.lineEnd);
-  const start = worldToScreen(artwork.start);
-  const end = worldToScreen(artwork.end);
+  const start = worldToScreen(artwork.witnessStart);
+  const end = worldToScreen(artwork.witnessEnd);
   const extensionStart = worldToScreen(artwork.extensionStart);
   const extensionEnd = worldToScreen(artwork.extensionEnd);
   const arrowSize = artwork.arrowSize * state.view.scale;
@@ -5952,7 +5968,7 @@ function drawDimensionGeometry(geometry, c, options = {}) {
   linePath(a.x, a.y, b.x, b.y);
   drawDimensionArrow(a, ux, uy, arrowSize, c);
   drawDimensionArrow(b, -ux, -uy, arrowSize, c);
-  drawDimensionLabel(`${projectLength(geometry.measurement)}`, label, textHeight, rotation, c);
+  drawDimensionLabel(dimensionLength(options.entity, geometry.measurement), label, textHeight, rotation, c);
   ctx.restore();
 }
 
@@ -5990,6 +6006,12 @@ function dimensionOffsetFromPoint(start, end, point) {
 }
 
 function drawDimensionArrow(point, ux, uy, size, c) {
+  if (c.dimensionStyle?.arrowType === "none") return;
+  if (c.dimensionStyle?.arrowType === "tick") {
+    ctx.save(); ctx.strokeStyle = c.dimension; ctx.lineWidth = Math.max(.6, size * .1);
+    linePath(point.x - (ux + uy) * size * .5, point.y - (uy - ux) * size * .5, point.x + (ux + uy) * size * .5, point.y + (uy - ux) * size * .5);
+    ctx.restore(); return;
+  }
   const wing = size * 0.62;
   ctx.save();
   ctx.fillStyle = c.dimension;
@@ -6353,7 +6375,7 @@ function angularDimensionPreview(entity) {
 function drawAngularDimensionEntity(entity, c, options = {}) {
   const shown = angularDimensionPreview(entity);
   const geometry = angularDimensionGeometry(shown);
-  const artwork = angularDimensionArtwork(geometry, state.annotationScale, shown.arcRadius);
+  const artwork = angularDimensionArtwork(geometry, state.annotationScale, shown.arcRadius, dimensionArtworkStyle(entity));
   if (!artwork) return;
   const { vertex, startAngle: a1, sweep: delta, measurement } = geometry;
   const v = worldToScreen(vertex);
@@ -6369,7 +6391,13 @@ function drawAngularDimensionEntity(entity, c, options = {}) {
   ctx.beginPath();
   ctx.arc(v.x, v.y, radius, a1, a1 + delta, delta < 0);
   ctx.stroke();
-  drawDimensionLabel(`${formatProjectAngle(measurement, state.measurementSettings)}`, artwork.label, artwork.textHeight, 0, c);
+  const style = dimensionArtworkStyle(entity);
+  if (style.arrowType || style.arrowSize) {
+    const sign = Math.sign(delta), size = Math.min(style.arrowSize || annotationWorldSize(9, state.annotationScale), artwork.radius * Math.abs(delta) * .22) * state.view.scale;
+    drawDimensionArrow(worldToScreen(artwork.firstArcEnd), -Math.sin(a1) * sign, Math.cos(a1) * sign, size, { ...c, dimensionStyle: style });
+    drawDimensionArrow(worldToScreen(artwork.secondArcEnd), Math.sin(a1 + delta) * sign, -Math.cos(a1 + delta) * sign, size, { ...c, dimensionStyle: style });
+  }
+  drawDimensionLabel(`${formatProjectAngle(measurement, dimensionMeasurementSettings(state.measurementSettings, dimensionArtworkStyle(entity)))}`, artwork.label, artwork.textHeight, 0, c);
   ctx.restore();
 }
 
@@ -6517,7 +6545,7 @@ function distanceToLeaderPath(screen, path) {
 
 function angularDimensionScreenGeometry(entity) {
   const measure = angularDimensionGeometry(entity);
-  const art = angularDimensionArtwork(measure, state.annotationScale, entity.arcRadius);
+  const art = angularDimensionArtwork(measure, state.annotationScale, entity.arcRadius, dimensionArtworkStyle(entity));
   if (!art) return null;
   const { vertex, arm1, arm2, startAngle, sweep, measurement } = measure;
   return {
@@ -6559,7 +6587,7 @@ function angularArcExtrema(vertex, radius, startAngle, sweep) {
 
 function angularDimensionBounds(entity) {
   const geometry = angularDimensionGeometry(entity);
-  const artwork = angularDimensionArtwork(geometry, state.annotationScale, entity.arcRadius);
+  const artwork = angularDimensionArtwork(geometry, state.annotationScale, entity.arcRadius, dimensionArtworkStyle(entity));
   if (!artwork) return null;
   const { vertex, startAngle, sweep } = geometry;
   const points = [vertex, artwork.firstLegEnd, artwork.secondLegEnd, artwork.label, ...angularArcExtrema(vertex, artwork.radius, startAngle, sweep)];
@@ -6577,7 +6605,7 @@ function isLinearDimension(entity) {
 function dimensionScreenGeometry(entity) {
   if (!isLinearDimension(entity)) return null;
   const geometry = dimensionWorldGeometry(entity);
-  const artwork = linearDimensionArtwork(geometry, state.annotationScale);
+  const artwork = linearDimensionArtwork(geometry, state.annotationScale, dimensionArtworkStyle(entity));
   if (!artwork) return null;
   const a = worldToScreen(artwork.lineStart);
   const b = worldToScreen(artwork.lineEnd);
@@ -6598,7 +6626,7 @@ function dimensionWorldGeometry(entity) {
 }
 
 function dimensionDisplayLength(entity) {
-  return projectLength(dimensionWorldGeometry(entity)?.measurement);
+  return dimensionLength(entity, dimensionWorldGeometry(entity)?.measurement);
 }
 
 function ensureDimensionLineGeometry(entity) {
@@ -9456,7 +9484,7 @@ function boundsFromViewportPoints(points) {
 function viewportEntityBounds(entity) {
   if (additionalDimensionKinds.includes(entity.dimensionKind)) return boundsFromViewportPoints(selectionEntityPoints(entity));
   if (isRadialDimension(entity)) {
-    const art = radialDimensionArtwork(entity, state.annotationScale);
+    const art = radialDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity));
     return art ? boundsFromViewportPoints([art.start, art.end, art.label]) : null;
   }
   if (entity.dimensionKind === "angular") return angularDimensionBounds(entity);
@@ -11669,7 +11697,7 @@ function commitLineEdit(replacements, message, added, association) {
     if (newIds.has(entity.id)) after.push({ entity, index });
   });
   updateLinkedDimensions();
-  state.undo.push({ type: "line-edit", before, after });
+  state.undo.push({ type: "line-edit", before, after, reason: state.lineEdit?.mode });
   state.redo.length = 0;
   endLineEdit(detached ? `${message}. Размеров без опоры: ${detached}` : message);
   setSelection(selection.length === 1 ? selection[0] : null);
@@ -11856,7 +11884,7 @@ function previewAngularGrip(pointer, screen) {
   const grip = pointer.grip;
   if (grip === "radius") {
     const measure = angularDimensionGeometry(before);
-    const art = angularDimensionArtwork(measure, state.annotationScale, before.arcRadius);
+    const art = angularDimensionArtwork(measure, state.annotationScale, before.arcRadius, dimensionArtworkStyle(before));
     const direction = angleBetweenPoints(before.vertex, from);
     const shift = dx * Math.cos(direction) + dy * Math.sin(direction);
     const radius = Math.min(MAX_LINE_COORDINATE, Math.max(Math.min(1, art.radius), art.radius + shift));
@@ -12304,7 +12332,7 @@ function commitMoveCommandPoint(world) {
     return;
   }
   if (moved.length) {
-    const action = { type: "move-selection", edits: moved, selection: [...command.entityIds] };
+    const action = { type: "move-selection", edits: moved, selection: [...command.entityIds], reason: command.mode };
     applyMoveSelection(action, "after");
     state.undo.push(action);
     state.redo.length = 0;
@@ -14010,7 +14038,7 @@ function distanceToEntityScreen(screen, entity) {
     return Math.hypot(localX - clampedX, localY - clampedY);
   }
   if (additionalDimensionKinds.includes(entity.dimensionKind)) {
-    const art = additionalDimensionArtwork(entity, state.annotationScale);
+    const art = additionalDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity));
     if (!art) return Infinity;
     let nearest = pointDistance(screen, worldToScreen(art.label));
     for (const path of additionalDimensionPaths(art)) {
@@ -14021,7 +14049,7 @@ function distanceToEntityScreen(screen, entity) {
     return nearest;
   }
   if (isRadialDimension(entity)) {
-    const art = radialDimensionArtwork(entity, state.annotationScale);
+    const art = radialDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity));
     if (!art) return Infinity;
     return Math.min(pointDistance(screen, worldToScreen(art.label)),
       pointToSegmentDistance(screen, worldToScreen(art.start), worldToScreen(art.end)),
@@ -15441,7 +15469,7 @@ projectSettingsForm.addEventListener("submit", (event) => {
 });
 
 
-document.getElementById("undoButton").addEventListener("click", () => {
+function undoLastAction() {
   if (undoCircleConstruction() || undoLineSegment()) return;
   if (state.tool === "revision-cloud" && state.drawing) {
     if (state.drawing.points.length === 1) state.drawing = null;
@@ -15460,7 +15488,9 @@ document.getElementById("undoButton").addEventListener("click", () => {
   if (!action || !canApplyLayerHistory(action, "before")) return;
   state.undo.pop();
   if (state.lineEdit) endLineEdit("Правка отменена");
-  if (action.type === "line-edit") {
+  if (action.type === "dimension-style") {
+    state.redo.push(action); state.dimensionStyle = normalizeDimensionStyle(action.before); markProjectDirty("dimension-style"); draw();
+  } else if (action.type === "line-edit") {
     state.redo.push(action);
     restoreLineEdit(action.after, action.before);
   } else if (action.type === "block-library") {
@@ -15509,7 +15539,8 @@ document.getElementById("undoButton").addEventListener("click", () => {
     markProjectDirty("undo-delete-many");
     draw();
   }
-});
+}
+document.getElementById("undoButton").addEventListener("click", undoLastAction);
 
 document.addEventListener("focusin", (event) => {
   if (!keyboardInputs.includes(event.target)) return;
@@ -15517,12 +15548,14 @@ document.addEventListener("focusin", (event) => {
   if (keyboardConfirmButton) keyboardConfirmButton.hidden = false;
 });
 
-document.getElementById("redoButton").addEventListener("click", () => {
+function redoLastAction() {
   if (state.drawing || state.lineEdit) return;
   const action = state.redo.at(-1);
   if (!action || !canApplyLayerHistory(action, "after")) return;
   state.redo.pop();
-  if (action.type === "line-edit") {
+  if (action.type === "dimension-style") {
+    state.undo.push(action); state.dimensionStyle = normalizeDimensionStyle(action.after); markProjectDirty("dimension-style"); draw();
+  } else if (action.type === "line-edit") {
     state.undo.push(action);
     restoreLineEdit(action.before, action.after);
   } else if (action.type === "block-library") {
@@ -15570,7 +15603,8 @@ document.getElementById("redoButton").addEventListener("click", () => {
     markProjectDirty("redo-delete-many");
     draw();
   }
-});
+}
+document.getElementById("redoButton").addEventListener("click", redoLastAction);
 
 const exportScope = document.getElementById("exportScope");
 const exportFormats = document.getElementById("exportFormats");
@@ -15754,7 +15788,7 @@ async function exportCurrentProject(type) {
     const room = String(details.room || "").replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 35);
     const planName = room ? `${name}-${room}` : name;
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    const entities = selectedExportGeometry(project.entities, details, new Set(project.visibleLayers));
+    const entities = selectedExportGeometry(project.entities, details, new Set(project.visibleLayers)).map(entity => isStyledDimension(entity) ? { ...entity, dimensionStyle: dimensionStyleFor(entity, project.dimensionStyle) } : entity);
     details.records.push(...dimensionExportNotes(entities));
     const pdf = () => buildPlotPdf(project, expandDrawingBlocks(entities), details, {
       scale: exportScale.value, photos: exportPhotos.checked,
@@ -15767,7 +15801,7 @@ async function exportCurrentProject(type) {
       if (!drawing.length) throw new Error("На выбранных слоях нет объектов для DXF. Попробуйте выбрать все слои.");
       if (forDwg) drawing = drawing.map(entity => entity.type === "rectangle"
         ? { ...entity, type: "polyline", closed: true, points: rectangleCorners(entity) } : entity);
-      const options = { annotationScale: project.annotationScale, measurementSettings: project.measurementSettings,
+      const options = { annotationScale: project.annotationScale, measurementSettings: project.measurementSettings, dimensionStyle: project.dimensionStyle,
         customLineLayers: project.customLineLayers, lockedLayers: project.lockedLayers, layerStyles: project.layerStyles,
         nativeAnnotations: !revit };
       return revit ? buildRevitDxf(drawing, options) : buildDxf(drawing, options);
@@ -16026,6 +16060,9 @@ function canApplyLayerHistory(action, snapshot) {
   };
 
   switch (action.type) {
+    case "dimension-style":
+      for (const entity of state.entities.filter(isStyledDimension)) recordEntity(entity);
+      break;
     case "layer-remove":
       if (snapshot === "after" && layerInUse(action.layer.id)) {
         statusChip.textContent = "Можно удалить только пустой слой";
@@ -16050,6 +16087,7 @@ function canApplyLayerHistory(action, snapshot) {
       for (const { entity } of action.items) recordEntity(entity);
       break;
     case "move-selection":
+    case "entity-batch":
     case "annotation-batch":
       for (const edit of action.edits) recordEdit(edit);
       break;
@@ -17061,13 +17099,15 @@ function switchSurveyRoom(roomId) {
   const previousRoom = activeSurveyRoom();
   if (!nextRoom || nextRoom === previousRoom) return;
   previousRoom.drawing = { entities: state.entities, view: { ...state.view }, draft: acceptedSurveyDraft(),
-    ...(state.cadSource ? { cadSource: state.cadSource } : {}) };
+    ...(state.cadSource ? { cadSource: state.cadSource } : {}),
+    ...(state.cadImportReport ? { cadImportReport: state.cadImportReport } : {}) };
   const drawing = nextRoom.drawing;
   state.drawing = null;
   setTool("select");
   setSelection(null);
   state.entities = (drawing?.entities || []).map(cloneProjectEntity).filter(Boolean);
   state.cadSource = drawing?.cadSource || null;
+  state.cadImportReport = normalizeCadImportReport(drawing?.cadImportReport);
   state.view = {
     scale: Number.isFinite(drawing?.view?.scale) ? clampScale(drawing.view.scale) : DEFAULT_VIEW_SCALE,
     panX: Number.isFinite(drawing?.view?.panX) ? drawing.view.panX : 92,
@@ -17380,3 +17420,10 @@ const toolkit = bindProjectToolkit({ state, persistence, shell, projectSettingsS
   setTool, setSelection, dimensionLinkedPoint, viewportEntityBounds, clampScale, draw, renderLayerList, markProjectDirty,
   formatLength: value => formatProjectLength(value, { unit: "mm", precision: 4 }),
 });
+
+workflowUi = bindWorkflowUi({ state, shell, projectSettingsSheet, statusChip,
+  undoLastAction, redoLastAction, selectedEntities, isLayerLocked, cloneProjectEntity, commitEntityBatch, markProjectDirty, draw, bindPointAction,
+  canNavigateHistory: () => !state.drawing && !state.moveCommand && !state.offsetCommand && !state.lineEdit && !state.planZone && !state.selectedEndpoint && !state.selectedFigureGrip && !state.leaderInput && !state.dimensionAttach,
+  cursorScreen: () => spenInputScreen(spenSettings, spenRuntime, state.view) || { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 },
+});
+workflowUi.sync();

@@ -116,10 +116,12 @@ test("server keeps project revisions safe across conflicts and restart", { timeo
     const cadSource = createCadSource(originalCad, "retained.dwg", importedCad);
     const cadCreated = await jsonRequest(`${baseUrl}/api/projects`, {
       method: "POST", headers: { Cookie: activeCookie },
-      body: JSON.stringify({ name: "DWG с исходником", project: { ...importedCad.project, cadSource } }),
+      body: JSON.stringify({ name: "DWG с исходником", project: { ...importedCad.project, cadSource, dimensionStyle: { textHeight: 200, arrowType: "tick" }, cadImportReport: { version: 1, format: "dwg", name: "retained.dwg", editable: [{ type: "LINE", count: 1 }] } } }),
     });
     assert.equal(cadCreated.response.status, 200);
     assert.deepEqual(cadCreated.payload.project.cadSource, cadSource);
+    assert.equal(cadCreated.payload.project.dimensionStyle.textHeight, 200);
+    assert.equal(cadCreated.payload.project.cadImportReport.editable[0].type, "LINE");
 
     const created = await jsonRequest(`${baseUrl}/api/projects`, {
       method: "POST",
