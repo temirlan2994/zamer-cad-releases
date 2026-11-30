@@ -1,0 +1,9 @@
+{
+  "packageName": "com.zamercad.offline",
+  "versionCode": 104,
+  "versionName": "0.1.103",
+  "minSdk": 29,
+  "apkUrl": "https://github.com/temirlan2994/zamer-cad-releases/releases/download/v0.1.103/Zamer-CAD-0.1.103-release.apk",
+  "sha256": "352a4f4a508c6b95b6ff9f6819e590384ed9cc121ab4f30df1335cfe83ba06ac",
+  "notes": "Возвращён компактный ввод длины и угла наверху. Большая нижняя панель убрана. Поля и галочка подтверждения остаются над клавиатурой, введённая длина применяется с сохранением направления. Устанавливайте поверх текущей версии, не удаляя приложение."
+}
