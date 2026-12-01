@@ -1,3 +1,5 @@
+import { bindPdfComposer } from "./core/pdf-composer-ui.js";
+import { remapHatchBoundaries } from "./core/hatch-boundaries.js";
 import { DEFAULT_HATCH, validHatch, hatchBounds, hatchContains, hatchBoundaryPaths, hatchFaces, hatchRegionFromFaces, createHatch, syncHatchAssociations, renderHatch } from "./core/hatching.js";
 import { bindHatchSettings } from "./core/hatch-ui.js";
 import { DRAWING_COLORS, layerAppearanceEditor } from "./core/layer-appearance-ui.js";
@@ -96,6 +98,12 @@ function cadIcon(name) {
     arc: '<path d="M3 18a9 9 0 0 1 18 0"/>',
     rectangle: '<rect x="3" y="5" width="18" height="14" rx="1"/>',
     hatch: '<path d="M3 3h18v18H3zM3 12l9-9M3 20L20 3M11 21l10-10"/>',
+    portrait: '<rect x="5" y="2" width="14" height="20" rx="1"/><path d="M8 15h8m-8 3h8"/>',
+    landscape: '<rect x="2" y="5" width="20" height="14" rx="1"/><path d="M14 12h5m-5 3h5"/>',
+    stamp: '<rect x="2" y="5" width="20" height="14" rx="1"/><path d="M2 12h20M10 12v7m6-7v7"/>',
+    fit: '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/><rect x="7" y="7" width="10" height="10"/>',
+    pages: '<rect x="3" y="3" width="13" height="15" rx="1"/><path d="M8 21h13V7m-12 1H6m3 4H6m7 4H6"/>',
+    more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
     block: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zm0 9 8-4.5M12 12 4 7.5m8 4.5v9"/>',
     explode: '<path d="m10 10-5-5m0 5V5h5m4 5 5-5m-5 0h5v5m-9 4-5 5m0-5v5h5m4-5 5 5m-5 0h5v-5"/>',
     measure: '<path d="m3 16 13-13 5 5L8 21Zm5-5 2 2m1-5 2 2m1-5 2 2"/>',
@@ -4303,6 +4311,7 @@ function renderFrame() {
   normalizeDynamicText();
   workflowUi?.sync();
   syncCornerMetricsLayout();
+  drawPdfWindow();
 }
 
 function syncCornerMetricsLayout() {
@@ -10723,6 +10732,7 @@ function activateAnnotationToolMenu() {
 }
 
 function activatePlainSelect() {
+  if (pdfWindowPicker) {finishPdfWindowPick();return;}
   if (state.tool === "polyline" && state.drawing) finishLineCommand();
   state.selectTool = "select";
   state.selectionDrag = null;
@@ -11828,6 +11838,8 @@ function commitLineEdit(replacements, message, added, association) {
       before.push({ entity, index });
       return pieces;
     }
+    const hatch = remapHatchBoundaries(entity,replaced);
+    if (hatch !== entity) { before.push({entity,index}); replaced.set(entity.id,[hatch]); return [hatch]; }
     const dimension = remapLineDimension(entity, replaced, results, association);
     if (dimension !== entity && ["refStart", "refEnd"].some((key) => entity[key] && !dimension[key])) detached += 1;
     if (dimension !== entity) {
@@ -12198,7 +12210,7 @@ function commitCursorPoint(screen = inputCursorScreen(), exactPoint = null) {
     commitDimensionAttach();
     return;
   }
-  if (state.tool === "hatch") { commitHatchPoint(screenToWorld(screen), screen); return; }
+  if (state.tool === "hatch") { const target = inputCursorScreen(); commitHatchPoint(screenToWorld(target), target); return; }
   const resolved = cursorSnapResolved();
   const world = exactPoint ?? resolved.point;
   if (state.tool === "revision-cloud") {
@@ -15788,12 +15800,14 @@ const exportPdfSettings = document.getElementById("exportPdfSettings");
 const exportSheetTitle = document.getElementById("exportSheetTitle");
 const confirmPdfExport = document.getElementById("confirmPdfExport");
 let pdfExportType = null;
+let pdfComposer = null;
+let pdfWindowPicker = null;
 
 function showExportStage(type = null) {
   pdfExportType = type;
   exportFormats.hidden = Boolean(type);
   exportPdfSettings.hidden = !type;
-  exportSheetTitle.textContent = type === "zip" ? "Настройки PDF в комплекте" : type ? "Настройки PDF" : "Файлы чертежа";
+  exportSheetTitle.textContent = type === "zip" ? "Настройки PDF в комплекте" : type ? "PDF" : "Файлы чертежа";
   confirmPdfExport.textContent = type === "zip" ? "Сохранить ZIP" : "Сохранить PDF";
   if (type) document.getElementById("exportScaleOpener").focus({ preventScroll: true });
 }
@@ -17619,7 +17633,8 @@ function syncHatchControls() {
 }
 function hatchCandidateFaces() {
   const candidates = hatchCommand.mode === "boundary" ? state.entities : visibleEntities(canvas.getBoundingClientRect());
-  const sources = candidates.filter(entity => isLayerVisible(entity.layer) && hatchBoundaryPaths(entity).length &&
+  const hasDraftGeometry = candidates.some(entity => !["area","elevation"].includes(entity.type) && hatchBoundaryPaths(entity).length);
+  const sources = candidates.filter(entity => (hatchCommand.mode === "boundary" || !hasDraftGeometry || !["area","elevation"].includes(entity.type)) && isLayerVisible(entity.layer) && hatchBoundaryPaths(entity).length &&
     (hatchCommand.mode !== "boundary" || hatchCommand.boundaryIds.has(entity.id)));
   const key = JSON.stringify(sources.map(entity => [entity.id,hatchBoundaryPaths(entity)]));
   if (key !== hatchCommand.facesKey) {
@@ -17631,7 +17646,7 @@ function hatchCandidateFaces() {
 function drawHatchPreview(c) {
   if (state.tool !== "hatch" || hatchSettings.openDialog) return;
   const faces = hatchCandidateFaces();
-  const world = cursorWorld();
+  const world = rawCursorWorld();
   const region = hatchRegionFromFaces(faces,world);
   hatchCommand.preview = region;
   if (region) {
@@ -17677,6 +17692,63 @@ hatchApplyBoundary.addEventListener("click",() => {
   placeHatch({ contours, boundaryMode:"selected", boundaryIds:[...hatchCommand.boundaryIds], seedPoint: contours[0][0] });
   hatchCommand.boundaryIds.clear(); hatchCommand.facesKey=null;
 });
+
+function pdfComposerData() {
+  const project=serializeProject(),details=exportDetails();
+  let entities=selectedExportGeometry(project.entities,details,new Set(project.visibleLayers));
+  if(exportDraftVertexCount()>=2 && state.drawing?.layer!==TRACE_LAYER && (exportScope.value==="all"||state.visibleLayers.has(state.drawing.layer||DEFAULT_LINE_LAYER))) {
+    const draft=createPolyline("pdf-preview-draft",state.drawing.points,{closed:false,layer:state.drawing.layer||DEFAULT_LINE_LAYER,bulges:state.drawing.bulges});
+    if(draft)entities.push(draft);
+  }
+  entities=entities.map(entity=>isStyledDimension(entity)?{...entity,dimensionStyle:dimensionStyleFor(entity,project.dimensionStyle)}:entity);
+  return {project,entities:expandDrawingBlocks(entities),details,options:{...normalizePlotSettings(state.plotSettings),photos:exportPhotos.checked,layerLabel:exportScope.value==="all"?"все слои":"видимые слои"},
+    renderPlot:(...args)=>renderExportPlan(...args,project.customLineLayers||[],project.layerStyles||{},project.dimensionStyle)};
+}
+function beginPdfWindowPick() {
+  if(exportInProgress)return;
+  setTool("select");setSelection(null);
+  pdfWindowPicker={pointers:new Map(),bounds:normalizePlotSettings(state.plotSettings).window,start:null,pinch:null,gesture:false};
+  document.getElementById("pdfWindowControls").hidden=false;
+  hideSheet(exportSheet,{restoreFocus:false});
+  statusChip.textContent="PDF · выделите участок рамкой";draw();
+}
+function finishPdfWindowPick(bounds=null) {
+  const picker=pdfWindowPicker;if(!picker)return;
+  for(const id of picker.pointers.keys())if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+  pdfWindowPicker=null;document.getElementById("pdfWindowControls").hidden=true;
+  if(bounds)pdfComposer.setWindow(bounds);
+  showSheet(exportSheet);showExportStage(pdfExportType||"pdf");draw();
+}
+function drawPdfWindow() {
+  if(!pdfWindowPicker?.bounds)return;
+  const {minX,minY,maxX,maxY}=pdfWindowPicker.bounds,a=worldToScreen({x:minX,y:minY}),b=worldToScreen({x:maxX,y:maxY});
+  ctx.save();ctx.strokeStyle=colors().accent;ctx.fillStyle=colors().accent;ctx.globalAlpha=.1;ctx.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);ctx.globalAlpha=1;ctx.lineWidth=2;ctx.setLineDash([7,4]);ctx.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);ctx.restore();
+}
+for(const type of ["pointerdown","pointermove","pointerup","pointercancel"])canvas.addEventListener(type,event=>{
+  const picker=pdfWindowPicker;if(!picker)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const point=getPointer(event);
+  if(type==="pointerdown") {
+    if(event.pointerType==="touch"&&shouldRejectSpenPalmTouch(spenSettings,spenRuntime,performance.now(),event))return;
+    try {canvas.setPointerCapture(event.pointerId);} catch {} picker.pointers.set(event.pointerId,point);
+    if(picker.pointers.size===1){picker.start=screenToWorld(point);picker.gesture=false;}
+    else if(picker.pointers.size===2){const [a,b]=[...picker.pointers.values()],middle={x:(a.x+b.x)/2,y:(a.y+b.y)/2};picker.pinch={distance:pointDistance(a,b),scale:state.view.scale,anchor:screenToWorld(middle)};picker.gesture=true;}
+  } else if(type==="pointermove"&&picker.pointers.has(event.pointerId)) {
+    picker.pointers.set(event.pointerId,point);
+    if(picker.pointers.size===2&&picker.pinch){const [a,b]=[...picker.pointers.values()],middle={x:(a.x+b.x)/2,y:(a.y+b.y)/2};state.view.scale=clampScale(picker.pinch.scale*pointDistance(a,b)/Math.max(1,picker.pinch.distance));state.view.panX=middle.x-picker.pinch.anchor.x*state.view.scale;state.view.panY=middle.y-picker.pinch.anchor.y*state.view.scale;}
+    else if(!picker.gesture&&picker.start){const end=screenToWorld(point);picker.bounds={minX:Math.min(end.x,picker.start.x),minY:Math.min(end.y,picker.start.y),maxX:Math.max(end.x,picker.start.x),maxY:Math.max(end.y,picker.start.y)};}
+    draw();
+  } else if(type==="pointerup"||type==="pointercancel") {
+    if(!picker.pointers.has(event.pointerId))return;
+    picker.pointers.delete(event.pointerId);if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);
+    const end=screenToWorld(point),start=picker.start;
+    if(type==="pointerup"&&!picker.gesture&&start&&Math.abs(end.x-start.x)*state.view.scale>4&&Math.abs(end.y-start.y)*state.view.scale>4)finishPdfWindowPick({minX:Math.min(end.x,start.x),minY:Math.min(end.y,start.y),maxX:Math.max(end.x,start.x),maxY:Math.max(end.y,start.y)});
+    else if(!picker.pointers.size){picker.start=null;picker.pinch=null;}
+  }
+},{capture:true,passive:false});
+document.getElementById("pdfWindowCancel").onclick=()=>finishPdfWindowPick();
+window.addEventListener("keydown",event=>{if(pdfWindowPicker&&event.key==="Escape"){event.preventDefault();event.stopImmediatePropagation();finishPdfWindowPick();}},{capture:true});
+pdfComposer=bindPdfComposer({state,shell,getData:pdfComposerData,icon:cadIcon,onChange:()=>markProjectDirty("plot-settings"),onPickWindow:beginPdfWindowPick});
 
 const toolkit = bindProjectToolkit({ state, persistence, shell, projectSettingsSheet, statusChip, toolkitProjectFilter,
   renderProjectList, createProject, askProjectName, NEW_PROJECT_SNAPS, NEW_PROJECT_POLAR_STEP,

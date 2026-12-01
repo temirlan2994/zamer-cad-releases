@@ -307,3 +307,89 @@ test("imported PAT dash runs keep gaps, dots and phase instead of becoming arbit
   });
   assert.equal(hatchCanvasDash([-10, -2], 1), null);
 });
+
+test("a trimmed capsule follows the drawn arc side and keeps the complete connected face", () => {
+  const sources = [
+    line("top", 0, 0, 1000, 0),
+    line("right", 1000, 0, 1000, 800),
+    line("bottom", 0, 800, 1000, 800),
+    {
+      id: "cap",
+      type: "arc",
+      layer: "measure",
+      start: { x: 0, y: 800 },
+      through: { x: -400, y: 400 },
+      end: { x: 0, y: 0 },
+    },
+    line("cut1", 0, 800, 600, 400),
+    line("cut2", 600, 400, 1000, 800),
+  ];
+  const region = hatchRegion(sources, { x: 100, y: 100 });
+  assert.ok(region);
+  const hatch = createHatch("h", region);
+  assert.ok(hatchContains(hatch, { x: -300, y: 400 }));
+  assert.ok(hatchContains(hatch, { x: 900, y: 100 }));
+  assert.ok(!hatchContains(hatch, { x: 600, y: 700 }));
+  assert.ok(Math.abs(hatchBounds(hatch).minX + 400) < 1e-6);
+});
+test("a trimmed line whose endpoints lie between circle tessellation vertices still divides the circle", () => {
+  const circle = {
+    id: "rim",
+    type: "circle",
+    layer: "measure",
+    cx: 0,
+    cy: 0,
+    radius: 1000,
+  };
+  const a = { x: 1000 * Math.cos(0.317), y: 1000 * Math.sin(0.317) },
+    b = { x: 1000 * Math.cos(2.173), y: 1000 * Math.sin(2.173) };
+  const faces = hatchFaces([circle, line("chord", a.x, a.y, b.x, b.y)]);
+  assert.equal(faces.length, 2);
+  assert.ok(faces.every((face) => face.boundaryIds.includes("chord")));
+  const total = faces.reduce((sum, face) => sum + face.area, 0);
+  assert.ok(Math.abs(total - Math.PI * 1e6) / (Math.PI * 1e6) < 0.001);
+});
+test("changing one boundary does not shift the seed into a different adjacent hatch cell", () => {
+  const sources = [
+    rect("shell", 0, 0, 2000, 1000),
+    line("split", 1000, 0, 1000, 1000),
+  ];
+  const h = createHatch("h", hatchRegion(sources, { x: 900, y: 500 }));
+  syncHatchAssociations([...sources, h]);
+  sources[0].x1 = -1000;
+  syncHatchAssociations([...sources, h]);
+  assert.equal(h.seedPoint.x, 900);
+  assert.equal(hatchBounds(h).maxX, 1000);
+});
+test("trimming boundaries remaps hatch references to all resulting pieces", async () => {
+  const { remapHatchBoundaries } = await import("./hatch-boundaries.js");
+  const h = make(),
+    pieces = new Map([["outer", [{ id: "outer" }, { id: "outer-piece" }]]]);
+  const mapped = remapHatchBoundaries(h, pieces);
+  assert.ok(mapped.boundaryIds.includes("outer-piece"));
+  assert.ok(h.boundaryIds.every((id) => id !== "outer-piece"));
+});
+
+test("older automatic hatches stop treating a stale area annotation as a cut boundary", () => {
+  const draft = rect("draft", 0, 0, 1000, 1000),
+    area = {
+      id: "area",
+      type: "area",
+      layer: "areas",
+      points: [
+        { x: 0, y: 0 },
+        { x: 1000, y: 0 },
+        { x: 1000, y: 1000 },
+        { x: 0, y: 1000 },
+      ],
+    };
+  const hatch = createHatch(
+    "h",
+    hatchRegion([draft, area], { x: 100, y: 100 }),
+  );
+  assert.ok(hatch.boundaryIds.includes("area"));
+  syncHatchAssociations([draft, area, hatch]);
+  draft.x1 = -500;
+  syncHatchAssociations([draft, area, hatch]);
+  assert.equal(hatchBounds(hatch).minX, -500);
+});

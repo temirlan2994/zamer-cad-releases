@@ -88,17 +88,19 @@ async function main() {
     const after=await backup('after-inspection'); assert.deepEqual(after.entities,before.entities);
     // Real PDF export goes through the renderer and the download, not a layout mock.
     await page.locator('#exportButton').click(); await page.locator('[data-export="pdf"]').click();
-    await page.locator('#toolkitPdfSettings button').filter({hasText:'A3'}).click(); await page.locator('#toolkitPdfSettings button').filter({hasText:'Книжная'}).click();
-    await page.locator('#exportScaleOpener').click(); await page.locator('#exportScalePicker [data-scale="5"]').click(); await page.locator('#pdfTiled').check(); await page.locator('#pdfDesigner').fill('Автор'); await page.locator('#pdfDesigner').blur(); await page.locator('#pdfDrawingNumber').fill('М-1'); await page.locator('#pdfDrawingNumber').blur();
+    await page.locator('[data-pdf-control=paper]').click(); await page.locator('#pdfPaperDialog [data-value=A3]').click(); await page.locator('[data-pdf-control=orientation]').click(); await page.locator('#pdfPaperDialog [data-value=portrait]').click();
+    await page.locator('#exportScaleOpener').click(); await page.locator('#exportScalePicker [data-scale="5"]').click(); await page.locator('[data-pdf-control=tiled]').click(); await page.locator('[data-pdf-control=editStamp]').click(); await page.locator('#pdfDesigner').fill('Автор'); await page.locator('#pdfDrawingNumber').fill('М-1'); await page.locator('#pdfStampDialog [type=submit]').click(); await page.waitForFunction(()=>document.getElementById('pdfPreviewCanvas').dataset.ready==='true');
+    const previewPages=Number(await page.locator('#pdfPreviewCanvas').getAttribute('data-pages'));assert.ok(previewPages>1);await page.locator('#pdfNextPage').click();await page.waitForFunction(()=>document.getElementById('pdfPreviewCanvas').dataset.page==='1'&&document.getElementById('pdfPreviewCanvas').dataset.ready==='true');await page.locator('#pdfPreviousPage').click();await page.waitForFunction(()=>document.getElementById('pdfPreviewCanvas').dataset.page==='0'&&document.getElementById('pdfPreviewCanvas').dataset.ready==='true');
     await page.screenshot({path:path.join(artifacts,'pdf-settings.png')});
     const pending=page.waitForEvent('download',{timeout:30000}); await page.locator('#confirmPdfExport').click(); const pdf=await pending; const pdfFile=path.join(artifacts,'tiled-a3.pdf'); await pdf.saveAs(pdfFile);
-    const bytes=await fs.readFile(pdfFile); const text=bytes.toString('latin1'); assert.ok(text.startsWith('%PDF-')); const pages=[...text.matchAll(/\/Type \/Page\b/g)].length; assert.ok(pages>1);
+    const bytes=await fs.readFile(pdfFile); const text=bytes.toString('latin1'); assert.ok(text.startsWith('%PDF-')); const pages=[...text.matchAll(/\/Type \/Page\b/g)].length; assert.ok(pages>1);assert.equal(pages,previewPages);
     const media = text.match(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)/); assert.ok(media && Math.abs(Number(media[1])-841.88976)<.01 && Math.abs(Number(media[2])-1190.55118)<.01, 'A3 page dimensions');
     await page.locator('#closeExportButton').click(); project=await backup('pdf-options'); assert.equal(project.plotSettings.paper,'A3'); assert.equal(project.plotSettings.tiled,true); assert.equal(project.plotSettings.designer,'Автор');
     await home(); await page.reload(); await page.locator('.project-card[data-project-id="inspection"] .project-card-open').click(); project=await backup('reloaded'); assert.equal(project.plotSettings.drawingNumber,'М-1'); assert.equal(project.plotSettings.orientation,'portrait');
     await require('./workflow-browser-scenarios.cjs')({page,home,backup,download,penTap,artifacts});
     await require('./drawing-style-browser-scenarios.cjs')({page,home,backup,download,artifacts});
     await require('./layers-hatching-browser-scenarios.cjs')({page,home,backup,download,penTap,artifacts});
+    await require('./hatch-pdf-browser-scenarios.cjs')({page,home,backup,penTap,artifacts});
     // Phone and desktop layouts keep modal controls inside the viewport in both themes.
     for (const theme of ['light','dark']) {
     await page.locator('#themeButton').click();

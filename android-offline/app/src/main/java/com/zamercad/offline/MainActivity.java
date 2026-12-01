@@ -64,6 +64,10 @@ public final class MainActivity extends Activity {
         "if(menu&&menu.open){menu.close();return true;}var dialogs=document.querySelectorAll('dialog[open]');" +
         "if(dialogs.length){var dialog=dialogs[dialogs.length-1];if(typeof dialog.requestClose==='function'){dialog.requestClose();}" +
         "else{var event=new Event('cancel',{cancelable:true});if(dialog.dispatchEvent(event))dialog.close();}return true;}" +
+        "var windowPick=document.getElementById('pdfWindowControls');" +
+        "if(windowPick&&!windowPick.hidden){document.getElementById('pdfWindowCancel').click();return true;}" +
+        "var exportSheet=document.getElementById('exportSheet');" +
+        "if(exportSheet&&!exportSheet.hidden){document.getElementById('closeExportButton').click();return true;}" +
         "var home=document.getElementById('projectHome');" +
         "if(home&&home.hidden){var back=document.getElementById('backToProjectsButton');" +
         "if(back&&!back.closest('[inert]')&&!document.querySelector('dialog[open]')){back.click();return true;}}return false;})()";

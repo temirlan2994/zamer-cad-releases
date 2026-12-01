@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual" />
     <title>Zamer CAD</title>
-    <link rel="stylesheet" href="./styles.css?v=330" />
+    <link rel="stylesheet" href="./styles.css?v=331" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -322,6 +322,7 @@
           </div>
           <p id="leaderInlineError" role="alert"></p>
         </form>
+        <div id="pdfWindowControls" class="pdf-window-controls" hidden><span>Выделите участок. Двумя пальцами — перемещение.</span><button type="button" id="pdfWindowCancel" aria-label="Отменить выбор участка">×</button></div>
         <div id="hatchControls" class="hatch-controls" hidden role="group" aria-label="Штриховка">
           <button type="button" id="hatchPointMode" aria-pressed="true" title="Указать внутри области"><span data-line-icon="point"></span><small>Внутри</small></button>
           <button type="button" id="hatchBoundaryMode" aria-pressed="false" title="Выбрать границы"><span data-line-icon="frame"></span><small>Границы</small></button>
@@ -544,13 +545,30 @@
           </div>
         </div>
         <div id="exportPdfSettings" class="export-stage" hidden>
-          <div class="export-options">
-            <label for="exportScale">Масштаб PDF</label>
-            <select id="exportScale">
-              <option value="fit">Вписать в лист</option><option value="1">1:1</option><option value="2">1:2</option><option value="5">1:5</option><option value="10">1:10</option><option value="20">1:20</option><option value="25">1:25</option><option value="50">1:50</option><option value="75">1:75</option><option value="100">1:100</option><option value="150">1:150</option><option value="200">1:200</option><option value="250">1:250</option><option value="500">1:500</option><option value="1000">1:1000</option><option value="2000">1:2000</option><option value="5000">1:5000</option>
-            </select>
-            <label class="export-photo-option" id="exportPhotoOption" hidden><input type="checkbox" id="exportPhotos"> Добавить фотографии в PDF</label>
+          <div class="pdf-preview-area" id="pdfPreviewArea">
+            <canvas id="pdfPreviewCanvas" role="img" aria-label="Предварительный просмотр PDF"></canvas>
+            <p id="pdfPreviewStatus" role="status" aria-live="polite"></p>
+            <nav class="pdf-page-navigation" aria-label="Листы PDF"><button type="button" id="pdfPreviousPage" aria-label="Предыдущий лист">‹</button><output id="pdfPreviewPage">Лист 1 из 1</output><button type="button" id="pdfNextPage" aria-label="Следующий лист">›</button></nav>
           </div>
+          <div id="toolkitPdfSettings" class="pdf-control-toolbar" role="group" aria-label="Настройки PDF"><button type="button" data-pdf-control="all" data-pdf-icon="fit" aria-label="Всё"><span aria-hidden="true"></span><small>Всё</small></button>
+<button type="button" data-pdf-control="window" data-pdf-icon="frame" aria-label="Участок"><span aria-hidden="true"></span><small>Участок</small></button>
+<button type="button" data-pdf-control="paper" data-pdf-icon="portrait" aria-label="A4"><span aria-hidden="true"></span><small>A4</small></button>
+<button type="button" data-pdf-control="orientation" data-pdf-icon="portrait" aria-label="Авто"><span aria-hidden="true"></span><small>Авто</small></button>
+<button type="button" data-pdf-control="scale" data-pdf-icon="scale" id="exportScaleOpener" aria-label="Вписать"><span aria-hidden="true"></span><small>Вписать</small></button>
+<button type="button" data-pdf-control="frame" data-pdf-icon="rectangle" aria-label="Рамка листа"><span aria-hidden="true"></span><small>Рамка листа</small></button>
+<button type="button" data-pdf-control="stamp" data-pdf-icon="stamp" aria-label="Штамп"><span aria-hidden="true"></span><small>Штамп</small></button>
+<button type="button" data-pdf-control="editStamp" data-pdf-icon="edit" aria-label="Данные"><span aria-hidden="true"></span><small>Данные</small></button>
+<button type="button" data-pdf-control="templates" data-pdf-icon="layers" aria-label="Шаблоны"><span aria-hidden="true"></span><small>Шаблоны</small></button>
+<button type="button" data-pdf-control="tiled" data-pdf-icon="pages" aria-label="На листы"><span aria-hidden="true"></span><small>На листы</small></button>
+<button type="button" data-pdf-control="more" data-pdf-icon="more" aria-label="Ещё"><span aria-hidden="true"></span><small>Ещё</small></button></div>
+          <div id="pdfMoreControls" class="pdf-control-toolbar" hidden>
+            <button type="button" data-pdf-control="layers" data-pdf-icon="layers" aria-label="Включить скрытые слои"><span></span><small>Все слои</small></button>
+            <button type="button" data-pdf-control="table" data-pdf-icon="properties" aria-label="Добавить ведомость"><span></span><small>Ведомость</small></button>
+            <button type="button" data-pdf-control="photos" data-pdf-icon="image" aria-label="Добавить фотографии"><span></span><small>Фото</small></button>
+          </div>
+          <div class="pdf-legacy-fields" hidden>            <select id="exportScale">
+              <option value="fit">Вписать в лист</option><option value="1">1:1</option><option value="2">1:2</option><option value="5">1:5</option><option value="10">1:10</option><option value="20">1:20</option><option value="25">1:25</option><option value="50">1:50</option><option value="75">1:75</option><option value="100">1:100</option><option value="150">1:150</option><option value="200">1:200</option><option value="250">1:250</option><option value="500">1:500</option><option value="1000">1:1000</option><option value="2000">1:2000</option><option value="5000">1:5000</option>
+            </select><label id="exportPhotoOption" hidden><input type="checkbox" id="exportPhotos">Фото</label></div>
           <div class="export-file-actions">
             <button type="button" id="backExportFormats">‹ Форматы</button>
             <button type="button" id="confirmPdfExport">Сохранить PDF</button>
@@ -745,7 +763,7 @@
       </dialog>
     </main>
 
-    <script type="module" src="./app.js?v=348"></script>
+    <script type="module" src="./app.js?v=349"></script>
     <script>
       if (!(new URLSearchParams(window.location.search).get("apk") === "1") && "serviceWorker" in navigator) {
         window.addEventListener("load", function () {

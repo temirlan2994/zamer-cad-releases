@@ -1,12 +1,9 @@
+import { normalizePdfSettings } from "./pdf-settings.js";
 const clean = (value, length = 80) => String(value ?? "").trim().slice(0, length);
 export function normalizeOrganization(value = {}) {
   return { folder: clean(value?.folder), client: clean(value?.client), floor: clean(value?.floor, 40), favorite: value?.favorite === true };
 }
-export function normalizePlotSettings(value = {}) {
-  return { paper: ["A4", "A3", "A2"].includes(value?.paper) ? value.paper : "A4",
-    orientation: ["auto", "portrait", "landscape"].includes(value?.orientation) ? value.orientation : "auto",
-    tiled: value?.tiled === true, designer: clean(value?.designer), drawingNumber: clean(value?.drawingNumber, 40) };
-}
+export const normalizePlotSettings = normalizePdfSettings;
 export const PROJECT_TEMPLATES = [
   { id: "blank", name: "Пустой", detail: "Универсальный чертёж · мм · 1:100", unit: "mm", scale: 100, grid: 100 },
   { id: "furniture", name: "Мебель", detail: "Изделия и детали · мм · 1:10", unit: "mm", scale: 10, grid: 10, layers: ["Корпус", "Фасады", "Фурнитура"] },
