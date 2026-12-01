@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual" />
     <title>Zamer CAD</title>
-    <link rel="stylesheet" href="./styles.css?v=331" />
+    <link rel="stylesheet" href="./styles.css?v=332" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -121,10 +121,15 @@
         <div class="topbar-actions" role="group" aria-label="История, слои и привязки">
           <button class="icon-button" id="undoButton" type="button" title="Отмена" aria-label="Отмена"><span aria-hidden="true">↶</span><small class="top-tool-label" aria-hidden="true">Отмена</small></button>
           <button class="icon-button" id="redoButton" type="button" title="Повтор" aria-label="Повтор"><span aria-hidden="true">↷</span><small class="top-tool-label" aria-hidden="true">Повтор</small></button>
-          <button class="icon-button" id="layersButton" type="button" title="Слои и оформление линий" aria-label="Слои и оформление линий" aria-controls="layersSheet" aria-expanded="false"><span aria-hidden="true">▤</span><small class="top-tool-label" aria-hidden="true">Слои и линии</small></button>
+          <div class="quick-line-properties" role="group" aria-label="Слой и оформление линии">
+            <button class="icon-button" id="layersButton" type="button" title="Слои" aria-label="Слои" aria-haspopup="dialog"><span aria-hidden="true">▤</span><small class="top-tool-label" aria-hidden="true">Слои</small></button>
+            <button class="icon-button" id="lineWeightButton" data-quick-line-property="weight" type="button" aria-label="Вес линии" aria-haspopup="dialog"><span data-line-icon="weight" aria-hidden="true"></span><small class="top-tool-label" aria-hidden="true">Вес</small></button>
+            <button class="icon-button" id="lineTypeButton" data-quick-line-property="type" type="button" aria-label="Тип линии" aria-haspopup="dialog"><span data-line-icon="lineType" aria-hidden="true"></span><small class="top-tool-label" aria-hidden="true">Тип</small></button>
+            <button class="icon-button" id="lineColorButton" data-quick-line-property="color" type="button" aria-label="Цвет линии" aria-haspopup="dialog"><span data-line-icon="color" aria-hidden="true"></span><small class="top-tool-label" aria-hidden="true">Цвет</small></button>
+          </div>
           <button class="snap icon-snap active" id="allSnapsButton" type="button" title="Все привязки" aria-label="Все привязки" aria-pressed="true"><span data-snap-symbol="all" aria-hidden="true"></span><small class="top-tool-label" aria-hidden="true">Вкл/выкл</small></button>
           <details class="snap-more" id="snapMore">
-            <summary>Привязки</summary>
+            <summary aria-label="Настройки привязок"><span class="snap-settings-symbol" data-line-icon="settings" aria-hidden="true"></span><span class="snap-settings-label">Привязки</span></summary>
             <div class="snap-more-panel">
               <div class="snap-step-row">
                 <button class="snap" type="button" data-snap="grid" aria-pressed="false"><span data-snap-symbol="grid" aria-hidden="true"></span>Сетка</button>
@@ -493,6 +498,11 @@
           <button class="primary-button hatch-settings-apply" type="submit">Применить</button>
         </form>
       </dialog>
+      <dialog class="project-action-menu quick-line-dialog" id="quickLineDialog" aria-labelledby="quickLineTitle" aria-describedby="quickLineContext">
+        <header class="project-action-menu-head"><h2 id="quickLineTitle"></h2><button class="icon-button" type="button" aria-label="Закрыть оформление линии"><span data-line-icon="close" aria-hidden="true"></span></button></header>
+        <p id="quickLineContext"></p>
+        <div id="quickLineChoices"></div>
+      </dialog>
       <section class="bottom-sheet" id="layersSheet" hidden aria-labelledby="layersSheetTitle">
         <div class="sheet-handle"></div>
         <div class="sheet-head">
@@ -763,7 +773,7 @@
       </dialog>
     </main>
 
-    <script type="module" src="./app.js?v=349"></script>
+    <script type="module" src="./app.js?v=350"></script>
     <script>
       if (!(new URLSearchParams(window.location.search).get("apk") === "1") && "serviceWorker" in navigator) {
         window.addEventListener("load", function () {

@@ -900,9 +900,19 @@ button.project-card-open:active { background: var(--surface-2); }
   touch-action: manipulation;
 }
 
-.topbar-actions #layersButton {
-  min-width: 88px;
-  width: 88px;
+.quick-line-properties { display: flex; gap: 3px; }
+.quick-line-properties .icon-button { flex: 0 0 40px; padding: 3px; }
+#lineColorButton > span { color: var(--quick-line-color, currentColor); }
+#lineTypeButton path:not(:first-child) { display: none; }
+.snap-settings-symbol { display: none; }
+
+@media (max-width: 480px) {
+  .topbar-actions { gap: 2px; }
+  .quick-line-properties { gap: 2px; }
+  .topbar-actions .snap-more > summary { width: 44px; padding: 3px 0; flex-direction: column; gap: 2px; }
+  .topbar-actions .snap-more > summary::after { display: none; }
+  .snap-settings-symbol { display: flex; }
+  .snap-settings-label { font-size: 8px; line-height: 1; }
 }
 
 .topbar-actions #allSnapsButton {
@@ -2909,6 +2919,25 @@ button.project-card-open:active { background: var(--surface-2); }
 .layer-appearance-dialog { width: min(calc(100vw - 20px), 520px); max-height: min(88dvh, 780px); padding: 12px; }
 .layer-appearance-dialog .project-action-menu-items { overflow: auto; min-height: 0; }
 .layer-appearance-editor { display: grid; gap: 18px; padding: 8px 0 16px; }
+.quick-line-dialog {
+  inset: var(--quick-line-top, 150px) 0 auto;
+  width: min(calc(100vw - 20px), 380px);
+  max-height: calc(var(--app-height, 100dvh) - var(--quick-line-top, 150px) - 12px);
+  border-radius: 12px;
+  padding: 10px 12px 12px;
+}
+.quick-line-dialog::backdrop { background: rgb(13 24 36 / 18%); }
+#quickLineContext { color: var(--muted); font-size: .75rem; margin: 2px 0 10px; }
+.quick-line-dialog .layer-appearance-editor { padding: 0; gap: 0; }
+.quick-line-dialog .layer-appearance-editor h3 { display: none; }
+#quickLineChoices { display: grid; gap: 6px; }
+.quick-layer-choice, .quick-layer-manage {
+  align-items: center; display: flex; gap: 10px; width: 100%; min-height: 44px;
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
+  background: var(--surface-2); color: var(--text); text-align: start;
+}
+.quick-layer-choice[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.quick-layer-manage { justify-content: center; color: var(--readable-accent); background: transparent; margin-top: 4px; }
 .layer-appearance-editor h3 { font-size: .85rem; font-weight: 600; margin: 0 0 8px; }
 .layer-style-choices { display: flex; flex-wrap: wrap; gap: 7px; }
 .layer-style-choices button { min-height: 44px; min-width: 52px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); font-size: .8rem; }

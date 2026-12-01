@@ -26,6 +26,15 @@ test("group identifiers survive validation and malformed identifiers are rejecte
   }
 });
 
+test("new-line defaults round-trip independently of existing entity overrides", () => {
+  const project = { entities: [{ ...segment, color: "#4e79a7", lineWeight: .7, lineType: "solid" }],
+    lineDefaults: { color: "#ba6f68", lineWeight: .35, lineType: "dotted" } };
+  assert.deepEqual(validateZamerProject(JSON.parse(JSON.stringify(project))), project);
+  for (const lineDefaults of [[], null, { color: "red" }, { lineWeight: 100 }, { lineType: "unknown" }, { extra: true }]) {
+    assert.throws(() => validateZamerProject({ entities: [segment], lineDefaults }), /оформление новых линий/);
+  }
+});
+
 test("unknown versions and malformed, duplicate, or unsupported entities are rejected", () => {
   assert.throws(() => validateZamerProject({ name: "Not a drawing" }), /отсутствует список/);
   assert.throws(() => validateZamerProject({ version: 77, entities: [] }), /версия файла/);

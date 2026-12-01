@@ -37,6 +37,18 @@ export function normalizeLineType(value) {
   return typeof value === "string" && LINE_TYPE_VALUES.includes(value) ? value : null;
 }
 
+export function normalizeLineOverrides(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result = {};
+  const color = normalizeLineLayerColor(value.color);
+  const lineWeight = normalizeLineWeight(value.lineWeight);
+  const lineType = normalizeLineType(value.lineType);
+  if (color) result.color = color;
+  if (lineWeight !== null) result.lineWeight = lineWeight;
+  if (lineType) result.lineType = lineType;
+  return result;
+}
+
 export function normalizeLayerStyles(value, availableLayers = builtInLayers) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const available = availableLayers instanceof Set ? availableLayers : new Set(availableLayers);
