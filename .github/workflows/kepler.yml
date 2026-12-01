@@ -125,7 +125,4 @@ jobs:
       - name: Зависимости интеграционного теста
         run: npm install --prefix "$KEPLER_FIREBASE_TEST_ROOT" firebase-tools@15.37.0 @firebase/rules-unit-testing@6.0.0 firebase@13.4.0
       - name: Изоляция аккаунтов, offline-конфликты, снимки и отзыв
-        run: >-
-          "$KEPLER_FIREBASE_TEST_ROOT/node_modules/.bin/firebase" emulators:exec
-          --project demo-kepler-concept --only firestore --config ../firebase.review-test.json
-          "timeout 300s node --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/test-github-reporter.mjs --test-reporter-destination=stdout tests/integration/*.emulator.mjs"
+        run: node scripts/check-firestore.mjs

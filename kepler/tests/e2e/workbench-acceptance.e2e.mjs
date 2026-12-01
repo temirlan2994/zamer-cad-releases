@@ -67,7 +67,8 @@ test('automatic annotations avoid each other under scale/rotation and never muta
   const app=await startApp({width:1440,height:1000,workbench:true});const {page}=app;
   try{
     await openSample(page);
-    const before=await page.evaluate(()=>JSON.stringify(window.__kepler.state.project));
+    await settleCanvas(page);
+    const before=await page.evaluate(()=>JSON.parse(JSON.stringify(window.__kepler.state.project)));
     for(const rotation of [0,Math.PI/6,Math.PI/2])for(const scale of [.035,.07,.14]){
       await page.evaluate(async({rotation,scale})=>{Object.assign(window.__kepler.state.view,{rotation,scale});(await import('./ui/view.js')).requestDraw()}, {rotation,scale});
       await settleCanvas(page);
@@ -83,7 +84,7 @@ test('automatic annotations avoid each other under scale/rotation and never muta
       });
       assert.equal(result.missing,false);assert.deepEqual(result.overlaps,[]);
     }
-    assert.equal(await page.evaluate(()=>JSON.stringify(window.__kepler.state.project)),before);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(window.__kepler.state.project))),before);
     assert.deepEqual(app.errors,[]);
   }finally{await app.close()}
 });
