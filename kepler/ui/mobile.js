@@ -14,7 +14,7 @@
 // На больших экранах всё это скрыто, классы ни на что не влияют (styles.css).
 
 import { el } from './dom.js';
-import { applyLibraryTab } from './library.js';
+import { applyLibraryTab, showFurnitureRooms } from './library.js';
 import { state } from './state.js';
 import { availableModelTool, getPlanToolFamilies, renderToolstrip, toolContext } from './toolstrip.js';
 import { cancelTool } from './tools.js';
@@ -94,6 +94,7 @@ export function toggleSheet(kind) {
           if (!sameCatalog && !finishWallChain()) cancelTool();
         }
         state.libraryTab = kind;
+        if (kind === 'furniture') showFurnitureRooms();
         applyLibraryTab();
       }
       document.body.classList.add(LIB);

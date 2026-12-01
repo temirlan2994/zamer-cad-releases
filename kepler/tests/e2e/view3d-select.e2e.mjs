@@ -3,7 +3,7 @@
 // переключатель «Этажи» с кнопками этажей поверх 3D.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { with3dLayers, pickWorkspaceView, startApp, openSample } from './helpers.mjs';
+import { chooseFurnitureRoom, with3dLayers, pickWorkspaceView, startApp, openSample } from './helpers.mjs';
 
 const d3 = (page) => page.evaluate(() => window.__kepler.debug3d());
 const sel = (page) => page.evaluate(() => window.__kepler.state.selection);
@@ -188,6 +188,7 @@ describe('3D: мебель и выбор объектов', () => {
     const n = await count();
     const rebuilds = (await d3(page)).rebuilds;
     await page.click('#furnitureToolBtn');
+    await chooseFurnitureRoom(page);
     await page.waitForSelector('#furnitureItems .furniture-chip', { state: 'visible' });
     await page.locator('#furnitureItems .furniture-chip').first().click();
     assert.equal(await page.evaluate(() => window.__kepler.state.tool?.kind), 'place-furniture');

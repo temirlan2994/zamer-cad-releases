@@ -1,7 +1,7 @@
 // e2e 3D-просмотра: открытие, вращение, масштаб, крыша, закрытие по Esc.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { with3dLayers, startApp, openSample } from './helpers.mjs';
+import { chooseFurnitureRoom, with3dLayers, startApp, openSample } from './helpers.mjs';
 
 const d3 = (page) => page.evaluate(() => window.__kepler.debug3d());
 
@@ -71,6 +71,7 @@ describe('стены и колонны', () => {
 
   it('категория «Стены и колонны»: стена перетаскивается на план и видна в 3D', async () => {
     await app.page.click('#furnitureToolBtn');
+    await chooseFurnitureRoom(app.page);
     await app.page.getByRole('button', { name: 'Стены и колонны', exact: true }).click();
     const names = await app.page.$$eval('#furnitureItems .chip-name', (ns) => ns.map((n) => n.textContent));
     assert.deepEqual(names, ['Стена', 'Колонна', 'Колонна круглая']);

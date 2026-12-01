@@ -1,7 +1,7 @@
 // e2e удобств: шаблоны в стартовом меню, справка, поиск мебели, единицы.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp } from './helpers.mjs';
+import { chooseFurnitureRoom, startApp } from './helpers.mjs';
 
 describe('шаблоны и удобства', () => {
   let app;
@@ -42,7 +42,7 @@ describe('шаблоны и удобства', () => {
     assert.ok(found.length >= 1 && found.every((t) => /ванн/i.test(t)), found.join(', '));
     await app.page.fill('#furnSearch', 'нет-такой-мебели');
     assert.match(await app.page.textContent('#furnitureItems'), /Ничего не нашлось/);
-    await app.page.click('#objectSections [data-object-section="bath"]');
+    await chooseFurnitureRoom(app.page,'bathroom');
     assert.equal(await app.page.inputValue('#furnSearch'), '');
     assert.ok(await app.page.$$eval('#furnitureItems .furniture-chip', (ns) => ns.length) > 0);
     await app.page.$eval('#libTabRooms', (n) => n.click());

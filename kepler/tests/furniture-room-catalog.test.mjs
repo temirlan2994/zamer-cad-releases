@@ -1,0 +1,35 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {allFurniture,ROOM_TYPES} from '../core/catalog.js';
+import {FURNITURE_ROOMS,furnitureForRoom,furnitureRoomGroups,searchRoomFurniture} from '../core/furniture-room-catalog.js';
+
+test('room browsing preserves every room and every existing furniture kind in the full catalogue',()=>{
+  assert.deepEqual(FURNITURE_ROOMS.map(r=>r.id),ROOM_TYPES.map(r=>r.type));
+  const all=allFurniture().map(f=>f.kind).sort();
+  const grouped=furnitureRoomGroups('all').flatMap(g=>g.items.map(f=>f.kind)).sort();
+  assert.deepEqual(grouped,all);
+  for(const room of FURNITURE_ROOMS){
+    const items=furnitureForRoom(room.id).map(f=>f.kind).sort();
+    assert.deepEqual(furnitureRoomGroups(room.id).flatMap(g=>g.items.map(f=>f.kind)).sort(),items,room.id);
+    for(const seed of ROOM_TYPES.find(r=>r.type===room.id).furniture || [])assert.ok(items.includes(seed.kind),`${room.id}: ${seed.kind}`);
+  }
+});
+test('bedrooms offer beds, bedside cabinets and wardrobes without kitchen or sanitary fixtures',()=>{
+  const groups=furnitureRoomGroups('bedroom');
+  assert.deepEqual(groups.slice(0,3).map(g=>g.id),['beds','nightstands','wardrobes']);
+  const kinds=furnitureForRoom('bedroom').map(f=>f.kind);
+  for(const id of ['bed-double','bed-king','nightstand','wardrobe','wardrobe-sliding'])assert.ok(kinds.includes(id));
+  for(const id of ['fridge','toilet','stove','car'])assert.ok(!kinds.includes(id));
+});
+test('each room has relevant fixtures and variants, with specialised groups in bathrooms',()=>{
+  for(const [room,kinds] of Object.entries({kitchen:['kitchen-row','kitchen-corner','kitchen-island','fridge','dishwasher','chair'],bathroom:['toilet','washbasin','bath','shower'],cabinet:['desk','office-chair','bookcase'], 'kids-room':['kids-bed','kids-desk','toy-box'],laundry:['washer','dryer','sink']})){
+    const actual=furnitureForRoom(room).map(f=>f.kind);for(const id of kinds)assert.ok(actual.includes(id),`${room}: ${id}`);
+  }
+  assert.ok(furnitureRoomGroups('bathroom').some(g=>g.id==='basins'));
+  assert.deepEqual(furnitureForRoom('unknown'),[]);
+});
+test('global search still finds furniture by name and millimetre dimensions',()=>{
+  assert.ok(searchRoomFurniture('диван 3400 х 2400').some(f=>f.kind==='sofa-corner'));
+  assert.ok(searchRoomFurniture('холодильник').some(f=>f.kind==='fridge'));
+  assert.deepEqual(searchRoomFurniture('нет-такого-предмета'),[]);
+});

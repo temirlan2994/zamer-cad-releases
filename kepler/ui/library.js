@@ -2,8 +2,9 @@
 // помещений, каталог мебели.
 
 import {
-  FURNITURE_CATEGORIES, allFurniture, furnitureByCategory, normalizeCatalogText, roomColors, roomType, roomTypesByCategory,
+  roomColors, roomType, roomTypesByCategory,
 } from '../core/catalog.js';
+import { FURNITURE_ROOMS, furnitureRoomGroups, searchRoomFurniture } from '../core/furniture-room-catalog.js';
 import { analyzeHomeProgram } from '../core/home-program.js';
 import { drawGlyphPreview } from '../render.js';
 import { el, refs } from './dom.js';
@@ -17,28 +18,14 @@ import { renderToolstrip } from './toolstrip.js';
 import { cancelTool, startPlaceFurniture, startPlaceOpening, startPlaceRoom } from './tools.js';
 import { PROJECT_CHANGE_EVENT } from './store.js';
 
-let furnitureCat = FURNITURE_CATEGORIES[0].id;
+let furnitureCat = 'seating';
+let furnitureRoom = null;
 let projectLibraryBound = false;
 // Карточки помещений зависят от программы дома, поэтому после правки проекта
 // их нужно обновить. Но закрытый каталог не должен ради этого заново запускать
 // analyzeHomeProgram и пересобирать DOM: помечаем содержимое устаревшим и
 // обновляем его только при следующем открытии каталога помещений.
 let projectLibraryDirty = true;
-const categorySections = { kitchen: 'kitchen', appliance: 'kitchen', bath: 'bath', decor: 'decor' };
-const subcategories = {
-  bathing: { section: 'bath', title: 'Ванны и душ', kinds: ['bath', 'bath-corner', 'shower', 'jacuzzi'] },
-  basins: { section: 'bath', title: 'Раковины', kinds: ['washbasin', 'washbasin-double', 'vanity-unit'] },
-  toilets: {
-    section: 'bath',
-    title: 'Унитазы и биде',
-    kinds: ['toilet', 'toilet-wall', 'toilet-smart', 'bidet', 'urinal'],
-  },
-  bathExtras: { section: 'bath', title: 'Аксессуары', kinds: ['towel-rail'] },
-  lighting: { section: 'decor', title: 'Свет', kinds: ['floor-lamp', 'chandelier'] },
-  textiles: { section: 'decor', title: 'Текстиль', kinds: ['rug', 'rug-round', 'curtain'] },
-  interior: { section: 'decor', title: 'Для интерьера', kinds: ['coffee-table-2', 'plant', 'piano', 'fireplace', 'aquarium'] },
-};
-const sectionForCategory = (id) => subcategories[id]?.section || categorySections[id] || 'furniture';
 const lastCategory = new Map();
 
 function catalogActuallyOpen() {
@@ -56,7 +43,7 @@ function projectLibraryVisible() {
 }
 
 function catalogSection() {
-  return state.tool?.kind === 'place-opening' ? state.tool.openKind : sectionForCategory(furnitureCat);
+  return state.tool?.kind === 'place-opening' ? state.tool.openKind : 'furniture';
 }
 
 function syncCatalogTabs() {
@@ -72,13 +59,14 @@ function syncCatalogTabs() {
   toggle.setAttribute('aria-controls', search.id);
   toggle.setAttribute('aria-label', search.getAttribute('aria-label'));
   for (const button of el('objectSections').children) {
+    button.hidden = section === 'furniture' ? button.dataset.objectSection !== 'furniture' : button.dataset.objectSection === 'furniture';
     button.setAttribute('aria-pressed', String(button.dataset.objectSection === section));
   }
 }
 
 function chooseCategory(id) {
   furnitureCat = id;
-  lastCategory.set(sectionForCategory(id), id);
+  lastCategory.set(furnitureRoom, id);
   el('furnSearch').value = '';
   el('objectCatalogTabs').classList.remove('search-open');
   refs.furnitureItems.scrollTop = 0;
@@ -86,24 +74,37 @@ function chooseCategory(id) {
 }
 
 function chooseCatalogSection(section) {
+  if (section === 'furniture') { showFurnitureRooms(); return; }
   if (section === catalogSection()) return;
   if (section === 'window' || section === 'door') {
     el('openSearch').value = '';
     startPlaceOpening(section);
     return;
   }
+}
+
+export function showFurnitureRooms() {
   if (state.tool) cancelTool();
+  furnitureRoom = null;
   state.libraryTab = 'furniture';
-  state.libraryPinned = true;
-  const category = lastCategory.get(section) ?? FURNITURE_CATEGORIES.find((cat) => sectionForCategory(cat.id) === section).id;
-  chooseCategory(category);
+  state.libraryPinned = globalThis.matchMedia?.('(max-width: 640px)')?.matches !== true;
+  el('furnSearch').value = '';
+  el('objectCatalogTabs').classList.remove('search-open');
+  renderFurnitureItems();
   applyLibraryTab();
+}
+
+function chooseFurnitureRoom(id) {
+  if (state.tool?.kind === 'place-furniture') cancelTool();
+  furnitureRoom = id;
+  furnitureCat = lastCategory.get(id) || furnitureRoomGroups(id)[0]?.id || '';
+  chooseCategory(furnitureCat);
+  el('furnitureRoomBack').focus({preventScroll:true});
 }
 
 function bindCatalogNavigation() {
   const sections = [
     ['furniture', 'Мебель', 'seating'], ['door', 'Двери', 'door'], ['window', 'Окна', 'window'],
-    ['kitchen', 'Кухня', 'kitchen'], ['bath', 'Санузел', 'bath'], ['decor', 'Декор', 'decor'],
   ];
   for (const [id, title, icon] of sections) {
     const button = document.createElement('button');
@@ -114,19 +115,18 @@ function bindCatalogNavigation() {
     button.addEventListener('click', () => chooseCatalogSection(id));
     el('objectSections').append(button);
   }
-  const filters = [
-    ...FURNITURE_CATEGORIES,
-    ...Object.entries(subcategories).map(([id, group]) => ({ id, title: group.title })),
-    { id: '', title: 'Все предметы' },
-  ];
-  for (const cat of filters) {
+  el('furnitureRoomBack').addEventListener('click', () => { showFurnitureRooms(); el('furnitureRoomList').querySelector('button')?.focus(); });
+  for (const room of [{id:'all',title:'Все предметы',category:'all'}, ...FURNITURE_ROOMS]) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.dataset.category = cat.id;
-    if (subcategories[cat.id]) button.dataset.subcategory = '';
-    button.textContent = cat.id === 'bath' || cat.id === 'decor' ? 'Все' : cat.title;
-    button.addEventListener('click', () => chooseCategory(cat.id));
-    el('furnitureCategoryList').append(button);
+    button.dataset.furnitureRoom = room.id;
+    const title = document.createElement('strong'); title.textContent = room.title;
+    const note = document.createElement('small');
+    const groups = furnitureRoomGroups(room.id);
+    note.textContent = room.id==='all' ? 'Полный каталог' : groups.slice(0,3).map(g=>g.title).join(', ') || 'Выбрать из общего каталога';
+    button.append(title,note);
+    button.addEventListener('click', () => chooseFurnitureRoom(room.id));
+    el('furnitureRoomList').append(button);
   }
   const tabs = el('objectCatalogTabs');
   const toggle = el('catalogSearchToggle');
@@ -419,33 +419,45 @@ export function renderFurnitureBar() {
 
 // Поиск охватывает весь каталог, в том числе размеры в миллиметрах.
 function furnitureList() {
-  const q = normalizeCatalogText(el('furnSearch').value);
-  if (!q) {
-    const group = subcategories[furnitureCat];
-    if (group) return furnitureByCategory(group.section).filter((item) => group.kinds.includes(item.kind));
-    return furnitureCat ? furnitureByCategory(furnitureCat) : allFurniture();
-  }
-  const terms = q.split(/\s+/);
-  return allFurniture().filter((f) => {
-    const label = normalizeCatalogText(`${f.title} ${f.kind} ${f.w}×${f.h} мм`);
-    return terms.every((term) => label.includes(term));
-  });
+  const q = el('furnSearch').value.trim();
+  if (q) return searchRoomFurniture(q);
+  return furnitureRoomGroups(furnitureRoom).find(g => g.id===furnitureCat)?.items || [];
 }
 
 function renderFurnitureItems() {
   const searching = Boolean((el('furnSearch')?.value || '').trim());
   const rail = el('furnitureCategoryList');
-  const group = sectionForCategory(furnitureCat);
-  for (const button of rail.children) {
-    button.hidden = sectionForCategory(button.dataset.category) !== group;
-    button.setAttribute('aria-pressed', String(button.dataset.category === furnitureCat));
+  const choosing = furnitureRoom === null && !searching;
+  el('furnitureRoomList').hidden = !choosing;
+  el('furnitureRoomBack').hidden = choosing;
+  el('furnitureRoomTitle').textContent = searching ? 'Поиск по всем предметам' : choosing ? 'Выберите комнату'
+    : furnitureRoom==='all' ? 'Все предметы' : FURNITURE_ROOMS.find(r=>r.id===furnitureRoom)?.title || 'Мебель';
+  el('furnitureBody').hidden = choosing;
+  if (rail.dataset.room !== (furnitureRoom ?? '')) {
+    rail.replaceChildren();
+    rail.dataset.room = furnitureRoom ?? '';
+    for (const group of furnitureRoomGroups(furnitureRoom)) {
+      const button = document.createElement('button'); button.type='button';
+      button.dataset.category=group.id; button.textContent=group.title;
+      button.addEventListener('click',()=>chooseCategory(group.id));
+      rail.append(button);
+    }
   }
+  for (const button of rail.children) button.setAttribute('aria-pressed',String(button.dataset.category===furnitureCat));
   rail.hidden = searching;
   syncCatalogTabs();
   const stroke = getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || '#33443b';
   refs.furnitureItems.innerHTML = '';
   const list = furnitureList();
-  if (!list.length) refs.furnitureItems.innerHTML = '<p class="empty-hint">Ничего не нашлось</p>';
+  if (!list.length && !choosing) {
+    const hint = document.createElement('p'); hint.className='empty-hint';
+    hint.textContent=searching ? 'Ничего не нашлось' : 'Специализированных предметов пока нет.';
+    refs.furnitureItems.append(hint);
+    if(!searching) {
+      const all=document.createElement('button'); all.type='button'; all.textContent='Открыть все предметы';
+      all.addEventListener('click',()=>chooseFurnitureRoom('all')); refs.furnitureItems.append(all);
+    }
+  }
   for (const item of list) {
     const chip = document.createElement('button');
     chip.type = 'button';

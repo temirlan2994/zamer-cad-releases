@@ -1,7 +1,7 @@
 // e2e режима «План»: комнаты, мебель, история, мягкие отступы.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openNew, dropOnCanvas, worldToClient } from './helpers.mjs';
+import { chooseFurnitureRoom, startApp, openNew, dropOnCanvas, worldToClient } from './helpers.mjs';
 
 const project = (page) => page.evaluate(() => {
   const p = window.__kepler.state.project;
@@ -22,7 +22,8 @@ describe('план', () => {
   });
 
   it('клик по карточке даёт предмет на курсоре, пробел поворачивает до установки', async () => {
-    await app.page.click('#furnitureToolBtn'); // каталог выезжает у колонки инструментов
+    await app.page.click('#furnitureToolBtn');
+    await chooseFurnitureRoom(app.page); // каталог выезжает у колонки инструментов
     const chip = await app.page.$('#furnitureItems .furniture-chip');
     // Метим DOM-узел: если панель перерисуется, метка пропадёт.
     await chip.evaluate((n) => { n.dataset.probe = '1'; });
