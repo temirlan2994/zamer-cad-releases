@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual" />
     <title>Zamer CAD</title>
-    <link rel="stylesheet" href="./styles.css?v=334" />
+    <link rel="stylesheet" href="./styles.css?v=335" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -124,8 +124,9 @@
           <div class="quick-line-properties" role="group" aria-label="Слой и оформление линии">
             <button id="layersButton" class="layer-switch-button" type="button" title="Слои" aria-label="Слои" aria-controls="layersSheet" aria-expanded="false"><span data-line-icon="layers" aria-hidden="true"></span><span class="current-layer-label"><small>Слой</small><strong id="currentLayerName">Черновые</strong></span></button>
             <details class="line-style-dropdown" id="lineStyleMenu">
-              <summary id="lineStyleButton" aria-label="Оформление линии"><svg class="line-style-sample" id="currentLineSample" viewBox="0 0 120 16" preserveAspectRatio="none" aria-hidden="true"><path d="M3 8h114" vector-effect="non-scaling-stroke" /></svg><small id="currentLineStyle">По слою</small></summary>
+              <summary id="lineStyleButton" aria-label="Оформление линии"><span class="line-style-heading">Линия <span class="line-style-chevron" aria-hidden="true"></span></span><svg class="line-style-sample" id="currentLineSample" viewBox="0 0 120 16" preserveAspectRatio="none" aria-hidden="true"><path d="M3 8h114" vector-effect="non-scaling-stroke" /></svg><small id="currentLineStyle">По слою</small></summary>
               <div class="line-style-actions" role="group" aria-label="Оформление линии">
+                <span class="line-style-menu-title">Оформление линии</span>
                 <button id="lineWeightButton" data-quick-line-property="weight" type="button" aria-label="Вес линии" aria-haspopup="dialog"><span data-line-icon="weight" aria-hidden="true"></span><small>Вес</small></button>
                 <button id="lineTypeButton" data-quick-line-property="type" type="button" aria-label="Тип линии" aria-haspopup="dialog"><span data-line-icon="lineType" aria-hidden="true"></span><small>Тип</small></button>
                 <button id="lineColorButton" data-quick-line-property="color" type="button" aria-label="Цвет линии" aria-haspopup="dialog"><span data-line-icon="color" aria-hidden="true"></span><small>Цвет</small></button>
@@ -772,7 +773,7 @@
       </dialog>
     </main>
 
-    <script type="module" src="./app.js?v=352"></script>
+    <script type="module" src="./app.js?v=353"></script>
     <script>
       if (!(new URLSearchParams(window.location.search).get("apk") === "1") && "serviceWorker" in navigator) {
         window.addEventListener("load", function () {
