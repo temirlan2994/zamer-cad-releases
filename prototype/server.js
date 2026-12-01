@@ -6,6 +6,10 @@ const { DEFAULT_LINE_LAYER, normalizeLineLayerSettings } = require("./core/line-
 const { normalizeReusableBlocks } = require("./core/reusable-blocks.js");
 const { normalizeNumericStep } = require("./core/numeric-stepper.js");
 
+const { normalizeOrganization, normalizePlotSettings } = require("./core/project-toolkit.js");
+
+const { normalizeCadImportReport } = require("./core/cad-import-report.js");
+const { normalizeDimensionStyle } = require("./core/dimension-style.js");
 const root = __dirname;
 // Development serves the same files that the Docker image embeds under core/.
 const sharedCad = path.resolve(root, "../shared/cad");
@@ -546,6 +550,7 @@ function projectSummary(project, fallback = {}) {
   return {
     id: fallback.id || safeId(project?.projectId, ""),
     name: String(project?.name || fallback.name || "Без названия").slice(0, 80),
+    organization: normalizeOrganization(project?.organization),
     site: String(project?.survey?.site || "").slice(0, 150),
     visitDate: String(project?.survey?.visitDate || "").slice(0, 10),
     createdAt: project?.createdAt || fallback.createdAt || new Date().toISOString(),
@@ -674,6 +679,11 @@ function defaultProjectPayload(client, body = {}) {
     furnitureTab: source.furnitureTab || "furniture",
     furnitureCategory: source.furnitureCategory || "sofas",
     furnitureSheetPosition: source.furnitureSheetPosition || "half",
+    organization: normalizeOrganization(source.organization),
+    plotSettings: normalizePlotSettings(source.plotSettings),
+    templateId: source.templateId,
+    cadImportReport: normalizeCadImportReport(source.cadImportReport),
+    dimensionStyle: normalizeDimensionStyle(source.dimensionStyle),
     survey: source.survey,
     draft: source.draft,
     reusableBlocks: normalizeReusableBlocks(source.reusableBlocks),

@@ -1,3 +1,4 @@
+import { normalizeDimensionStyle } from "./dimension-style.js";
 import { normalizeAnglePositive } from "./geometry.js";
 import { DEFAULT_LINE_LAYER, MAX_CUSTOM_LINE_LAYERS, MAX_LINE_LAYER_NAME_LENGTH } from "./line-layers.js";
 import { isLinePoint, MAX_LINE_COORDINATE } from "./line-edits.js";
@@ -317,11 +318,12 @@ function blockRecords(records, scale, getLayer) {
         current = null;
         continue;
       }
-      current = { name: normalizeBlockName(blockName), base, parts: [], unsupported: 0 };
+      current = { name: normalizeBlockName(blockName), base, parts: [], entries: [], unsupported: 0 };
       blocks.set(blockName.toUpperCase(), current);
     } else if (record.type === "ENDBLK") {
       current = null;
     } else if (current) {
+      if (record.type === "INSERT") { current.entries.push(record); continue; }
       const entity = importEntity(record, scale, vertices);
       if (!entity || !["line", "polyline", "circle", "arc"].includes(entity.type) || record.type === "DIMENSION") {
         current.unsupported += 1;
@@ -331,6 +333,26 @@ function blockRecords(records, scale, getLayer) {
       current.parts.push({ ...entity, ...(layerName !== "0" && { layer: getLayer(layerName) }) });
     }
   }
+  function resolve(source, ancestors = new Set()) {
+    if (source.resolved) return true;
+    if (ancestors.has(source) || ancestors.size >= 16) return false;
+    const path = new Set(ancestors).add(source);
+    for (const record of source.entries) {
+      const child = blocks.get(valueOf(record, 2).toUpperCase());
+      if (!child || !resolve(child, path)) { source.unsupported += 1; continue; }
+      // Missing layers stay unset so nested layer 0 inherits the outer INSERT.
+      const layerName = valueOf(record, 8, "0");
+      const layer = layerName === "0" ? undefined : getLayer(layerName);
+      const imported = importBlock(record, blocks, scale, "nested", layer);
+      const parts = imported && expandReusableBlock(imported.entity);
+      if (!parts || source.parts.length + parts.length > 256) { source.unsupported += 1; continue; }
+      source.parts.push(...parts);
+      source.unsupported += child.unsupported;
+    }
+    source.resolved = true;
+    return true;
+  }
+  for (const source of blocks.values()) resolve(source);
   return blocks;
 }
 
@@ -349,7 +371,7 @@ function importBlock(record, blocks, scale, id, layer) {
   });
   if (!source.localParts) return null;
   const parts = source.localParts.map(part => ({ ...part, layer: part.layer || layer }));
-  const local = createReusableBlockInstance({ id: definitionId, name: source.name, parts }, id, origin, layer);
+  const local = createReusableBlockInstance({ id: definitionId, name: source.name, parts }, id, origin, layer ?? null);
   if (!local) return null;
   const reflect = Math.sign(xScale) !== Math.sign(yScale);
   const entity = { ...local, rotation, flipX: reflect, scale: Math.abs(xScale) };
@@ -357,13 +379,18 @@ function importBlock(record, blocks, scale, id, layer) {
   return { entity, source };
 }
 
-export function importDxf(bytes, name = "Импорт") {
+export function importDxf(bytes, name = "Импорт", options = {}) {
   const sections = parseRecords(readText(bytes));
   const header = sections.get("HEADER")?.[0].fields || [];
   const unitIndex = header.findIndex(([code, value]) => code === 9 && value.trim().toUpperCase() === "$INSUNITS");
   const unit = unitIndex >= 0 && header[unitIndex + 1]?.[0] === 70 ? Number(header[unitIndex + 1][1]) : 0;
   const scale = unitMillimeters[unit] || 1;
   const { layers, visibleLayers, lockedLayers, getLayer, sourceNames } = dxfLayerState(sections.get("TABLES") || []);
+  const dimensionStyles = new Map((sections.get("TABLES") || []).filter(record => record.type === "DIMSTYLE" && /^ZAMER_(DIM_CUSTOM_|Style_)/.test(valueOf(record, 2))).map(record => [valueOf(record, 2), normalizeDimensionStyle({
+    textHeight: numberOf(record, 140) * scale, arrowSize: Math.max(numberOf(record, 41), numberOf(record, 142) * 2) * scale,
+    extensionGap: numberOf(record, 42) * scale, extensionBeyond: numberOf(record, 44) * scale, textGap: numberOf(record, 147) * scale,
+    precision: numberOf(record, 271), anglePrecision: numberOf(record, 179), arrowType: numberOf(record, 142) > 0 ? "tick" : numberOf(record, 41) === 0 ? "none" : "arrow",
+  })]));
   const blocks = blockRecords(sections.get("BLOCKS") || [], scale, getLayer);
   const drawing = [...drawingRecords(sections.get("ENTITIES"), scale)];
   const annotations = new Map(drawing.filter(({ record }) => ["MTEXT", "TEXT"].includes(record.type) &&
@@ -377,10 +404,13 @@ export function importDxf(bytes, name = "Импорт") {
   const reusableBlocks = [];
   const usedBlockNames = new Set();
   let skipped = 0;
+  const report = { model: {}, accepted: {}, attached: {}, skipped: {}, layouts: {}, partial: {}, limited: false };
+  const count = (group, type, amount = 1) => { report[group][type] = (report[group][type] || 0) + amount; };
   let index = 0;
   for (const { record, vertices } of drawing) {
-    if (numberOf(record, 67, 0) === 1 || valueOf(record, 410, "Model").toUpperCase() !== "MODEL") continue;
-    if (["MTEXT", "TEXT"].includes(record.type) && leaderLabels.has(valueOf(record, 5).toUpperCase())) continue;
+    if (numberOf(record, 67, 0) === 1 || valueOf(record, 410, "Model").toUpperCase() !== "MODEL") { count("layouts", record.type); continue; }
+    count("model", record.type);
+    if (["MTEXT", "TEXT"].includes(record.type) && leaderLabels.has(valueOf(record, 5).toUpperCase())) { count("attached", record.type); continue; }
     const id = `dxf-${index++}`;
     const layerName = valueOf(record, 8, "0");
     if (record.type === "INSERT" && entities.length < maxImportedEntities) {
@@ -389,6 +419,8 @@ export function importDxf(bytes, name = "Импорт") {
       if (insert && validStoredEntity(insert.entity)) {
         entities.push(insert.entity);
         bindings.push({ id, handle: valueOf(record, 5).toUpperCase(), type: record.type, layer: layerName });
+        count("accepted", record.type);
+        if (insert.source.unsupported) count("partial", "INSERT", insert.source.unsupported);
         skipped += insert.source.unsupported;
         const key = insert.source.name.toUpperCase();
         if (reusableBlocks.length < MAX_REUSABLE_BLOCKS && !usedBlockNames.has(key)) {
@@ -400,22 +432,25 @@ export function importDxf(bytes, name = "Импорт") {
     }
     const converted = record.type === "LEADER" ? leaders.get(record)?.entity : importEntity(record, scale, vertices);
     if (!converted || entities.length >= maxImportedEntities) {
+      count("skipped", record.type);
+      if (entities.length >= maxImportedEntities) report.limited = true;
       skipped += 1;
       continue;
     }
     const layer = record.type === "DIMENSION" ? "dimensions" :
       (converted.type === "text" || converted.dimensionKind === "leader") && layerName === "0" ? "text" : getLayer(layerName);
-    const entity = { ...converted, id, layer };
+    const entity = { ...converted, id, layer, ...(record.type === "DIMENSION" && dimensionStyles.has(valueOf(record, 3)) ? { dimensionStyle: dimensionStyles.get(valueOf(record, 3)) } : {}) };
     if (validStoredEntity(entity)) {
       entities.push(entity);
+      count("accepted", record.type);
       bindings.push({ id, handle: valueOf(record, 5).toUpperCase(), type: record.type, layer: layerName });
     }
-    else skipped += 1;
+    else { skipped += 1; count("skipped", record.type); }
   }
-  if (!entities.length) throw new Error("В файле нет поддерживаемых объектов модели");
+  if (!entities.length && !options.allowEmpty) throw new Error("В файле нет поддерживаемых объектов модели");
   return {
     project: { version: 2, name, theme: "dark", entities, customLineLayers: layers, reusableBlocks,
       visibleLayers: [...visibleLayers], lockedLayers, annotationLayers: 1 },
-    skipped, bindings, unitScale: scale, sourceLayers: [...sourceNames],
+    skipped, report, bindings, unitScale: scale, sourceLayers: [...sourceNames],
   };
 }

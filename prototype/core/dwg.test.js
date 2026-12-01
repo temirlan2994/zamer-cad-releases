@@ -46,3 +46,12 @@ test("DWG import rejects unrelated data and empty files", async () => {
   await assert.rejects(dwgToDxf(new Uint8Array([1, 2, 3, 4])), /неизвестный формат/);
   await assert.rejects(dwgToDxf(new ArrayBuffer(0)), /пуст/);
 });
+
+test("DXF with empty text/dimension style tables recovers the required native defaults", async () => {
+  const minimal = source.replace(/0\nTABLE\n2\n(STYLE|DIMSTYLE)\n[\s\S]*?0\nENDTAB\n/g, "");
+  assert.notEqual(minimal, source);
+  const bytes = await dxfToDwg(minimal);
+  const actual = importDxf(await dwgToDxf(bytes));
+  assert.equal(actual.project.entities.length, entities.length);
+  assert.equal(actual.project.entities.find(entity => entity.type === "text").text, "Розетки кухни");
+});

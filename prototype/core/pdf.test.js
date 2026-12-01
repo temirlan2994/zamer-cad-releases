@@ -167,3 +167,38 @@ test("PDF object table uses byte offsets even with binary data and multiple page
     assert.ok(data.slice(offset).startsWith(`${index + 1} 0 obj\n`));
   }
 });
+
+test("A3 and A2 use physical paper dimensions and explicit orientation", () => {
+  for (const [paper, width, height] of [["A3",297,420],["A2",420,594]]) {
+    const layout = pdfPlotLayout(pdfPlotBounds([line]), "50", { paper, orientation: "portrait" });
+    close(layout.page.width * 25.4 / 72, width); close(layout.page.height * 25.4 / 72, height);
+    close(layout.view.scale * 1000 * 25.4 / 72, 20);
+    const landscape = pdfPlotLayout(pdfPlotBounds([line]), "50", { paper, orientation: "landscape" });
+    close(landscape.page.width * 25.4 / 72, height);
+  }
+});
+
+test("tiled plans cover every edge with 10 mm overlap and never change the requested scale", async () => {
+  const { pdfPlotSheets } = await import("./pdf.js");
+  const bounds = { minX: -14000, minY: 18000, maxX: 10000, maxY: 41000 };
+  const sheets = pdfPlotSheets(bounds, "50", { paper: "A3", tiled: true });
+  assert.ok(sheets.length > 1);
+  assert.ok(Math.min(...sheets.map(sheet => sheet.world.minX)) <= bounds.minX);
+  assert.ok(Math.min(...sheets.map(sheet => sheet.world.minY)) <= bounds.minY);
+  assert.ok(Math.max(...sheets.map(sheet => sheet.world.maxX)) >= bounds.maxX);
+  assert.ok(Math.max(...sheets.map(sheet => sheet.world.maxY)) >= bounds.maxY);
+  for (const sheet of sheets) {
+    close(sheet.view.scale * 1000 * 25.4 / 72, 20);
+    for (const next of sheets) {
+      if (sheet.row === next.row && next.column === sheet.column + 1) close((sheet.world.maxX - next.world.minX) * sheet.view.scale * 25.4 / 72, 10);
+      if (sheet.column === next.column && next.row === sheet.row + 1) close((sheet.world.maxY - next.world.minY) * sheet.view.scale * 25.4 / 72, 10);
+    }
+  }
+  assert.equal(pdfPlotSheets(bounds, "fit", { tiled: true }).length, 1);
+  assert.throws(() => pdfPlotSheets(bounds, "1", { tiled: true }), /максимум 100/);
+});
+
+test('large styled arrowheads are included in print bounds instead of being cut at the dimension line', () => {
+  const dimension={id:'d',type:'line',layer:'dimensions',x1:0,y1:0,x2:2000,y2:0,offset:500,measurementType:'aligned',dimensionStyle:{arrowSize:1500,textHeight:10,textGap:0,extensionBeyond:0}};
+  const bounds=pdfPlotBounds([dimension]);assert.ok(bounds.maxY>=772.8-1e-6);assert.ok(bounds.minY<=0);
+});

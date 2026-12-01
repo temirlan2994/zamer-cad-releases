@@ -1,3 +1,4 @@
+import { dimensionStyleFor, dimensionMeasurementSettings, dimensionStyleDefaults } from "./dimension-style.js";
 import { annotationTextLines, annotationTextWidth, annotationWorldSize, leaderAppearance, leaderElbowPoint, leaderFrameSize, leaderPlanPath, leaderTextHeight, textBlockLayout } from "./annotation-text.js";
 import { angularDimensionGeometry, dimensionGeometry } from "./dimensions.js";
 import { additionalDimensionArtwork, additionalDimensionKinds, angularDimensionArtwork, linearDimensionArtwork, radialDimensionArtwork } from "./dimension-artwork.js";
@@ -26,6 +27,7 @@ const SUBCLASSES = {
   CIRCLE: "AcDbCircle",
   POINT: "AcDbPoint",
   TEXT: "AcDbText",
+  SOLID: "AcDbTrace",
 };
 
 function limitLayerName(value, length) {
@@ -79,11 +81,20 @@ function appendLine(out, start, end, layer) {
   out.push(...dxfLine(start.x, start.y, end.x, end.y, layer, 0, 0, true));
 }
 
-function appendArrow(out, point, ux, uy, size, layer) {
+function appendArrow(out, point, ux, uy, size, layer, style = {}) {
+  if (style.arrowType === "none") return;
+  if (style.arrowType === "tick") { appendLine(out, offsetPoint(point, -(ux + uy) * size / 2, -(uy - ux) * size / 2), offsetPoint(point, (ux + uy) * size / 2, (uy - ux) * size / 2), layer); return; }
   const base = offsetPoint(point, ux * size, uy * size);
-  const wing = size * 0.48;
-  appendLine(out, point, offsetPoint(base, -uy * wing, ux * wing), layer);
-  appendLine(out, point, offsetPoint(base, uy * wing, -ux * wing), layer);
+  if (style.arrowType === "open") {
+    const wing = size * .48;
+    appendLine(out, point, offsetPoint(base, -uy * wing, ux * wing), layer);
+    appendLine(out, point, offsetPoint(base, uy * wing, -ux * wing), layer);
+    return;
+  }
+  const wing = size * 0.62;
+  const left = offsetPoint(base, -uy * wing, ux * wing), right = offsetPoint(base, uy * wing, -ux * wing);
+  out.push(...[0, "SOLID", 8, layer, 10, point.x, 20, -point.y, 30, 0, 11, left.x, 21, -left.y, 31, 0,
+    12, right.x, 22, -right.y, 32, 0, 13, right.x, 23, -right.y, 33, 0].map(String));
 }
 
 function appendCenteredText(out, point, text, height, rotation, layer) {
@@ -135,7 +146,7 @@ function appendPlanLeader(out, entity, layer) {
   if (direction) {
     const length = Math.hypot(direction.x - x1, direction.y - y1);
     const size = Math.min(height * 0.66, length * 0.28);
-    appendArrow(out, arrow, (direction.x - x1) / length, (direction.y - y1) / length, size, layer);
+    appendArrow(out, arrow, (direction.x - x1) / length, (direction.y - y1) / length, size, layer, { arrowType: "open" });
   }
   if (frame) {
     const corner = { x: rect.x, y: rect.y };
@@ -235,8 +246,9 @@ function planZoneRecords({ entity, geometry, layer, anchor = geometry.anchor }, 
 }
 
 function linearDimension(entity, layer, scaleFactor, measurementSettings) {
+  const style = dimensionStyleFor(entity);
   const geometry = dimensionGeometry(entity);
-  const art = linearDimensionArtwork(geometry, scaleFactor);
+  const art = linearDimensionArtwork(geometry, scaleFactor, style);
   if (!art || geometry.measurement <= POINT_EPSILON) return null;
   const { start, end, lineStart, lineEnd, measurement, mode } = geometry;
   const dx = lineEnd.x - lineStart.x;
@@ -245,11 +257,11 @@ function linearDimension(entity, layer, scaleFactor, measurementSettings) {
   const text = formatProjectLength(measurement, measurementSettings);
   const degrees = Math.atan2(dy, dx) * 180 / Math.PI;
   const graphics = [];
-  appendLine(graphics, art.start, art.extensionStart, layer);
-  appendLine(graphics, art.end, art.extensionEnd, layer);
+  appendLine(graphics, art.witnessStart, art.extensionStart, layer);
+  appendLine(graphics, art.witnessEnd, art.extensionEnd, layer);
   appendLine(graphics, art.lineStart, art.lineEnd, layer);
-  appendArrow(graphics, art.lineStart, ux, uy, arrowSize, layer);
-  appendArrow(graphics, art.lineEnd, -ux, -uy, arrowSize, layer);
+  appendArrow(graphics, art.lineStart, ux, uy, arrowSize, layer, style);
+  appendArrow(graphics, art.lineEnd, -ux, -uy, arrowSize, layer, style);
   appendCenteredText(graphics, label, text, textHeight, rotation * 180 / Math.PI, layer);
   const nativeMeasurement = Math.abs((end.x - start.x) * ux + (end.y - start.y) * uy);
   const aligned = mode === "aligned";
@@ -264,8 +276,9 @@ function linearDimension(entity, layer, scaleFactor, measurementSettings) {
 }
 
 function angularDimension(entity, layer, scaleFactor, measurementSettings) {
+  const style = dimensionStyleFor(entity);
   const geometry = angularDimensionGeometry(entity);
-  const artwork = angularDimensionArtwork(geometry, scaleFactor, entity.arcRadius);
+  const artwork = angularDimensionArtwork(geometry, scaleFactor, entity.arcRadius, style);
   if (!artwork) return null;
   const { vertex, arm1, arm2, startAngle, sweep, measurement } = geometry;
   const { radius, textHeight, base, label } = artwork;
@@ -276,6 +289,11 @@ function angularDimension(entity, layer, scaleFactor, measurementSettings) {
   if (Math.abs(sweep) > Number.EPSILON) {
     graphics.push(...dxfArc({ center: vertex, radius, startAngle, endAngle: startAngle + sweep, counterClockwise: sweep > 0 }, layer, true));
   }
+  if (style.arrowType || style.arrowSize) {
+    const sign = Math.sign(sweep), size = Math.min(style.arrowSize || annotationWorldSize(9, scaleFactor), radius * Math.abs(sweep) * .22);
+    appendArrow(graphics, artwork.firstArcEnd, -Math.sin(startAngle) * sign, Math.cos(startAngle) * sign, size, layer, style);
+    appendArrow(graphics, artwork.secondArcEnd, Math.sin(startAngle + sweep) * sign, -Math.cos(startAngle + sweep) * sign, size, layer, style);
+  }
   appendCenteredText(graphics, label, text, textHeight, 0, layer);
   const [first, second] = sweep > 0 ? [arm2, arm1] : [arm1, arm2];
   return {
@@ -285,25 +303,27 @@ function angularDimension(entity, layer, scaleFactor, measurementSettings) {
 }
 
 function appendAdditionalDimension(records, entity, layer, scaleFactor, measurementSettings) {
-  const art = additionalDimensionArtwork(entity, scaleFactor);
+  const style = dimensionStyleFor(entity);
+  const art = additionalDimensionArtwork(entity, scaleFactor, style);
   if (!art) return;
   for (const path of art.paths) {
     for (let index = 1; index < path.length; index += 1) appendLine(records, path[index - 1], path[index], layer);
   }
   if (art.arc) records.push(...dxfArc(art.arc, layer, true));
-  for (const { point, ux, uy } of art.arrows) appendArrow(records, point, ux, uy, art.arrowSize, layer);
+  for (const { point, ux, uy } of art.arrows) appendArrow(records, point, ux, uy, art.arrowSize, layer, style);
   appendCenteredText(records, art.label, art.prefix + formatProjectLength(art.measurement, measurementSettings), art.textHeight, 0, layer);
 }
 
 function radialDimension(entity, layer, scaleFactor, measurementSettings) {
-  const art = radialDimensionArtwork(entity, scaleFactor);
+  const style = dimensionStyleFor(entity);
+  const art = radialDimensionArtwork(entity, scaleFactor, style);
   if (!art) return null;
   const graphics = [];
   appendLine(graphics, art.start, art.end, layer);
   if (art.landing) appendLine(graphics, art.rim, art.label, layer);
   const sign = art.inside ? -1 : 1;
-  appendArrow(graphics, art.rim, art.ux * sign, art.uy * sign, art.arrowSize, layer);
-  if (art.diameter) appendArrow(graphics, art.opposite, art.ux, art.uy, art.arrowSize, layer);
+  appendArrow(graphics, art.rim, art.ux * sign, art.uy * sign, art.arrowSize, layer, style);
+  if (art.diameter) appendArrow(graphics, art.opposite, art.ux, art.uy, art.arrowSize, layer, style);
   const text = `${art.diameter ? "⌀" : "R"} ${formatProjectLength(art.measurement, measurementSettings)}`;
   appendCenteredText(graphics, art.label, text, art.textHeight, 0, layer);
   return {
@@ -339,7 +359,7 @@ function appendPrimitiveEntities(out, primitives, owner, nextHandle, trueColor =
 function appendDimension(out, dimension, owner, nextHandle) {
   appendEntityStart(out, "DIMENSION", nextHandle(), owner, dimension.layer);
   out.push(
-    100, "AcDbDimension", 2, dimension.block.name, 3, STYLE,
+    100, "AcDbDimension", 2, dimension.block.name, 3, dimension.styleName || STYLE,
     ...pointFields(10, dimension.base), ...pointFields(11, dimension.label),
     70, 32 | dimension.type, 71, 5, 42, dimension.measurement, 1, dimension.textOverride,
     ...dimension.fields,
@@ -381,7 +401,7 @@ function appendLayouts(out, nextHandle, modelSpace, paperSpace) {
   out.push(0, "ENDSEC");
 }
 
-export function writeModernDxf(entities, { profile, annotationScale, measurementSettings, customLineLayers, lockedLayers = [], layerStyles = {}, nativeAnnotations = false } = {}) {
+export function writeModernDxf(entities, { profile, annotationScale, measurementSettings, customLineLayers, lockedLayers = [], layerStyles = {}, nativeAnnotations = false, dimensionStyle = {} } = {}) {
   if (profile === "revit") entities = expandDrawingBlocks(entities);
   const display = normalizeMeasurementSettings(measurementSettings);
   const model = [];
@@ -404,27 +424,30 @@ export function writeModernDxf(entities, { profile, annotationScale, measurement
   const dimensionLayer = layerNames.get("dimensions");
   const textLayer = layerNames.get("text");
   const anchors = planAnnotationAnchors(entities.filter(Boolean));
-  for (const entity of entities) {
+  for (let entity of entities) {
+    const style = dimensionStyleFor(entity, dimensionStyle);
+    if (Object.keys(style).length) entity = { ...entity, dimensionStyle: style };
+    const dimensionDisplay = dimensionMeasurementSettings(display, style);
     if (isReusableBlock(entity)) {
       inserts.push(entity);
     } else if (entity?.type === "line" && entity.dimensionKind === "angular") {
-      const dimension = angularDimension(entity, dimensionLayer, annotationScale, display);
-      if (dimension) dimensions.push(dimension);
+      const dimension = angularDimension(entity, dimensionLayer, annotationScale, dimensionDisplay);
+      if (dimension) dimensions.push({ ...dimension, style });
     } else if (entity?.type === "line" && additionalDimensionKinds.includes(entity.dimensionKind)) {
       const records = [];
-      appendAdditionalDimension(records, entity, dimensionLayer, annotationScale, display);
+      appendAdditionalDimension(records, entity, dimensionLayer, annotationScale, dimensionDisplay);
       annotations.push({ records });
     } else if (entity?.type === "line" && (entity.dimensionKind === "radius" || entity.dimensionKind === "diameter")) {
-      const dimension = radialDimension(entity, dimensionLayer, annotationScale, display);
-      if (dimension) dimensions.push(dimension);
+      const dimension = radialDimension(entity, dimensionLayer, annotationScale, dimensionDisplay);
+      if (dimension) dimensions.push({ ...dimension, style });
     } else if (entity?.type === "line" && entity.dimensionKind === "leader") {
       if (nativeAnnotations) { native.push({ entity, layer: layerNames.get(entity.layer) || textLayer }); continue; }
       const records = [];
       appendPlanLeader(records, entity, textLayer);
       annotations.push({ records });
     } else if (entity?.type === "line" && entity.layer === "dimensions") {
-      const dimension = linearDimension(entity, dimensionLayer, annotationScale, display);
-      if (dimension) dimensions.push(dimension);
+      const dimension = linearDimension(entity, dimensionLayer, annotationScale, dimensionDisplay);
+      if (dimension) dimensions.push({ ...dimension, style });
     } else if (entity?.type === "text") {
       if (nativeAnnotations) { native.push({ entity, layer: layerNames.get(entity.layer) || textLayer }); continue; }
       const records = [];
@@ -497,10 +520,24 @@ export function writeModernDxf(entities, { profile, annotationScale, measurement
   appendTable(out, nextHandle, "STYLE", "AcDbTextStyleTableRecord", [
     [styleHandle, 2, STYLE, 70, 0, 40, 0, 41, 1, 50, 0, 71, 0, 42, 120, 3, "arial.ttf", 4, ""],
   ]);
+  const customDimensionStyles = new Map();
+  for (const dimension of dimensions) {
+    if (!Object.keys(dimension.style || {}).length) continue;
+    const key = JSON.stringify(dimension.style);
+    if (!customDimensionStyles.has(key)) customDimensionStyles.set(key, { name: `ZAMER_DIM_CUSTOM_${customDimensionStyles.size + 1}`, style: dimension.style });
+    dimension.styleName = customDimensionStyles.get(key).name;
+  }
+  const dimensionStyleEntry = (name, overrides = {}) => {
+    const style = { ...dimensionStyleDefaults(annotationScale), ...overrides };
+    const settings = dimensionMeasurementSettings(display, style);
+    return [nextHandle(), 2, name, 70, 0, 40, 1, 41, style.arrowType === "none" ? 0 : style.arrowSize,
+      42, style.extensionGap, 44, style.extensionBeyond, 147, style.textGap,
+      142, style.arrowType === "tick" ? style.arrowSize / 2 : 0,
+      78, 8, 79, 2, 140, style.textHeight, 144, 1 / projectUnit(settings).factor,
+      179, settings.anglePrecision, 271, settings.precision, 275, 0, 277, 2, 278, 44, 340, styleHandle];
+  };
   appendTable(out, nextHandle, "DIMSTYLE", "AcDbDimStyleTableRecord", [
-    [nextHandle(), 2, STYLE, 70, 0, 40, 1, 41, annotationWorldSize(9, annotationScale),
-      78, 8, 79, 2, 140, annotationWorldSize(12, annotationScale), 144, 1 / projectUnit(display).factor,
-      179, display.anglePrecision, 271, display.precision, 275, 0, 277, 2, 278, 44, 340, styleHandle],
+    dimensionStyleEntry(STYLE), ...[...customDimensionStyles.values()].map(({name,style}) => dimensionStyleEntry(name,style)),
   ]);
   appendTable(out, nextHandle, "BLOCK_RECORD", "AcDbBlockTableRecord", blocks.map(({ handle, name, layout }) =>
     [handle, 2, name, 340, layout ?? 0, 70, 0, 280, 1, 281, 0]));

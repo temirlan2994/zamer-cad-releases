@@ -1,3 +1,4 @@
+import { dimensionStyleFor, isStyledDimension } from "./dimension-style.js";
 import {
   DwgReader, DwgReaderConfiguration, DwgWriterConfiguration, DxfReader, DxfWriter, DxfWriterConfiguration,
   Dimension, Leader, Insert, MText, TextEntity, LwPolyline, Polyline2D, XYZ, Transform, Layer, Color,
@@ -78,6 +79,18 @@ function template(entity, drawing, unitScale) {
   const entities = [...document.entities];
   const main = entities.find(object => object instanceof Leader) || entities[0];
   if (!main) throw unsafe();
+  if (unitScale !== 1 && main instanceof Dimension) {
+    // The DXF writer works in model millimetres. Use its world-space reference
+    // for physical sizes and label placement before returning to source units.
+    const world = template(entity, drawing, 1).main;
+    for (const key of ["textHeight", "arrowSize", "extensionLineOffset", "extensionLineExtension", "dimensionLineGap", "tickSize"]) main.style[key] = world.style[key] / unitScale;
+    main.style.linearScaleFactor = world.style.linearScaleFactor * unitScale;
+    main.textMiddlePoint = new XYZ(world.textMiddlePoint.x / unitScale, world.textMiddlePoint.y / unitScale, world.textMiddlePoint.z / unitScale);
+    main.text = world.text;
+    main.block = null;
+    if (!document.layers.contains("defpoints")) document.layers.add(new Layer("defpoints"));
+    main.updateBlock();
+  }
   return { main, entities };
 }
 
@@ -183,8 +196,18 @@ function patchObject(target, before, entity, drawing, scale, changed) {
     }
   }
   if (target instanceof Dimension) {
-    // Keep the original style and leave its old anonymous block intact. A new
-    // cache belongs only to the changed dimension, including shared-block cases.
+    if (JSON.stringify(before.dimensionStyle || {}) !== JSON.stringify(entity.dimensionStyle || {})) {
+      const style = target.style.clone(); let index = 1;
+      const fields = { textHeight: "textHeight", arrowSize: "arrowSize", extensionGap: "extensionLineOffset", extensionBeyond: "extensionLineExtension", textGap: "dimensionLineGap", precision: "decimalPlaces", anglePrecision: "angularDecimalPlaces" };
+      for (const [key, field] of Object.entries(fields)) if (before.dimensionStyle?.[key] !== entity.dimensionStyle?.[key]) style[field] = candidate.style[field];
+      if (before.dimensionStyle?.arrowType !== entity.dimensionStyle?.arrowType) {
+        for (const key of ["arrowSize", "tickSize", "dimArrow1", "dimArrow2", "dimArrowBlock", "separateArrowBlocks"]) style[key] = candidate.style[key];
+      } else if (style.tickSize > 0 && before.dimensionStyle?.arrowSize !== entity.dimensionStyle?.arrowSize) style.tickSize = style.arrowSize / 2;
+      while (target.document.dimensionStyles.contains(`ZAMER_Style_${index}`)) index += 1;
+      style.name = `ZAMER_Style_${index}`; target.document.dimensionStyles.add(style); target.style = style;
+    }
+    // Leave the old anonymous block intact. A new cache belongs only to the
+    // changed dimension, including shared-block cases.
     target.block = null;
     if (!target.document.layers.contains("defpoints")) target.document.layers.add(new Layer("defpoints"));
     target.updateBlock();
@@ -193,6 +216,12 @@ function patchObject(target, before, entity, drawing, scale, changed) {
 
 function addObject(document, object) {
   const copy = object.clone();
+  if (copy instanceof Dimension && object.style.name.startsWith("ZAMER_DIM_CUSTOM_")) {
+    const style = object.style.clone(); let index = 1;
+    while (document.dimensionStyles.contains(`ZAMER_Style_${index}`)) index += 1;
+    style.name = `ZAMER_Style_${index}`; document.dimensionStyles.add(style); copy.style = style;
+  }
+  if (copy instanceof Dimension) copy.block = null;
   if (copy.block) {
     let index = 1;
     while (document.blockRecords.contains(`ZAMER_Block_${index}`)) index += 1;
@@ -203,6 +232,10 @@ function addObject(document, object) {
     if (copy.associatedAnnotation) document.entities.add(copy.associatedAnnotation);
   }
   document.entities.add(copy);
+  if (copy instanceof Dimension) {
+    if (!document.layers.contains("defpoints")) document.layers.add(new Layer("defpoints"));
+    copy.updateBlock();
+  }
 }
 
 function save(bytes, { source, drawing }) {
@@ -216,8 +249,9 @@ function save(bytes, { source, drawing }) {
   const document = strictRead(bytes);
   const before = recordSnapshot(document);
   const model = new Map([...document.entities].map(object => [object.handle.toString(16).toUpperCase(), object]));
-  const live = new Map(drawing.entities.map(entity => [entity.id, entity]));
-  const baseline = new Map(source.baseline.entities.map(entity => [entity.id, entity]));
+  const resolved = (entity, project) => isStyledDimension(entity) ? { ...entity, dimensionStyle: dimensionStyleFor(entity, project.dimensionStyle) } : entity;
+  const live = new Map(drawing.entities.map(entity => [entity.id, resolved(entity, drawing)]));
+  const baseline = new Map(source.baseline.entities.map(entity => [entity.id, resolved(entity, source.baseline)]));
   const changed = new Set();
   const removedLabels = new Set();
   for (const binding of source.bindings) {

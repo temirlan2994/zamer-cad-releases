@@ -3591,3 +3591,49 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 #objectPropertiesError {
   color: var(--danger, #c84e57);
 }
+
+/* Shared compact controls for project inspection, templates and plot settings. */
+.toolkit-help { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 0 0 12px; }
+.toolkit-check-controls { display: flex; gap: 12px; align-items: end; }
+.toolkit-check-controls label { display: grid; gap: 6px; min-width: 0; flex: 1; }
+.toolkit-check-controls input { width: 100%; min-width: 0; }
+.toolkit-check-controls button { width: auto; }
+.toolkit-results, .toolkit-templates { display: grid; gap: 8px; }
+.toolkit-issue { display: grid; gap: 5px; width: 100%; text-align: left; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); min-width: 0; }
+.toolkit-issue span { color: var(--muted); font-size: 13px; }
+.toolkit-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.toolkit-choices button, .toolkit-filters button { color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; min-height: 44px; padding: 8px 12px; }
+.toolkit-choices button[aria-pressed="true"], .toolkit-filters button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--surface)); color: var(--accent); }
+.toolkit-filters { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 12px; margin-top: 12px; scrollbar-width: thin; }
+.toolkit-filters button { flex-shrink: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#toolkitPdfSettings { width: 100%; grid-column: 1 / -1; padding-top: 8px; }
+.toolkit-form-error { color: #e76d6d; }
+
+.toolkit-scale-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.toolkit-scale-options button { min-height: 48px; padding: 10px 6px; }
+.toolkit-scale-options button[data-scale="fit"] { grid-column: 1 / -1; }
+.toolkit-scale-options button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--surface)); }
+#exportScale[hidden], #projectPrintScale[hidden] { display: none; }
+.toolkit-sheet .toolkit-issue { overflow-wrap: anywhere; }
+
+.toolkit-check-controls input { background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; color: var(--text); font: inherit; min-height: 44px; padding: 9px 10px; }
+.project-card-meta > .project-card-location { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#toolkitPdfSettings label:not(.export-photo-option) { display: grid; gap: 6px; min-width: 0; }
+#toolkitPdfSettings input:not([type="checkbox"]) { background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; color: var(--text); font: inherit; min-height: 44px; padding: 9px 10px; width: 100%; min-width: 0; }
+#toolkitPdfSettings .export-photo-option { min-height: 44px; align-items: center; }
+#exportScaleOpener { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font: inherit; min-height: 44px; padding: 10px 14px; cursor: pointer; }
+.project-card-meta { min-width: 0; width: 100%; }
+.project-card-meta > .project-card-location { flex-shrink: 1; max-width: 100%; }
+
+.workflow-sheet input:not([type="checkbox"], [type="radio"]), .cad-report-sheet input { width: 100%; min-width: 0; min-height: 44px; color: var(--text); border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); padding: 10px; font: inherit; }
+.workflow-sheet label, .cad-report-sheet form > label { display: grid; gap: 6px; min-width: 0; }
+.workflow-scope { display: grid; gap: 8px; }
+.workflow-scope label, .dimension-arrow-types label { display: flex; align-items: center; gap: 7px; min-height: 44px; }
+.dimension-style-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dimension-arrow-types { display: flex; flex-wrap: wrap; gap: 8px; border: 1px solid var(--border); border-radius: 10px; }
+.workflow-form-actions, .cad-report-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.history-action[aria-current="true"] { border-color: var(--accent); color: var(--accent); }
+.cad-report-sections { display: grid; gap: 14px; }
+.cad-report-row { display: flex; gap: 12px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .87rem; }
+.cad-report-row span { min-width: 0; overflow-wrap: anywhere; }
+.cad-report-warning, #dimensionStyleError { color: var(--error-text); }
