@@ -67,6 +67,7 @@ public final class MainActivity extends Activity {
         "var windowPick=document.getElementById('pdfWindowControls');" +
         "if(windowPick&&!windowPick.hidden){document.getElementById('pdfWindowCancel').click();return true;}" +
         "var lineMenu=document.getElementById('lineStyleMenu');if(lineMenu&&lineMenu.open){lineMenu.open=false;return true;}" +
+        "var snaps=document.getElementById('snapMore');if(snaps&&snaps.open){snaps.open=false;return true;}" +
         "var layers=document.getElementById('layersSheet');if(layers&&!layers.hidden){document.getElementById('closeLayersButton').click();return true;}" +
         "var exportSheet=document.getElementById('exportSheet');" +
         "if(exportSheet&&!exportSheet.hidden){document.getElementById('closeExportButton').click();return true;}" +

@@ -923,20 +923,12 @@ button.project-card-open:active { background: var(--surface-2); }
 .line-style-actions small { font-size: 9px; }
 #lineColorButton > span { color: var(--quick-line-color, currentColor); }
 #lineTypeButton path:not(:first-child) { display: none; }
-.snap-settings-symbol { display: none; }
+.snap-settings-label { font-size: .72rem; }
+.snap-status-dot { background: var(--muted); border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); border-radius: 50%; flex: 0 0 7px; height: 7px; }
+#snapMore[data-enabled="true"] .snap-status-dot { background: var(--saved-text); border-color: var(--saved-text); box-shadow: 0 0 5px color-mix(in srgb, var(--saved-text) 65%, transparent); }
 
 @media (max-width: 480px) {
   .topbar-actions { gap: 2px; }
-  .topbar-actions .snap-more > summary { width: 44px; padding: 3px 0; flex-direction: column; gap: 2px; }
-  .topbar-actions .snap-more > summary::after { display: none; }
-  .snap-settings-symbol { display: flex; }
-  .snap-settings-label { font-size: 8px; line-height: 1; }
-}
-
-.topbar-actions #allSnapsButton {
-  height: 40px;
-  margin-inline-start: auto;
-  min-width: 40px;
 }
 
 .topbar-actions .cad-icon,
@@ -1018,6 +1010,7 @@ button.project-card-open:active { background: var(--surface-2); }
 
 .snap-more {
   flex: 0 0 auto;
+  margin-inline-start: auto;
 }
 
 .snap-more summary {
@@ -1101,6 +1094,12 @@ button.project-card-open:active { background: var(--surface-2); }
   min-height: 44px;
   text-align: left;
 }
+
+.snap-more-panel .snap-master-control { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; grid-column: 1 / -1; justify-content: space-between; padding: 8px 10px; font-size: .8rem; font-weight: 650; touch-action: manipulation; }
+.snap-master-toggle { background: var(--muted); border-radius: 12px; flex: 0 0 34px; height: 20px; position: relative; }
+.snap-master-toggle::after { background: var(--surface); border-radius: 50%; content: ""; height: 14px; left: 3px; position: absolute; top: 3px; width: 14px; }
+.snap-master-control[aria-checked="true"] .snap-master-toggle { background: var(--accent); }
+.snap-master-control[aria-checked="true"] .snap-master-toggle::after { transform: translateX(14px); }
 
 .snap-more-panel button > [data-snap-symbol] {
   flex: 0 0 22px;
@@ -1453,7 +1452,6 @@ button.project-card-open:active { background: var(--surface-2); }
 }
 
 .topbar .icon-button,
-.topbar-actions #allSnapsButton,
 .quick-edit-modes .icon-button {
   flex-direction: column;
   gap: 2px;

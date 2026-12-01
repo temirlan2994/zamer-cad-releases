@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual" />
     <title>Zamer CAD</title>
-    <link rel="stylesheet" href="./styles.css?v=333" />
+    <link rel="stylesheet" href="./styles.css?v=334" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -132,10 +132,10 @@
               </div>
             </details>
           </div>
-          <button class="snap icon-snap active" id="allSnapsButton" type="button" title="Все привязки" aria-label="Все привязки" aria-pressed="true"><span data-snap-symbol="all" aria-hidden="true"></span><small class="top-tool-label" aria-hidden="true">Вкл/выкл</small></button>
-          <details class="snap-more" id="snapMore">
-            <summary aria-label="Настройки привязок"><span class="snap-settings-symbol" data-line-icon="settings" aria-hidden="true"></span><span class="snap-settings-label">Привязки</span></summary>
+          <details class="snap-more" id="snapMore" data-enabled="true">
+            <summary aria-label="Привязки включены. Открыть настройки"><span class="snap-settings-label">Привязки</span><span class="snap-status-dot" aria-hidden="true"></span></summary>
             <div class="snap-more-panel">
+              <button class="snap-master-control" id="allSnapsButton" type="button" role="switch" aria-label="Все привязки" aria-checked="true"><span id="snapMasterLabel">Привязки включены</span><span class="snap-master-toggle" aria-hidden="true"></span></button>
               <div class="snap-step-row">
                 <button class="snap" type="button" data-snap="grid" aria-pressed="false"><span data-snap-symbol="grid" aria-hidden="true"></span>Сетка</button>
                 <div class="snap-step-select">
@@ -772,7 +772,7 @@
       </dialog>
     </main>
 
-    <script type="module" src="./app.js?v=351"></script>
+    <script type="module" src="./app.js?v=352"></script>
     <script>
       if (!(new URLSearchParams(window.location.search).get("apk") === "1") && "serviceWorker" in navigator) {
         window.addEventListener("load", function () {
