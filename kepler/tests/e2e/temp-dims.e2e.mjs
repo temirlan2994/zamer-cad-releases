@@ -66,6 +66,7 @@ it('стена, нарисованная через W, останавливае�
     assert.equal(await page.inputValue('#dimInputField'),'800');
     await page.fill('#dimInputField','500'); await page.press('#dimInputField','Enter');
     await page.waitForFunction((id) => window.__kepler.state.project.items.find(i=>i.id===id).x===2700,id);
+    await settleView(page); // Dimension labels refresh on the next canvas frame.
     assert.equal((await dims(page)).left.value,500);
     await page.keyboard.press('Control+z');
     assert.equal(await tableX(page,id),3000);

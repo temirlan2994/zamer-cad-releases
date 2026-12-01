@@ -301,7 +301,7 @@ export function viewSettingsHtml() {
   return `
     <div id="viewsSettings">
     ${state.workbench ? section('display', displayBlock(mode)) : ''}
-    ${mode === 'landscape' ? '' : section('light', lightBlock(mode))}
+    ${state.workbench && mode !== 'landscape' ? section('light', lightBlock(mode)) : ''}
     ${section('rotation', `
     <h3>Поворот вида</h3>
     <div class="prop-block" id="viewsRotation">
@@ -354,23 +354,29 @@ const currentViewId = () => state.analyticalView?.id
   || viewIdOf(state.project, state.modeName || 'plan');
 
 // «Отображение»: помещения цветные или серые (у каждого вида своё), подложка, размеры.
-function displayBlock(mode) {
+function displayBlock(mode, scope = 'all') {
   const project = state.project;
   const vd = viewDisplay(project, currentViewId());
   const outer = project.settings?.dimOuter !== false;
   return `
     <h3>Отображение</h3>
-    <div class="prop-block" id="viewsDisplay">
-      <label class="prop-field"><span>Размеры</span><select id="viewsAnnotations"><option value="all" ${vd.annotations === 'all' ? 'selected' : ''}>Все</option><option value="auto" ${vd.annotations === 'auto' ? 'selected' : ''}>Минимум</option><option value="none" ${vd.annotations === 'none' ? 'selected' : ''}>Скрыть</option></select></label>
-      ${mode !== 'landscape' ? `<div class="views-row"><span>Помещения</span>${seg('viewsRooms', [['color', 'Цветные'], ['gray', 'Серые']], vd.rooms)}</div>` : ''}
-      ${project.site?.underlay ? `<label class="check-row"><input type="checkbox" id="viewsUnderlay" ${state.underlayHidden ? '' : 'checked'}><span>Подложка (съёмка)</span></label>` : ''}
-      ${mode !== 'landscape' ? `<label class="check-row"><input type="checkbox" id="viewsDimOuter" ${outer ? 'checked' : ''}><span>Наружные размеры — по внешней грани стен</span></label>` : ''}
+    <div class="prop-block" id="${scope === 'appearance' ? 'viewsAppearanceRooms' : 'viewsDisplay'}">
+      ${scope !== 'appearance' ? `<label class="prop-field"><span>Размеры</span><select id="viewsAnnotations"><option value="all" ${vd.annotations === 'all' ? 'selected' : ''}>Все</option><option value="auto" ${vd.annotations === 'auto' ? 'selected' : ''}>Минимум</option><option value="none" ${vd.annotations === 'none' ? 'selected' : ''}>Скрыть</option></select></label>` : ''}
+      ${scope !== 'dimensions' && mode !== 'landscape' ? `<div class="views-row"><span>Помещения</span>${seg('viewsRooms', [['color', 'Цветные'], ['gray', 'Серые']], vd.rooms)}</div>` : ''}
+      ${scope !== 'appearance' && project.site?.underlay ? `<label class="check-row"><input type="checkbox" id="viewsUnderlay" ${state.underlayHidden ? '' : 'checked'}><span>Подложка (съёмка)</span></label>` : ''}
+      ${scope !== 'appearance' && mode !== 'landscape' ? `<label class="check-row"><input type="checkbox" id="viewsDimOuter" ${outer ? 'checked' : ''}><span>Наружные размеры — по внешней грани стен</span></label>` : ''}
     </div>`;
 }
 
 export function viewDisplaySettingsHtml() {
   if (!state.project || state.workbench || is3dOpen() || isElevationOpen() || isSheetOpen()) return '';
-  return displayBlock(state.modeName || 'plan').replace(/^\s*<h3>Отображение<\/h3>/, '');
+  return displayBlock(state.modeName || 'plan', 'dimensions').replace(/^\s*<h3>Отображение<\/h3>/, '');
+}
+
+export function viewAppearanceSettingsHtml() {
+  if (!viewDisplaySettingsHtml() || state.modeName === 'landscape') return '';
+  const mode = state.modeName || 'plan';
+  return displayBlock(mode, 'appearance').replace(/^\s*<h3>Отображение<\/h3>/, '') + lightBlock(mode);
 }
 
 // «Освещение»: план — тени от стен и мебели (свет, длина), у всех видов —

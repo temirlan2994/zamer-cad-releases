@@ -94,12 +94,15 @@ describe('дерево видов, свойства вида, листы, ТЭП
     await page.click('#propsTabMain');
     const name = await page.evaluate(() => window.__kepler.state.project.levels[0].name);
     assert.equal(await page.textContent('#viewPropsTitle'), `Вид: ${name}`);
-    for (const id of ['#viewsAngleInput', '#viewsAlignBtn', '#viewsShadows', '#viewsLsOn']) {
+    for (const id of ['#viewsAngleInput', '#viewsAlignBtn', '#viewsLsOn']) {
       assert.equal(await page.isVisible(id), true, id);
     }
     await page.click('#viewDisplayToggle');
     assert.equal(await page.isVisible('#viewsDimOuter'),true);
     await page.click('#viewDisplayToggle');
+    await page.click('#viewAppearanceToggle');
+    assert.equal(await page.isVisible('#viewsShadows'),true);
+    await page.click('#viewAppearanceToggle');
     assert.equal(await page.$eval('#projectSection', (n) => n.open), false, '«Проект» — свёрнут внизу');
     const id = await page.evaluate(() => window.__kepler.state.project.rooms[0].id);
     await page.evaluate((rid) => window.__kepler.selectRoom(rid), id);
