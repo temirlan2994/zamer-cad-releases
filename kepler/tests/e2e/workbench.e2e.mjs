@@ -8,6 +8,40 @@ const space = (page, id) => page.locator(`#workbenchNav [data-workspace="${id}"]
 const settled = (page) => page.waitForSelector('#conceptContent[aria-busy="false"]');
 const healthy = async (app) => assert.deepEqual(app.errors, []);
 
+test('classic interface is the default for new and existing preferences, with a working return from experimental UI', async () => {
+  const app = await startApp(); const { page } = app;
+  try {
+    await openSample(page);
+    assert.equal(new URL(page.url()).searchParams.has('workbench'), false);
+    assert.equal(await page.locator('body').evaluate(node => node.classList.contains('workbench-enabled')), false);
+    assert.equal(await page.locator('#toolStrip').isVisible(), true);
+    const rooms = await page.evaluate(() => window.__kepler.state.project.rooms.map(({id,x,y,w,h})=>({id,x,y,w,h})));
+    await page.evaluate(async () => {
+      const {setScopedItem} = await import('./ui/storage-scope.js');
+      setScopedItem('kepler-classic-ui','false');
+      setScopedItem('kepler-workbench-v1',JSON.stringify({workspace:'project',leftOpen:false,inspectorOpen:false}));
+      await (await import('./ui/store.js')).flushAutosave();
+    });
+    await page.reload(); await page.waitForFunction(() => window.__kepler?.state.project?.rooms.length);
+    await page.waitForSelector('#startScreen', {state:'hidden'});
+    assert.equal(await page.locator('body').evaluate(node => node.classList.contains('workbench-enabled')), false);
+    assert.deepEqual(await page.evaluate(() => window.__kepler.state.project.rooms.map(({id,x,y,w,h})=>({id,x,y,w,h}))),rooms);
+    const url = new URL(page.url()); url.searchParams.set('workbench','on');
+    await page.goto(url.href); await page.waitForSelector('#wbToolsToggle');
+    await page.click('#startContinue');
+    if(!await page.locator('#workbenchPanel').isVisible()) await page.click('#wbToolsToggle');
+    await page.click('#wbClassic');
+    await page.waitForURL(url => !url.searchParams.has('workbench'));
+    await page.waitForFunction(() => window.__kepler?.state.project?.rooms.length);
+    await page.click('#startContinue');
+    assert.equal(await page.locator('#toolStrip').isVisible(), true);
+    assert.equal(await page.locator('body').evaluate(node => node.classList.contains('workbench-enabled')), false);
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.locator('#mobileBar').isVisible(), true);
+    await healthy(app);
+  } finally { await app.close(); }
+});
+
 test('new workbench: object inspectors keep one section order and retain real field handlers', async () => {
   const app = await startApp({ width: 1440, height: 1000, workbench: true }); const { page } = app;
   try {

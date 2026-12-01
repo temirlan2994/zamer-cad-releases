@@ -371,8 +371,9 @@ function bindPalette() {
 export function bindWorkbench() {
   if (bound) return;
   const params = new URLSearchParams(location.search);
-  let legacy = params.get('workbench') === 'off';
-  try { legacy ||= !params.has('workbench') && getScopedItem('kepler-classic-ui') === 'true'; } catch { /* optional */ }
+  // Classic is the production default, including existing accounts whose
+  // previous preference opted into the redesigned shell.
+  const legacy = params.get('workbench') !== 'on';
   if (legacy) {
     const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Новый интерфейс';
     button.addEventListener('click', async () => { await flushAutosave(); setScopedItem('kepler-classic-ui', 'false'); const url = new URL(location.href); url.searchParams.set('workbench', 'on'); location.assign(url.href); });
@@ -418,7 +419,7 @@ export function bindWorkbench() {
   commands.addEventListener('click', (event) => { const button = event.target.closest('[data-command]'); if (button) executeWorkbenchCommand(button.dataset.command); });
   el('wbCatalogBack').addEventListener('click', () => { wb.catalog = false; sync(); });
   el('wbPanelClose').addEventListener('click', () => { wb.leftOpen = false; sync(); savePreference(); el('wbToolsToggle').focus(); });
-  el('wbClassic').addEventListener('click', async () => { await flushAutosave(); setScopedItem('kepler-classic-ui', 'true'); location.reload(); });
+  el('wbClassic').addEventListener('click', async () => { await flushAutosave(); setScopedItem('kepler-classic-ui', 'true'); const url = new URL(location.href); url.searchParams.delete('workbench'); location.assign(url.href); });
   // Move existing elements, preserving their listeners, IDs and state.
   const actionbar = el('workbenchActions'); actionbar.hidden = false;
   workspace.append(actionbar); actionbar.append(el('toolOptions'), el('selectionToolbar'));

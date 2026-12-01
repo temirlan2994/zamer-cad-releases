@@ -17,7 +17,7 @@ import { createServer, listen } from '../../scripts/serve.mjs';
 // как у пользователя: раскрыто только «Отображение».
 export const ALL_ISSUE_GROUPS = ['access', 'norms', 'light', 'insolation', 'furniture', 'geometry'];
 export const VIEW_SECTIONS = ['display', 'light', 'rotation', 'layers', 'grid', 'ergo', 'sheet'];
-export async function startApp({ width = 1280, height = 820, debug = true, mobile = false, query = '', issueGroups = null, planShadows = false, viewSections = 'open', workbench = false } = {}) {
+export async function startApp({ width = 1280, height = 820, debug = true, mobile = false, query = '', issueGroups = null, planShadows = false, viewSections = 'open', workbench = null } = {}) {
   const server = createServer();
   const port = await listen(server);
   // UTF-8-локаль: иначе Chromium на Linux с LANG=C/POSIX сохраняет файлы
@@ -51,9 +51,9 @@ export async function startApp({ width = 1280, height = 820, debug = true, mobil
       sessionStorage.setItem('kepler-test-shadows', '1');
     }
   }, [planShadows, viewSections === 'open' ? VIEW_SECTIONS : null]);
-  // Classic scenarios remain a compatibility suite for geometry and old files.
-  // Workbench scenarios opt into the default production shell explicitly.
-  const params = [debug ? 'debug=1' : '', workbench ? 'workbench=on' : 'workbench=off', query].filter(Boolean).join('&');
+  // Ordinary scenarios exercise the production default without a UI override.
+  // Experimental workbench scenarios opt in explicitly.
+  const params = [debug ? 'debug=1' : '', workbench === null ? '' : workbench ? 'workbench=on' : 'workbench=off', query].filter(Boolean).join('&');
   await page.goto(`http://127.0.0.1:${port}/index.html${params ? `?${params}` : ''}`);
   if (debug) await page.waitForFunction(() => Boolean(window.__kepler));
   else await page.waitForSelector('#startScreen:not([hidden])');
