@@ -24,7 +24,7 @@ module.exports = async function ({ page, home, backup, artifacts }) {
         { id: 'arc', type: 'arc', layer: 'measure', start: { x: -700, y: 2200 }, through: { x: -450, y: 1950 }, end: { x: -200, y: 2200 }, color: '#5b8a86', lineType: 'dashed' },
         { id: 'rectangle', type: 'rectangle', layer: 'measure', x1: -900, y1: -2100, x2: 900, y2: -1400, color: '#9c755f', lineType: 'dashed' },
         { id: 'polyline', type: 'polyline', layer: 'measure', points: [{ x: -1000, y: -1100 }, { x: 0, y: -1100 }, { x: 900, y: -600 }], color: '#b07aa1', lineType: 'dashed' },
-        createReusableBlockInstance(definition, 'block', { x: 0, y: 3000 }, 'line-layer-block'),
+        createReusableBlockInstance(definition, 'block', { x: 0, y: 1200 }, 'line-layer-block'),
       ] };
     const rows = JSON.parse(localStorage.getItem('zamer.apk.projects.v1') || '[]').filter(row => row.id !== project.projectId);
     rows.push({ id: project.projectId, name: project.name, revision: 1, updatedAt: now, entityCount: project.entities.length });
@@ -37,7 +37,7 @@ module.exports = async function ({ page, home, backup, artifacts }) {
   await page.locator('#escapeSelectButton').click();
   await page.evaluate(() => {
     const prototype = CanvasRenderingContext2D.prototype;
-    const originals = Object.fromEntries(['stroke', 'beginPath', 'moveTo', 'lineTo'].map(name => [name, prototype[name]]));
+    const originals = Object.fromEntries(['stroke', 'beginPath', 'moveTo', 'lineTo', 'clearRect'].map(name => [name, prototype[name]]));
     let currentPath = [];
     for (const name of ['beginPath', 'moveTo', 'lineTo']) prototype[name] = function (...args) {
       if (this.canvas.id === 'cadCanvas') {
@@ -48,6 +48,10 @@ module.exports = async function ({ page, home, backup, artifacts }) {
     };
     window.patternStrokes = {};
     window.patternStrokeCount = 0;
+    prototype.clearRect = function (...args) {
+      if (this.canvas.id === 'cadCanvas') window.patternStrokes = {};
+      return originals.clearRect.apply(this, args);
+    };
     window.restorePatternStroke = () => { Object.assign(prototype, originals); };
     CanvasRenderingContext2D.prototype.stroke = function (...args) {
       if (this.canvas.id === 'cadCanvas') {
@@ -84,7 +88,7 @@ module.exports = async function ({ page, home, backup, artifacts }) {
         assert.equal(stroke.cap, color === '#7c8e59' ? 'round' : 'butt');
       }
       if (!reference) reference = normalized;
-      for (const color of colors) normalized[color].forEach((value, i) => assert.ok(Math.abs(value - reference[color][i]) < 1e-4, `${stage}: model dash unchanged for ${color}`));
+      for (const color of colors) normalized[color].forEach((value, i) => assert.ok(Math.abs(value - reference[color][i]) < 1e-4, `${stage}: model dash unchanged for ${color}: ${value} vs ${reference[color][i]}, scale ${data.view.scale}`));
       assert.deepEqual(data.samples, [true, false, true, false], `${stage}: the same model points remain in dashes or gaps`);
       if (['near', 'far'].includes(stage)) await page.screenshot({ path: path.join(artifacts, `stable-dashes-${stage}.png`) });
     }
