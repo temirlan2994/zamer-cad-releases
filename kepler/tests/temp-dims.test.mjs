@@ -1,8 +1,10 @@
 // Временные размеры выбранной мебели (core/temp-dims.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createProject, createRoom, createItem } from '../core/model.js';
+import { createProject, createRoom, createItem, createLevel } from '../core/model.js';
 import { moveItemToDistance, planTempDimMove, tempDimensions } from '../core/temp-dims.js';
+import { createWall } from '../core/wall-manual.js';
+import { deriveWalls } from '../core/walls.js';
 
 // Комната 5×4 м с началом в (0,0); стол 1200×800 с центром (1500, 2000).
 function setup() {
@@ -135,4 +137,83 @@ test('группа из разных комнат и пустая группа �
   items[2].x = 9000;
   assert.deepEqual(tempDimensions(p, items), []);
   assert.deepEqual(tempDimensions(p, []), []);
+});
+
+function manualScene() {
+  const p = createProject();
+  p.rooms.push(createRoom('living', 0, 0, 6000, 5000));
+  const table = createItem('table', 3000, 2500, 1200, 800);
+  const chair = createItem('chair', 800, 2500, 400, 400);
+  const wall = createWall({x:1500,y:0}, {x:1500,y:5000}, {thickness:200});
+  p.items.push(table, chair); p.walls.push(wall);
+  return {p, table, chair, wall};
+}
+
+test('ручная стена закрывает мебель за ней; размер до поверхности, а не оси', () => {
+  const {p, table, wall} = manualScene();
+  for (const options of [{}, {walls:deriveWalls(p)}]) {
+    const d = byDir(tempDimensions(p, table, options)).left;
+    assert.equal(d.value, 800);
+    assert.equal(d.targetKind, 'wall');
+    assert.equal(d.targetId, wall.id);
+    assert.deepEqual(d.from, {x:2400,y:2500});
+    assert.deepEqual(d.to, {x:1600,y:2500});
+  }
+});
+
+test('толщина, односторонняя привязка и обратное направление оси ручной стены', () => {
+  const {p, table, wall} = manualScene();
+  for (const [justify, expected] of [['center',800],['left',900],['right',700]]) {
+    wall.justify = justify;
+    assert.equal(byDir(tempDimensions(p, table)).left.value, expected);
+  }
+  [wall.axis.a, wall.axis.b] = [wall.axis.b, wall.axis.a];
+  wall.justify = 'left';
+  assert.equal(byDir(tempDimensions(p, table)).left.value, 700);
+  wall.thickness = 400; wall.justify = 'center';
+  assert.equal(byDir(tempDimensions(p, table)).left.value, 700);
+});
+
+test('скрытая стена, стена вне проекции и стена другого этажа не перехватывают размер', () => {
+  const {p, table, chair, wall} = manualScene();
+  const upper = createLevel('2 этаж',3000); p.levels.push(upper);
+  upper.walls.push(createWall({x:2200,y:0},{x:2200,y:5000},{thickness:200}));
+  p.walls.push(createWall({x:2100,y:200},{x:2100,y:1000},{thickness:200}));
+  assert.equal(byDir(tempDimensions(p, table)).left.value, 800);
+  wall.hidden = true;
+  const d = byDir(tempDimensions(p, table)).left;
+  assert.equal(d.value, 1400);
+  assert.equal(d.targetId, chair.id);
+});
+
+test('ввод отступа от ручной стены двигает мебель и не выпускает её в противоположную стену', () => {
+  const {p, table} = manualScene();
+  p.walls.push(createWall({x:4500,y:0},{x:4500,y:5000},{thickness:200}));
+  assert.deepEqual(planTempDimMove(p,table,'left',500),{ok:true,x:2700,y:2500});
+  assert.equal(planTempDimMove(p,table,'left',1600).ok,true);
+  const bad = planTempDimMove(p,table,'left',1601);
+  assert.equal(bad.ok,false); assert.match(bad.reason,/стену/);
+  const at = planTempDimMove(p,table,'left',0); table.x = at.x;
+  assert.equal(byDir(tempDimensions(p,table)).left,undefined);
+  assert.equal(byDir(tempDimensions(p,table,{keepZero:true})).left.value,0);
+});
+
+test('косая ручная стена измеряется до точной грани, а не ограничивающей рамки', () => {
+  const {p, table, wall} = manualScene();
+  wall.axis = {kind:'line',a:{x:1000,y:1000},b:{x:2000,y:4000}};
+  const d = byDir(tempDimensions(p,table)).left;
+  const x = 1000 + (2900-1000)/3 + 100*Math.sqrt(10)/3;
+  // Wall bodies use the plan's 0.5 mm coordinate precision.
+  assert.ok(Math.abs(d.value-(2400-x))<0.5);
+  assert.deepEqual(d.from,{x:2400,y:2900});
+  assert.ok(Math.abs(d.to.x-x)<0.5);
+  assert.equal(d.targetId,wall.id);
+});
+
+test('ручные стены дают отступы и без созданного помещения, для предмета и группы', () => {
+  const {p, table} = manualScene(); p.rooms = [];
+  assert.equal(byDir(tempDimensions(p,table)).left.value,800);
+  assert.deepEqual(planTempDimMove(p,table,'left',1200),{ok:true,x:3400,y:2500});
+  const second = createItem('chair',3000,3200,400,400); p.items.push(second);
+  assert.equal(byDir(tempDimensions(p,[table,second])).left.value,800);
 });

@@ -3631,7 +3631,7 @@ function drawDim(ctx, p, q, n, off, label, layout = null) {
 // засечками от грани до цели и кликабельная подпись. Рамки подписей (экран)
 // — в state._tempDimsUI для ui/temp-dims.js. avoid — рамка подписи габарита.
 function drawTempDims(ctx, state, item, p2s, tokens, avoid) {
-  const dims = tempDimensions(state.project, item);
+  const dims = tempDimensions(state.project, item, { walls: state.walls });
   const ui = { ...(Array.isArray(item) ? { itemIds: item.map((member) => member.id) } : { itemId: item.id }), dims: [] };
   state._tempDimsUI = ui;
   if (!dims.length) return;
