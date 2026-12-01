@@ -1,7 +1,24 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {allFurniture,ROOM_TYPES} from '../core/catalog.js';
-import {FURNITURE_ROOMS,furnitureForRoom,furnitureRoomGroups,searchRoomFurniture} from '../core/furniture-room-catalog.js';
+import {allFurniture,ROOM_TYPES,ROOM_CATEGORIES} from '../core/catalog.js';
+import {FURNITURE_ROOMS,furnitureForRoom,furnitureRoomGroups,searchRoomFurniture,furnitureForRoomCategory,furnitureCategoryGroups} from '../core/furniture-room-catalog.js';
+
+test('room group filters deduplicate shared items and retain original furniture categories',()=>{
+  assert.deepEqual(furnitureForRoomCategory('all'),allFurniture());
+  for(const group of ROOM_CATEGORIES){
+    const items=furnitureForRoomCategory(group.id);
+    const kinds=items.map(item=>item.kind);
+    assert.ok(items.length>0,group.id);
+    assert.equal(new Set(kinds).size,kinds.length,group.id);
+    assert.deepEqual(furnitureCategoryGroups(group.id).flatMap(category=>category.items.map(item=>item.kind)).sort(),kinds.sort());
+  }
+  const wet=furnitureForRoomCategory('wet').map(item=>item.kind);
+  assert.ok(wet.includes('toilet') && wet.includes('washbasin'));
+  assert.ok(!wet.includes('sofa'));
+  const living=furnitureForRoomCategory('living').map(item=>item.kind);
+  assert.ok(living.includes('bed-double') && living.includes('nightstand') && living.includes('sofa'));
+  assert.ok(!living.includes('toilet'));
+});
 
 test('room browsing preserves every room and every existing furniture kind in the full catalogue',()=>{
   assert.deepEqual(FURNITURE_ROOMS.map(r=>r.id),ROOM_TYPES.map(r=>r.type));

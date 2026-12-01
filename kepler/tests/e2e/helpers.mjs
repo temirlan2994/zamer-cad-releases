@@ -101,8 +101,9 @@ export async function openSample(page) {
 
 // Navigate the visible furniture catalogue, preserving the production flow.
 export async function chooseFurnitureRoom(page, id = 'all') {
-  if (!await page.locator('#furnitureRoomList').isVisible()) await page.click('#furnitureRoomBack');
-  await page.locator(`[data-furniture-room="${id}"]`).click();
+  const { ROOM_TYPES } = await import('../../core/catalog.js');
+  const category = id === 'all' ? 'all' : ROOM_TYPES.find(room => room.type === id)?.cat || id;
+  await page.locator(`[data-furniture-filter="${category}"]`).click();
 }
 // Мебель реагирует на мышь только при масштабе 1:45 и ближе (core/hit-stack.js):
 // приближаем вид и ставим центр мебели в центр холста (x, y предмета — его центр).

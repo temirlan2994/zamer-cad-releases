@@ -2,19 +2,20 @@ import {describe,it} from 'node:test';
 import assert from 'node:assert/strict';
 import {chooseFurnitureRoom,clickToolbarTool,mobileSelectFamilyTool,openSample,startApp} from './helpers.mjs';
 
-describe('Каталог мебели по комнатам',()=>{
-  for(const mobile of [false,true]) it(`${mobile?'телефон':'компьютер'}: комнаты, категории, поиск и проёмы`,async()=>{
+describe('Каталог мебели с фильтрами помещений',()=>{
+  for(const mobile of [false,true]) it(`${mobile?'телефон':'компьютер'}: фильтры, категории, поиск и проёмы`,async()=>{
     const {page,errors,close}=await startApp(mobile?{mobile:true}:{width:1400,height:900});
     try {
       await openSample(page);
       if(mobile){await page.tap('#mobileBar [data-sheet="rooms"]');await page.tap('#mobileCat [data-cat="furniture"]');}
       else await page.click('#furnitureToolBtn');
-      assert.equal(await page.locator('#furnitureRoomList').isVisible(),true);
-      assert.equal(await page.locator('#furnitureBody').isVisible(),false);
+      assert.equal(await page.locator('#furnitureFilters').isVisible(),true);
+      assert.equal(await page.locator('#furnitureFilters button').count(),7);
+      assert.equal(await page.locator('#furnitureBody').isVisible(),true);
       for(const section of ['door','window'])assert.equal(await page.locator(`#objectSections [data-object-section="${section}"]`).isVisible(),false);
       for(const [room,category,kind] of [
-        ['bedroom','beds','bed-double'],['bedroom','nightstands','nightstand'],['bedroom','wardrobes','wardrobe'],
-        ['kitchen','kitchen','kitchen-island'],['kitchen','appliance','fridge'],['bathroom','basins','washbasin'],['bathroom','toilets','toilet'],
+        ['bedroom','beds','bed-double'],['bedroom','beds','nightstand'],['bedroom','storage','wardrobe'],
+        ['kitchen','kitchen','kitchen-island'],['kitchen','appliance','fridge'],['bathroom','bath','washbasin'],['bathroom','bath','toilet'],
       ]){
         await chooseFurnitureRoom(page,room);await page.click(`#furnitureCategoryList [data-category="${category}"]`);
         if(!mobile){
@@ -24,13 +25,19 @@ describe('Каталог мебели по комнатам',()=>{
         }
         assert.equal(await page.locator(`#furnitureItems [data-kind="${kind}"]`).isVisible(),true,kind);
       }
+      // Search respects the group filter rather than leaking unrelated items.
+      if(mobile)await page.click('#catalogSearchToggle');
+      await page.fill('#furnSearch','диван');
+      assert.equal(await page.locator('#furnitureItems .furniture-chip').count(),0);
+      await chooseFurnitureRoom(page);
       if(mobile)await page.click('#catalogSearchToggle');
       await page.fill('#furnSearch','диван 3400 х 2400');
       assert.equal(await page.locator('#furnitureItems [data-kind="sofa-corner"]').isVisible(),true);
       assert.equal(await page.locator('#furnitureCategoryList').isVisible(),false);
       await page.fill('#furnSearch','');
-      assert.equal(await page.locator('#furnitureItems [data-kind="toilet"]').isVisible(),true);
+      assert.equal(await page.locator('#furnitureCategoryList').isVisible(),true);
       await chooseFurnitureRoom(page);
+      await page.click('#furnitureCategoryList [data-category="seating"]');
       assert.equal(await page.locator('#furnitureCategoryList [data-category]').count(),16);
       const [rail,a,b]=await Promise.all([page.locator('#furnitureCategoryList').boundingBox(),page.locator('#furnitureItems button').first().boundingBox(),page.locator('#furnitureItems button').nth(1).boundingBox()]);
       assert.ok(rail.x+rail.width<=a.x+1 && b.x>=a.x+a.width-1 && b.y===a.y);
