@@ -82,3 +82,18 @@ export function searchRoomFurniture(query) {
   const terms = normalizeCatalogText(query).split(/\s+/).filter(Boolean);
   return allFurniture().filter(f => terms.every(term => normalizeCatalogText(`${f.title} ${f.kind} ${f.w}×${f.h} мм`).includes(term)));
 }
+
+// Group filters keep the familiar category rail and never duplicate items
+// shared by several room types.
+export function furnitureForRoomCategory(category = 'all') {
+  if (category === 'all') return allFurniture();
+  const kinds = new Set(FURNITURE_ROOMS.filter(room => room.category === category)
+    .flatMap(room => furnitureForRoom(room.id).map(item => item.kind)));
+  return allFurniture().filter(item => kinds.has(item.kind));
+}
+
+export function furnitureCategoryGroups(category = 'all') {
+  const items = furnitureForRoomCategory(category);
+  return FURNITURE_CATEGORIES.map(group => ({...group, items: items.filter(item => item.cat === group.id)}))
+    .filter(group => group.items.length);
+}
