@@ -116,17 +116,29 @@ function bindCatalogNavigation() {
     el('objectSections').append(button);
   }
   el('furnitureRoomBack').addEventListener('click', () => { showFurnitureRooms(); el('furnitureRoomList').querySelector('button')?.focus(); });
-  for (const room of [{id:'all',title:'Все предметы',category:'all'}, ...FURNITURE_ROOMS]) {
+  const roomChoice = (id, title, color = 'var(--muted)') => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.dataset.furnitureRoom = room.id;
-    const title = document.createElement('strong'); title.textContent = room.title;
-    const note = document.createElement('small');
-    const groups = furnitureRoomGroups(room.id);
-    note.textContent = room.id==='all' ? 'Полный каталог' : groups.slice(0,3).map(g=>g.title).join(', ') || 'Выбрать из общего каталога';
-    button.append(title,note);
-    button.addEventListener('click', () => chooseFurnitureRoom(room.id));
-    el('furnitureRoomList').append(button);
+    button.className = 'room-card names-only furniture-room-choice';
+    button.dataset.furnitureRoom = id;
+    const dot = document.createElement('span'); dot.className = 'room-dot';
+    dot.style.setProperty('--dot', color); dot.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span'); name.className = 'room-card-name'; name.textContent = title;
+    button.append(dot, name);
+    button.addEventListener('click', () => chooseFurnitureRoom(id));
+    return button;
+  };
+  const all = document.createElement('div'); all.className = 'room-group-chips';
+  all.append(roomChoice('all', 'Все предметы'));
+  el('furnitureRoomList').append(all);
+  for (const group of roomTypesByCategory()) {
+    if (!group.types.length) continue;
+    const section = document.createElement('section'); section.className = 'room-group';
+    const heading = document.createElement('h3'); heading.className = 'room-group-title'; heading.textContent = group.title;
+    const chips = document.createElement('div'); chips.className = 'room-group-chips';
+    for (const room of group.types) chips.append(roomChoice(room.type, room.title, roomColors(room.type).swatch));
+    section.append(heading, chips);
+    el('furnitureRoomList').append(section);
   }
   const tabs = el('objectCatalogTabs');
   const toggle = el('catalogSearchToggle');
