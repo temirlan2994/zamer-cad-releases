@@ -1,6 +1,7 @@
 // Правая панель свойств: проект, комната, стена, проём, мебель, группа.
 
 import { openingTypeGroups } from '../core/opening-type-groups.js';
+import { organizeObjectInspector } from './inspector-layout.js';
 import { elevationView, isElevationOpen, refreshElevationView } from './elevation-view.js';
 import { findView } from '../core/views.js';
 import { floorAnalyticalViewById } from '../core/analytical-views.js';
@@ -132,6 +133,14 @@ function propsBody() {
       state.propsTab = btn.dataset.propsTab;
       renderProps();
     });
+    tabs.addEventListener('keydown', (event) => {
+      if (!state.workbench || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      const buttons=[...tabs.querySelectorAll('[role="tab"]')].filter(b=>!b.disabled);
+      const index=buttons.indexOf(event.target); if(index<0) return;
+      event.preventDefault();event.stopPropagation();
+      const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
+      buttons[next].click();buttons[next].focus();
+    });
     // Сменился активный вид или лист (дерево видов, 3D, разрез, лист на холсте).
     // Поле, в котором печатают, не перерисовываем. Несколько событий подряд —
     // одна перерисовка, после текущего обработчика (не внутри renderProps).
@@ -154,11 +163,17 @@ function propsBody() {
     const on = !issues && btn.dataset.propsTab === state.propsTab;
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-selected', String(on));
+    if (state.workbench) btn.tabIndex = on ? 0 : -1;
   }
   return body;
 }
 
 export function renderProps() {
+  renderPropsContent();
+  organizeObjectInspector(refs.props.querySelector(':scope > .props-body'), state);
+}
+
+function renderPropsContent() {
   syncMobileBar();
   renderToolstrip(); // «Массив», «Выноска» ландшафта зависят от выделения
   const sel = state.selection;
@@ -704,7 +719,6 @@ function renderManualWallProps(panel, wall) {
   panel.innerHTML = `
     <h2>Стена</h2>
     <p class="subtitle">Ручная стена · ${wallDirection}</p>
-    ${wall.orient === 'a' ? '<p class="hint" role="status">Стена расположена под углом. Добавление дверей и окон в такую ручную стену пока не поддерживается.</p>' : ''}
     <div class="prop-block">
       <div class="prop-row"><span>Длина по оси</span><strong>${length} мм</strong></div>
       <label class="prop-field"><span>Толщина, мм (${WALL_T_MIN}–${WALL_T_MAX})</span>
@@ -1046,7 +1060,7 @@ function renderOpeningProps(panel, opening) {
   let wall = null;
   if (placed) {
     wall = placed.wall;
-    const centerAlong = wall.orient === 'h' ? placed.rect.x + placed.rect.w / 2 : placed.rect.y + placed.rect.h / 2;
+    const centerAlong = placed.absCenter;
     leftGap = Math.round((centerAlong - opening.width / 2) - wall.from);
     rightGap = Math.round(wall.to - (centerAlong + opening.width / 2));
   }

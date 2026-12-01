@@ -8,6 +8,32 @@ const space = (page, id) => page.locator(`#workbenchNav [data-workspace="${id}"]
 const settled = (page) => page.waitForSelector('#conceptContent[aria-busy="false"]');
 const healthy = async (app) => assert.deepEqual(app.errors, []);
 
+test('new workbench: object inspectors keep one section order and retain real field handlers', async () => {
+  const app = await startApp({ width: 1440, height: 1000, workbench: true }); const { page } = app;
+  try {
+    await openSample(page);
+    for (const type of ['room', 'opening', 'item', 'wall']) {
+      await page.evaluate(async (type) => {
+        const {selectObject} = await import('./ui/tools.js');
+        const {state} = window.__kepler;
+        const object = type === 'wall' ? state.walls.find(w => !w.hidden) : state.project[{room:'rooms',opening:'openings',item:'items'}[type]][0];
+        selectObject(type === 'wall' ? {type,key:object.key,from:object.from} : {type,id:object.id});
+      }, type);
+      assert.deepEqual(await page.locator('.object-inspector > [data-section]').evaluateAll(nodes => nodes.map(n=>n.dataset.section)), ['relation','geometry','material','advanced']);
+      assert.ok(await page.locator('.object-inspector-head h2').textContent());
+      assert.equal(await page.locator('.object-inspector input').evaluateAll(nodes=>nodes.every(n=>n.closest('[data-section]') !== null)),true);
+    }
+    await page.evaluate(()=>window.__kepler.selectRoom(window.__kepler.state.project.rooms[0].id));
+    const before = await page.inputValue('#roomW');
+    await page.fill('#roomName','Проверка панели'); await page.locator('#roomName').blur();
+    assert.equal(await page.evaluate(()=>window.__kepler.state.project.rooms[0].name),'Проверка панели');
+    assert.equal(await page.inputValue('#roomW'),before);
+    await page.keyboard.press('Control+z');
+    assert.notEqual(await page.evaluate(()=>window.__kepler.state.project.rooms[0].name),'Проверка панели');
+    await healthy(app);
+  } finally { await app.close(); }
+});
+
 test('new workbench: normal walls, catalog placement, properties and toolbar have fixed regions', async () => {
   const app = await startApp({ width: 1440, height: 1000, workbench: true }); const { page } = app;
   try {

@@ -4,6 +4,7 @@ let bound = false;
 export function bindNumericInputs() {
   if (bound) return;
   bound = true;
+  let errorSerial = 0;
   const before = new WeakMap();
   const field = (target) => target?.matches?.('input[type="number"]')
     && target.closest('#propsPanel, #toolOptions') ? target : null;
@@ -22,7 +23,8 @@ export function bindNumericInputs() {
     const message = validity.badInput || validity.valueMissing ? 'Введите число' : `Допустимо ${input.min ? `от ${input.min}` : ''}${input.max ? ` до ${input.max}` : ''}`;
     input.setCustomValidity(message); input.setAttribute('aria-invalid', 'true');
     let error = input.parentElement.querySelector('.wb-field-error');
-    if (!error) { error = document.createElement('span'); error.className = 'wb-field-error'; error.setAttribute('role', 'alert'); input.after(error); }
+    if (!error) { error = document.createElement('span'); error.id = `wb-field-error-${++errorSerial}`; error.className = 'wb-field-error'; error.setAttribute('role', 'alert'); input.after(error); }
+    input.setAttribute('aria-errormessage',error.id);
     error.textContent = message;
   }, true);
   window.addEventListener('keydown', (event) => {

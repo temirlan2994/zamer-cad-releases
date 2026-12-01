@@ -23,6 +23,8 @@ import { openingHeight, openingSill } from './opening-preset.js';
 import { roomPolygon } from './room-shape.js';
 import { roomSchedule } from './schedule.js';
 import { deriveWalls, openingRect, wallJoinPatches, wallRects } from './walls.js';
+import { wallRectPolygon } from './wall-frame.js';
+import { wallZRange } from './wall-z-range.js';
 import { rectsCycles } from './ortho-grid.js';
 import { exportRoofBodies } from './roof-export.js';
 import { foundationFaces } from './mesh3d.js';
@@ -290,15 +292,15 @@ export function buildIfc(project, { timestamp = new Date() } = {}) {
     walls.forEach((w, i) => {
       if (w.hidden || (w.kind !== 'own' && w.kind !== 'shared' && w.kind !== 'manual')) return;
       const body = wallRects(w).filter((r) => r.w >= 1 && r.h >= 1);
-      if (!body.length) return;
+      if (!body.length && !w.poly?.length) return;
       const name = w.kind === 'shared' ? (w.wallType === 'bearing' ? 'Несущая стена общая' : 'Перегородка общая')
         : w.kind === 'manual' ? 'Стена (ручная)' : 'Стена';
       // Ручная стена — своя высота (низ/верх от пола этажа), комнатные — на этаж.
-      const z0 = w.kind === 'manual' ? (w.z0 || 0) : 0;
-      const depth = w.kind === 'manual' ? Math.max(1, (w.z1 ?? level.height) - z0) : level.height;
+      const z = wallZRange(lp,w,level.height), z0 = z.z0;
+      const depth = z.z1-z.z0;
       // v2 (есть rects) — тело по контуру области записи: один профиль на
       // связный кусок, дыры вырезаны. v1 — полоса + заплатки-хозяева.
-      const items = w.rects
+      const items = w.orient === 'a' ? [solid(polyProfile(w.poly),z0,depth)] : w.rects
         ? wallContours(body).map((c) => solid(voidsProfile(c.outer, c.holes), z0, depth))
         : [...body, ...(patchesByHost.get(w) || [])]
           .map((r) => solid(rectProfile(r.x + r.w / 2, -(r.y + r.h / 2), r.w, r.h), z0, depth));
@@ -326,7 +328,8 @@ export function buildIfc(project, { timestamp = new Date() } = {}) {
       const cx = r.x + r.w / 2;
       const cy = -(r.y + r.h / 2);
       // Проём чуть толще стены — режет насквозь.
-      const cut = rectProfile(cx, cy, horiz ? r.w : r.w + 20, horiz ? r.h + 20 : r.h);
+      const cut = placed.poly ? polyProfile(wallRectPolygon(placed.wall,{...placed.localRect,y:placed.localRect.y-10,h:placed.localRect.h+20}))
+        : rectProfile(cx, cy, horiz ? r.w : r.w + 20, horiz ? r.h + 20 : r.h);
       const voidId = o.assemblyPart ? `${o.id}-${o.assemblyPart}` : o.cornerWing === 'return' ? `${o.id}-return` : o.spanPart === 'upper' ? `${o.id}-${level.id}${o.spanSlice != null ? `-${o.spanSlice}` : ''}` : o.id;
       const opening = add(`IFCOPENINGELEMENT(${guid(`opening-${voidId}`)},${owner},${stepString(o.kind === 'door' ? 'Проём двери' : 'Проём окна')},$,$,${placement},${shape(solid(cut, bottom, height))},$,.OPENING.)`);
       add(`IFCRELVOIDSELEMENT(${guid(`void-${voidId}`)},${owner},$,$,${wallRef.get(placed.wall)},${opening})`);
@@ -334,7 +337,8 @@ export function buildIfc(project, { timestamp = new Date() } = {}) {
       // В IFC у окна одна связь заполнения. В верхней стене отдельный вырез,
       // само полноразмерное окно принадлежит этажу его установки.
       if (o.spanPart === 'upper') continue;
-      const panel = rectProfile(cx, cy, horiz ? r.w : 50, horiz ? 50 : r.h);
+      const panel = placed.poly ? polyProfile(wallRectPolygon(placed.wall,{...placed.localRect,y:placed.localRect.y+placed.localRect.h/2-25,h:50}))
+        : rectProfile(cx, cy, horiz ? r.w : 50, horiz ? 50 : r.h);
       let filler;
       if (o.kind === 'door') {
         const op = { double: '.DOUBLE_DOOR_SINGLE_SWING.', sliding: '.SLIDING_TO_LEFT.', none: '.NOTDEFINED.' }[o.type]

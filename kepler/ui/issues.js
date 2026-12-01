@@ -97,6 +97,7 @@ function placeIssues() {
     if (btn.parentElement !== wrap) wrap.insertBefore(btn, wrap.children[1] || null);
     if (panel.parentElement !== wrap) btn.after(panel);
     btn.removeAttribute('role');
+    btn.removeAttribute('aria-selected');
   } else {
     if (btn.parentElement !== tabs) tabs.appendChild(btn);
     if (panel.parentElement !== props) props.appendChild(panel);
@@ -114,7 +115,8 @@ function syncPropsTabs() {
     b.setAttribute('aria-selected', String(on));
   }
   const btn = el('issuesBtn');
-  if (btn?.closest('.props-tabs')) btn.setAttribute('aria-selected', String(open));
+  if (btn?.closest('.props-tabs')) { btn.setAttribute('aria-selected', String(open)); if(state.workbench) btn.tabIndex=open?0:-1; }
+  else if(btn) { btn.removeAttribute('aria-selected'); btn.tabIndex=0; }
 }
 
 const entryById = (id) => (state.issues?.groups || []).flatMap((g) => g.items).find((it) => it.id === id) || null;

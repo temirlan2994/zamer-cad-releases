@@ -57,7 +57,7 @@ export function stairShapeFields() {
     <label class="prop-field"><span>Редактировать</span><select id="stairPart"><option value="" selected>Вся лестница</option>${t.parts.map((part) => `<option value="${part.key}">${escapeHtml(part.title)}</option>`).join('')}</select></label></section>`;
   const r = p.rect;
   const datum = state.selection.type === 'entrance' ? 'Отметки — от пола ±0.000.' : 'Отметки — от основания лестницы.';
-  return `<section class="prop-block stair-shape-fields"><h3>Форма каждой ступени</h3>
+  return `<section class="prop-block stair-shape-fields" data-inspector-section="geometry"><h3>Форма каждой ступени</h3>
     <label class="prop-field"><span>Редактировать</span><select id="stairPart">${t.parts.map((part) => `<option value="${part.key}" ${part.key === p.key ? 'selected' : ''}>${escapeHtml(part.title)}</option>`).join('')}</select></label>
     <div class="prop-grid porch-fields">${[
     ['Width', 'Ширина, мм', r.right - r.left, 100, 24000],

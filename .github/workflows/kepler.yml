@@ -105,7 +105,7 @@ jobs:
             kepler/revit/README.md
 
   review-rules:
-    name: Firestore review permissions
+    name: Firestore sharing and storage permissions
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -124,8 +124,8 @@ jobs:
           java-version: 21
       - name: Зависимости интеграционного теста
         run: npm install --prefix "$KEPLER_FIREBASE_TEST_ROOT" firebase-tools@15.37.0 @firebase/rules-unit-testing@6.0.0 firebase@13.4.0
-      - name: Изоляция снимков, неизменяемость, ответы и отзыв
+      - name: Изоляция аккаунтов, offline-конфликты, снимки и отзыв
         run: >-
           "$KEPLER_FIREBASE_TEST_ROOT/node_modules/.bin/firebase" emulators:exec
           --project demo-kepler-concept --only firestore --config ../firebase.review-test.json
-          "node --test tests/integration/review-sharing.emulator.mjs"
+          "node --test --test-concurrency=1 tests/integration/*.emulator.mjs"

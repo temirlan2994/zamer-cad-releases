@@ -247,3 +247,17 @@ body.workbench-enabled:is(.v3-walking,.v3-walk-choosing) .workspace {
   grid-template-columns: 0 minmax(0, 1fr) 0 !important;
   grid-template-rows: 0 minmax(0, 1fr) !important;
 }
+.object-inspector-head h2 { margin: 0 0 8px; }
+.object-inspector .inspector-section { margin: 12px 0; padding: 12px 0; border-top: 1px solid var(--border); }
+.object-inspector .inspector-section > h3, .object-inspector .inspector-section > summary { margin: 0 0 12px; font-size: 12px; font-weight: 650; }
+.object-inspector .inspector-section > summary { cursor: pointer; min-height: 32px; padding-block: 8px; }
+.object-inspector .inspector-relation, .object-inspector .inspector-empty { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.object-inspector .prop-block { border: 0; padding: 0; margin: 8px 0; background: transparent; }
+.object-inspector .inspector-actions { border-top: 1px solid var(--border); padding-top: 12px; }
+body.workbench-enabled button.primary { background: var(--desk-lime); color: #1c2d22; border-color: #a0b953; font-weight: 600; }
+body.workbench-enabled .sheets-select { flex: 1; text-align: left; background: transparent; border: 0; border-radius: 4px; min-height: 36px; padding: 5px 6px; color: var(--text); }
+#wbTaskStatus { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width:640px) {
+  body.workbench-enabled .sheets-list button { min-height: 44px; min-width: 44px; }
+  #workbenchStatus .wb-shortcuts { display:none; }
+}

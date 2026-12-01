@@ -203,6 +203,12 @@ export function fitView() {
     pts.push(...rectCornersWorld(state.project.building,
       { x: room.x - pad, y: room.y - pad, w: room.w + pad * 2, h: room.h + pad * 2 }));
   }
+  for (const wall of state.walls || []) {
+    if (wall.kind !== 'manual' || wall.hidden) continue;
+    const polygons=wall.polys || (wall.poly ? [wall.poly] : []);
+    if(polygons.length) pts.push(...polygons.flat().map(p=>toWorld(state.project.building,p)));
+    else if(wall.band) pts.push(...rectCornersWorld(state.project.building,wall.band));
+  }
   const siteView = state.modeName === 'site' || state.modeName === 'landscape';
   // Боковой каталог лежит поверх холста. Участок должен помещаться справа
   // от него даже на узком планшете. У нижнего листа телефона такого отступа нет.

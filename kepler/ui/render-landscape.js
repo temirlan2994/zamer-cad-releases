@@ -2806,6 +2806,11 @@ function measureCallout(text, size) {
 }
 if (typeof document !== 'undefined' || typeof OffscreenCanvas !== 'undefined') setCalloutMeasure(measureCallout);
 
+export function measureLandscapeCallout(text,size,style) {
+  const previous=calloutStyle;calloutStyle=style==='drawing'?'drawing':'sketch';
+  try{return measureCallout(text,size)}finally{calloutStyle=previous}
+}
+
 // Выноска в мире (мм): указатель → излом → полка, знак на конце, текст над
 // полкой. «Эскиз» — рукописно, линии с лёгким перехлёстом на концах полки;
 // «Чертёж» — тонкая линия, строгий шрифт.
@@ -3051,7 +3056,7 @@ const PLAIN_FONT = 'system-ui, sans-serif';
 
 // Подписи позиций на плане (слой «Подписи»): площади и линии — название с
 // мерой, деревья — без подписи (их много). Текст с «ореолом» цвета холста.
-function drawLabels(ctx, objects, w2s, tokens, style) {
+function drawLabels(ctx, objects, w2s, tokens, style, annotationLayout = null) {
   ctx.save();
   const hand = style !== 'drawing';
   ctx.font = hand ? `12px ${HAND_FONT}` : `500 10.5px ${PLAIN_FONT}`;
@@ -3077,6 +3082,16 @@ function drawLabels(ctx, objects, w2s, tokens, style) {
       text += ` ${fmtElev(o.elev)}${o.kind === 'stairs-out' && Number.isFinite(o.elevTo) ? `…${fmtElev(o.elevTo)}` : ''}`;
     }
     if (o.parent) continue; // посадки в коробе — без подписей
+    if (annotationLayout) {
+      const w = ctx.measureText(text).width + 8;
+      const box = annotationLayout.place({ x: at.x - w / 2, y: at.y - 9, w, h: 18 }, { id: `landscape:${o.id}`, offsets: [[0,-20],[0,20],[0,-40],[0,40],[30,0],[-30,0]] });
+      if (!box) continue;
+      if (box.dx || box.dy) {
+        ctx.strokeStyle = tokens.muted; ctx.lineWidth = .7;
+        ctx.beginPath(); ctx.moveTo(at.x, at.y); ctx.lineTo(at.x + box.dx, at.y + box.dy); ctx.stroke();
+        at = { x: at.x + box.dx, y: at.y + box.dy };
+      }
+    }
     ctx.strokeStyle = tokens.surface;
     ctx.globalAlpha = 0.85;
     ctx.lineWidth = 3.5;
@@ -3155,9 +3170,9 @@ function handle(ctx, p, tokens, active = false) {
 // sel — массив id; warnings — Map id → [текст]. Замечания: у объекта —
 // маленький значок «!», янтарный пунктир — только у выделенного/наведённого.
 export function drawLandscapeOverlay(ctx, objects, {
-  sel = [], hoverId = null, warnings = new Map(), w2s, tokens, scale, warnColor = '#d08a1e', labels = false, vertex = null, style = 'sketch', handles = null,
+  sel = [], hoverId = null, warnings = new Map(), w2s, tokens, scale, warnColor = '#d08a1e', labels = false, vertex = null, style = 'sketch', handles = null, annotationLayout = null,
 }) {
-  if (labels) drawLabels(ctx, objects, w2s, tokens, style);
+  if (labels) drawLabels(ctx, objects, w2s, tokens, style, annotationLayout);
   else drawElevTags(ctx, objects, w2s, tokens, style);
   const screenPts = (o, inflate = 0) => {
     const shape = isPathShape(landscapeDef(o.kind));

@@ -16,6 +16,7 @@ import { cornerWindowGeometry } from './corner-windows.js';
 import { GLAZED_OPENING_TYPES, glazedOpeningParts, isGlazedAssembly } from './glazed-openings.js';
 import { overridePieces, spanHostId, spanOrigin } from './wall-spans.js';
 import { deriveWallsV2, resolveOpeningWall } from './walls-v2.js';
+import { localAngledWall, polygonBox, wallRectPolygon, wallWorldPoint } from './wall-frame.js';
 
 export { deriveWallsV2, manualWallGeometry, resolveOpeningWall, wallOutline } from './walls-v2.js';
 
@@ -878,10 +879,12 @@ export function openingRect(project, opening, walls) {
     const placed = resolveOpeningWall(project, opening, walls);
     if (!placed) return null;
     const { wall, absCenter } = placed;
-    // Проём в стене свободного угла требует ориентированного четырёхугольника
-    // и отдельного выреза в 3D. Пока такого выреза нет, не подменяем его
-    // неверным вертикальным прямоугольником.
-    if (wall.orient === 'a') return null;
+    if (wall.orient === 'a') {
+      const local = localAngledWall(wall);
+      const localRect = { x: absCenter-opening.width/2, y: local.band.y, w: opening.width, h: local.band.h };
+      const poly = wallRectPolygon(wall,localRect);
+      return { rect: polygonBox(poly), poly, localRect, wall, absCenter };
+    }
     const half = opening.width / 2;
     const rect = wall.orient === 'h'
       ? { x: absCenter - half, y: wall.band.y, w: opening.width, h: wall.band.h }
@@ -984,6 +987,11 @@ function roomAtPoint(project, x, y) {
 function hostOpeningSides(project, placed) {
   const { wall, absCenter } = placed;
   const reach = wall.thickness / 2 + 60;
+  if (wall.orient === 'a') {
+    const band = localAngledWall(wall).band;
+    const at = (side) => { const p = wallWorldPoint(wall,absCenter,band.y+band.h/2+side*reach); return roomAtPoint(project,p.x,p.y); };
+    return { minus: at(-1), plus: at(1) };
+  }
   const across = (wall.orient === 'h' ? wall.band.y + wall.band.h / 2 : wall.band.x + wall.band.w / 2);
   const at = (s) => (wall.orient === 'h'
     ? roomAtPoint(project, absCenter, across + s * reach)
@@ -1094,6 +1102,11 @@ export function doorSymbol(project, opening, walls) {
   const placed = openingRect(project, opening, walls);
   if (!placed) return null;
   const { rect, wall } = placed;
+  if (wall.orient === 'a') {
+    const symbol = doorSymbol(project, opening, [localAngledWall(wall)]);
+    if (!symbol) return null;
+    return { ...symbol, ...Object.fromEntries(['hinge','closed','open','through'].map((key)=>[key,wallWorldPoint(wall,symbol[key].x,symbol[key].y)])), rect, wall, poly: placed.poly };
+  }
   const inwardOfOwner = ownerInward(project, opening, wall, rect);
   if (inwardOfOwner === null) return null;
   const width = opening.width;

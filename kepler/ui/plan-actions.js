@@ -1,6 +1,7 @@
 // Действия режима «План»: комнаты, проёмы, мебель, удаление, группы.
 
 import { CORNER_PRESET, cornerWindowGeometry } from '../core/corner-windows.js';
+import { wallLocalPoint } from '../core/wall-frame.js';
 import { isGlazedAssembly } from '../core/glazed-openings.js';
 import { siteEntries, syncPrimaryEntry } from '../core/site-entries.js';
 import { levelWindowOpenings } from '../core/spanning-windows.js';
@@ -262,13 +263,12 @@ export function computeOpeningParams(at, { project = state.project, walls = stat
 
 // Проём на ручной стене: host { wallId, t }, t — центр от начала оси.
 function computeHostOpening(at, wall, openKind, project, walls, snap, others) {
-  if (wall.orient === 'a') return { error: 'Проёмы в стене под свободным углом пока недоступны' };
   const width = openKind === 'door' ? DOOR_WIDTH : WINDOW_WIDTH;
   const opening = applyOpeningPreset(createOpening(openKind, null, 0, 0, width), state.tool.preset);
   delete opening.side;
   delete opening.offset;
   opening.roomId = null;
-  const along = wall.orient === 'h' ? at.x : at.y;
+  const along = wallLocalPoint(wall, at).x;
   opening.host = { wallId: wall.wallId, t: (along - wall.axisStart) * wall.axisDir };
   if (clampOpeningOffset(project, opening, walls, opening.host.t) === null) return { error: 'На этой стене проём не помещается' };
   const free = fitOpeningOffset(project, opening, walls,
@@ -276,6 +276,11 @@ function computeHostOpening(at, wall, openKind, project, walls, snap, others) {
   if (free === null) return { error: `На этой стене нет места: проём пересёкся бы с соседними (нужен зазор ≥ ${OPENING_GAP} мм)` };
   opening.host.t = free;
   if (openKind === 'door' || isGlazedAssembly(opening)) {
+    if (wall.orient === 'a') {
+      opening.swingIn = wallLocalPoint(wall, at).y >= 0;
+      opening.hingeStart = state.tool?.hingeStart !== false;
+      return { opening, wall };
+    }
     // Открывание — в сторону курсора: «внутрь» — слева от оси a→b.
     const mid = wall.orient === 'h' ? wall.band.y + wall.band.h / 2 : wall.band.x + wall.band.w / 2;
     const mouseSign = Math.sign((wall.orient === 'h' ? at.y : at.x) - mid) || wall.outward;

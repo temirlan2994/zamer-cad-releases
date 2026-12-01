@@ -1,6 +1,6 @@
 // Сгенерировано scripts/build-pwa-assets.mjs.
 globalThis.KEPLER_PWA = Object.freeze({
-  "version": "c14ae85547b608c0",
+  "version": "52ba03add1582d7b",
   "assets": [
     "./",
     "./analysis-panels.css",
@@ -13,6 +13,7 @@ globalThis.KEPLER_PWA = Object.freeze({
     "./concept-workspace.css",
     "./core/adjacent-room.js",
     "./core/analytical-views.js",
+    "./core/annotation-layout.js",
     "./core/atrium.js",
     "./core/autolayout.js",
     "./core/bedside.js",
@@ -172,6 +173,7 @@ globalThis.KEPLER_PWA = Object.freeze({
     "./core/wall-edit.js",
     "./core/wall-edit3d.js",
     "./core/wall-follow.js",
+    "./core/wall-frame.js",
     "./core/wall-manual.js",
     "./core/wall-spans.js",
     "./core/wall-split.js",
@@ -240,6 +242,7 @@ globalThis.KEPLER_PWA = Object.freeze({
     "./ui/home-program.js",
     "./ui/home-review.js",
     "./ui/input.js",
+    "./ui/inspector-layout.js",
     "./ui/issues.js",
     "./ui/keyboard.js",
     "./ui/landscape-array.js",

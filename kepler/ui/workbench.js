@@ -28,7 +28,7 @@ import { bindNumericInputs } from './numeric-input.js';
 import { viewIcon } from './workspace-view-menu.js';
 
 const PREF = 'kepler-workbench-v1';
-let wb, panel, commands, search, palette, lastFocus, queued = false, bound = false, availability = '';
+let wb, panel, commands, search, palette, lastFocus, queued = false, bound = false, availability = '', paletteExecuting = false;
 const click = (id) => el(id)?.click();
 function savePreference() {
   try { setScopedItem(PREF, JSON.stringify({ workspace: wb.workspace, leftOpen: wb.leftOpen, inspectorOpen: wb.inspectorOpen })); } catch { /* optional preference */ }
@@ -91,7 +91,7 @@ async function executeCommand(id) {
   if (!command || !wb) return false;
   const unavailable = commandReason(command);
   if (unavailable) { toast(unavailable, true); return false; }
-  if (palette.open) palette.close();
+  if (palette.open) { paletteExecuting = true; palette.close(); }
   closeTasks(command.action === 'concept');
   if (command.workspace !== 'common') {
     if (wb.workspace !== command.workspace && !command.requires) { cancelTool(); setIssuesOpen(false); state.propsTab = 'props'; selectObject(null); }
@@ -290,7 +290,9 @@ function sync() {
   const nextAvailability = JSON.stringify([state.selection, Boolean(state.project.site?.underlay), state.editLocked]);
   if (availability !== nextAvailability) { availability = nextAvailability; renderCommands(); }
   el('workbenchPanel').setAttribute('aria-label', `${WORKSPACES.find((space) => space.id === wb.workspace).title}: инструменты и библиотека`);
-  el('wbTaskStatus').textContent = commandById(wb.command)?.title || 'Выберите объект или инструмент';
+  el('wbTaskStatus').textContent = (commandById(wb.command)?.title || 'Выберите объект или инструмент')
+    + (state.annotationHidden ? ` · Скрыто пересекающихся подписей: ${state.annotationHidden}. Приблизьте план или включите «Все доступные».` : '');
+  el('wbTaskStatus').title=el('wbTaskStatus').textContent;
 }
 function schedule() {
   if (queued) return;
@@ -301,6 +303,7 @@ function showExportPanel(format = 'fbx') {
   el('workbenchExportPanel').hidden = false;
   el('wbExportFormat').value = format;
   updateExportDescription();
+  el('wbExportFormat').focus({preventScroll:true});
 }
 function updateExportDescription() {
   const kind = el('wbExportFormat').value;
@@ -316,7 +319,9 @@ function bindExportPanel(workspace) {
   node.setAttribute('aria-label', 'Экспорт проекта');
   node.innerHTML = `<header><div><small>Выдача</small><h1>Экспорт проекта</h1></div><button type="button" id="wbExportClose" aria-label="Закрыть экспорт">×</button></header><div class="wb-document-body"><label>Формат файла<select id="wbExportFormat">${formats.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label><h2>Состав</h2><p id="wbExportComposition"></p><p id="wbExportUnits" class="hint"></p><p>FBX передаёт геометрию и материалы. Для продолжения редактирования сохраните также файл проекта .kepler.json.</p><button type="button" class="primary" id="wbExportDownload">Подготовить и скачать</button><p role="status" id="wbExportStatus"></p><h2>Последние выгрузки</h2><ol id="wbExportHistory"></ol></div>`;
   workspace.append(node);
-  el('wbExportClose').addEventListener('click', () => { node.hidden = true; sync(); });
+  const close = () => { node.hidden = true; sync(); el('exportBtn').focus({preventScroll:true}); };
+  el('wbExportClose').addEventListener('click', close);
+  node.addEventListener('keydown',(event)=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}});
   el('wbExportFormat').addEventListener('change', updateExportDescription);
   el('wbExportDownload').addEventListener('click', async () => {
     const button = el('wbExportDownload'), kind = el('wbExportFormat').value;
@@ -339,15 +344,24 @@ function bindPalette() {
   document.body.append(palette);
   const input = el('wbGlobalSearch');
   const render = () => { el('wbSearchResults').innerHTML = searchCommands(input.value).map(commandMarkup).join('') || '<p>Команда не найдена</p>'; };
-  const open = () => { lastFocus = document.activeElement; input.value = ''; render(); palette.showModal(); input.focus(); };
+  const open = () => { if(palette.open){input.focus();return;} lastFocus = document.activeElement; input.value = ''; render(); palette.showModal(); input.focus(); };
   el('wbCommandSearch').addEventListener('click', open);
   input.addEventListener('input', render);
   el('wbSearchClose').addEventListener('click', () => palette.close());
-  palette.addEventListener('close', () => lastFocus?.isConnected && lastFocus.focus({ preventScroll: true }));
+  palette.addEventListener('close', () => {
+    if (paletteExecuting) { paletteExecuting = false; return; }
+    if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
+  });
   palette.addEventListener('keydown', (event) => {
     event.stopPropagation();
     if (event.key === 'ArrowDown' && event.target === input) { event.preventDefault(); el('wbSearchResults').querySelector('button')?.focus(); }
     if (event.key === 'Enter' && event.target === input) { event.preventDefault(); el('wbSearchResults').querySelector('button')?.click(); }
+    if (event.target.closest('#wbSearchResults') && ['ArrowUp','ArrowDown','Home','End'].includes(event.key)) {
+      event.preventDefault();
+      const buttons=[...el('wbSearchResults').querySelectorAll('button')], i=buttons.indexOf(event.target);
+      const index=event.key==='Home'?0:event.key==='End'?buttons.length-1:(i+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
+      buttons[index]?.focus();
+    }
   });
   palette.addEventListener('click', (event) => { const target = event.target.closest('[data-command]'); if (target) executeWorkbenchCommand(target.dataset.command); });
   document.addEventListener('keydown', (event) => {
@@ -410,7 +424,7 @@ export function bindWorkbench() {
   workspace.append(actionbar); actionbar.append(el('toolOptions'), el('selectionToolbar'));
   workspace.append(el('projectRoutePanel'), el('conceptDialog'));
   el('propsPanel').insertAdjacentHTML('afterbegin', '<div id="wbContext" role="status"></div>');
-  const status = document.createElement('div'); status.id = 'workbenchStatus'; status.innerHTML = '<span id="wbTaskStatus"></span><span>Esc — отменить · Ctrl K — найти команду</span>';
+  const status = document.createElement('div'); status.id = 'workbenchStatus'; status.innerHTML = '<span id="wbTaskStatus"></span><span class="wb-shortcuts">Esc — отменить · Ctrl K — найти команду</span>';
   app.append(status);
   status.append(el('v3MassSnapWrap'));
   el('exportBtn').addEventListener('click', (event) => { event.preventDefault(); event.stopImmediatePropagation(); executeWorkbenchCommand('deliverables.export'); }, true);
@@ -430,6 +444,7 @@ export function bindWorkbench() {
     schedule();
   });
   document.addEventListener('pointerup', schedule);
+  document.addEventListener('kepler:annotation-layout', schedule);
   document.addEventListener('keyup', schedule);
   window.addEventListener('resize', schedule);
   // Existing tools also update the workbench after keyboard activation.

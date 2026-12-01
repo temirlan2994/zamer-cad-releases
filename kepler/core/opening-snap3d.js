@@ -63,7 +63,7 @@ function samePhysicalWall(active, lower) {
 // Ближайший этаж идёт первым.
 export function lowerOpeningTargets(project, activeLevelId, activeWall) {
   const active = (project.levels || []).find((l) => l.id === activeLevelId);
-  if (!active || !activeWall) return [];
+  if (!active || !activeWall || activeWall.orient === 'a') return [];
   const lower = (project.levels || []).filter((l) => l.elevation < active.elevation - 1)
     .sort((a, b) => b.elevation - a.elevation);
   const out = [];
