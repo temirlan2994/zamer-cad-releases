@@ -1,0 +1,9 @@
+{
+  "packageName": "com.zamercad.offline",
+  "versionCode": 105,
+  "versionName": "0.1.104",
+  "minSdk": 29,
+  "apkUrl": "https://github.com/temirlan2994/zamer-cad-releases/releases/download/v0.1.104/Zamer-CAD-0.1.104-release.apk",
+  "sha256": "396c9459f377266b224d810058ec4dfb5deed2560cac77d4b6893c92ddf6ac6b",
+  "notes": "Архитектурное оформление в светлой и тёмной темах: тонкие размеры с засечками, нейтральные линии, точечная сетка, штриховка стен, подписи площадей без рамок. Компактный ввод сохранён. Обновлена графика PDF и новых DXF/DWG. Устанавливайте поверх текущей версии, не удаляя приложение."
+}
