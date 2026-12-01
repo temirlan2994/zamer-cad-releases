@@ -14,7 +14,7 @@
 // На больших экранах всё это скрыто, классы ни на что не влияют (styles.css).
 
 import { el } from './dom.js';
-import { applyLibraryTab, showFurnitureRooms } from './library.js';
+import { applyLibraryTab, showFurnitureRooms, showOpeningsChooser } from './library.js';
 import { state } from './state.js';
 import { availableModelTool, getPlanToolFamilies, renderToolstrip, toolContext } from './toolstrip.js';
 import { cancelTool } from './tools.js';
@@ -413,6 +413,12 @@ function positionMobileToolFlyout(trigger) {
 }
 
 function openMobileToolFamily(id, trigger, { focusFirst = false } = {}) {
+  if(id==='openings') {
+    closeMobileToolFlyout();
+    showOpeningsChooser();
+    if(focusFirst)el('openingChoices').querySelector('button:not([hidden]):not(:disabled)')?.focus();
+    return;
+  }
   const flyout = el('mobileToolFlyout');
   const family = toolFamily(id);
   if (!flyout || !family || !trigger) return;
@@ -501,7 +507,7 @@ function syncDrawRow() {
       const b = rowButton(source?.querySelector('svg'), label);
       if (entry.type === 'family') {
         b.dataset.drawFamily = entry.id;
-        b.setAttribute('aria-controls', 'mobileToolFlyout');
+        b.setAttribute('aria-controls', entry.id==='openings'?'openingsChooser':'mobileToolFlyout');
         b.setAttribute('aria-expanded', 'false');
       } else {
         b.dataset.draw = sourceId(source);

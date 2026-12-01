@@ -12,7 +12,7 @@ import { el, refs } from './dom.js';
 import { labelLandscapeSelection, selectedIds } from './landscape.js';
 import { startLandscapeArray } from './landscape-array.js';
 import { isSectionOpen, startSectionTool } from './landscape-section.js';
-import { applyLibraryTab, showFurnitureRooms, syncLibraryOpen } from './library.js';
+import { applyLibraryTab, showFurnitureRooms, showOpeningsChooser, syncLibraryOpen } from './library.js';
 import { closeSheets, isPhone, syncMobileBar, toggleSheet } from './mobile.js';
 import { renderToolOptions } from './props.js';
 import { state } from './state.js';
@@ -166,7 +166,7 @@ function closeToolFamily(def, { dismiss = false, restoreFocus = false } = {}) {
 
 export function closePlanToolFamilies(exceptId = '') {
   for (const def of PLAN_TOOL_FAMILIES) {
-    if (def.id !== exceptId) closeToolFamily(def, { dismiss: true });
+    if (def.id !== 'openings' && def.id !== exceptId) closeToolFamily(def, { dismiss: true });
   }
 }
 
@@ -199,8 +199,10 @@ export function syncPlanToolFamilies() {
     const { parent } = familyNodes(def);
     if (!parent) continue;
     const active = familyIsActive(def);
-    parent.classList.toggle('active', active);
-    parent.setAttribute('aria-pressed', String(active));
+    const chooser = def.id==='openings' && !el('openingsChooser').hidden && (document.body.classList.contains('lib-open') || document.body.classList.contains('sheet-library'));
+    parent.classList.toggle('active', active || chooser);
+    parent.setAttribute('aria-pressed', String(active || chooser));
+    if(def.id==='openings') parent.setAttribute('aria-expanded',String(chooser));
   }
 }
 
@@ -210,6 +212,24 @@ function bindPlanToolFamilies() {
     const { parent, flyout, box } = familyNodes(def);
     if (!parent || !flyout || !box || parent.dataset.familyBound === 'true') continue;
     parent.dataset.familyBound = 'true';
+    if(def.id==='openings') {
+      parent.setAttribute('aria-controls','openingsChooser');
+      parent.setAttribute('aria-expanded','false');
+      const open=()=>{
+        const shown=!el('openingsChooser').hidden && (document.body.classList.contains('lib-open') || document.body.classList.contains('sheet-library'));
+        closePlanToolFamilies();
+        if(shown){state.libraryPinned=false;closeSheets();applyLibraryTab();}
+        else {if(state.tool?.kind==='wall') finishWallChain();showOpeningsChooser();}
+      };
+      parent.addEventListener('click',open);
+      parent.addEventListener('keydown',event=>{
+        if(!['Enter',' ','ArrowRight','ArrowDown'].includes(event.key))return;
+        event.preventDefault();
+        if(el('openingsChooser').hidden || !document.body.classList.contains('lib-open')) open();
+        el('openingChoices').querySelector('button:not([hidden]):not(:disabled)')?.focus({preventScroll:true});
+      });
+      continue;
+    }
     parent.removeAttribute('aria-haspopup');
     parent.setAttribute('aria-controls', def.flyoutId);
     parent.setAttribute('aria-expanded', 'false');

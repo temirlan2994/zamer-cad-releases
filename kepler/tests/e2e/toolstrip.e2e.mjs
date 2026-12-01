@@ -61,7 +61,7 @@ describe('панель инструментов', () => {
     for (const [family, children] of Object.entries(FAMILIES)) {
       const parent = `#${family}GroupBtn`;
       assert.equal(await page.isVisible(parent), true, `${family}: родитель виден`);
-      assert.equal(await page.getAttribute(parent, 'aria-controls'), `${family}ToolFlyout`, `${family}: popup связан с родителем`);
+      assert.equal(await page.getAttribute(parent, 'aria-controls'), family==='openings'?'openingsChooser':`${family}ToolFlyout`, `${family}: панель связана с родителем`);
       assert.equal(await page.$eval(parent, (n) => Boolean(n.querySelector('svg'))), true, `${family}: есть иконка`);
       assert.deepEqual(await page.$$eval(`#${family}ToolFlyout > .tb-btn`, (ns) => ns.map((n) => n.id)), children);
     }
@@ -69,18 +69,18 @@ describe('панель инструментов', () => {
     await page.mouse.move(700, 350);
     assert.equal(await page.isVisible('#doorToolBtn'), false, 'дочерние кнопки изначально скрыты');
     await openToolFamily(page, 'doorToolBtn');
-    const [parent, flyout] = await Promise.all(['#openingsGroupBtn', '#openingsToolFlyout'].map((s) => page.locator(s).boundingBox()));
-    assert.ok(flyout.x >= parent.x + parent.width - 2, 'flyout прилегает справа к родителю');
-    await page.hover('#doorToolBtn');
-    assert.equal(await page.isVisible('#doorToolBtn'), true, 'курсор проходит с родителя на дочернюю кнопку');
+    assert.equal(await page.locator('#openingsChooser').isVisible(),true,'проёмы открываются в боковой панели');
+    assert.equal(await page.locator('#openingsToolFlyout').isVisible(),false,'старое всплывающее меню скрыто');
+    assert.deepEqual(await page.locator('#openingChoices button').allTextContents(),['Дверь','Окно','Проём в перекрытии']);
+    await page.click('#openingsGroupBtn');
 
     await page.mouse.move(700, 350);
     await page.focus('#openingsGroupBtn');
     await page.keyboard.press('ArrowRight');
-    assert.equal(await page.isVisible('#doorToolBtn'), true, 'ArrowRight раскрывает семейство');
-    assert.equal(await page.evaluate(() => document.activeElement?.id), 'doorToolBtn', 'фокус переходит к первому инструменту');
+    assert.equal(await page.isVisible('[data-opening-tool="doorToolBtn"]'), true, 'ArrowRight открывает выбор проёмов');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.openingTool), 'doorToolBtn', 'фокус переходит к первому инструменту');
     await page.keyboard.press('Escape');
-    assert.equal(await page.evaluate(() => document.activeElement?.id), 'openingsGroupBtn', 'Escape возвращает фокус родителю');
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),'openingsGroupBtn');
 
     await page.click('#massGroupBtn');
     assert.equal(await page.getAttribute('#massGroupBtn', 'aria-expanded'), 'true');
@@ -127,7 +127,7 @@ describe('панель инструментов', () => {
     assert.equal(await page.evaluate(() => window.__kepler.state.tool?.openKind), 'window');
     assert.equal(await active(page, '#doorToolBtn'), false);
     assert.equal(await active(page, '#windowToolBtn'), true);
-    await clickToolbarTool(page, 'windowToolBtn'); // повторный клик — выйти
+    await page.keyboard.press('Escape');
     assert.equal(await tool(page), null);
     await page.click('#boundRoomBtn');
     assert.equal(await tool(page), 'bound-room');
