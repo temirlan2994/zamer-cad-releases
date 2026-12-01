@@ -1,3 +1,6 @@
+import { DEFAULT_HATCH, validHatch, hatchBounds, hatchContains, hatchBoundaryPaths, hatchFaces, hatchRegionFromFaces, createHatch, syncHatchAssociations, renderHatch } from "./core/hatching.js";
+import { bindHatchSettings } from "./core/hatch-ui.js";
+import { DRAWING_COLORS, layerAppearanceEditor } from "./core/layer-appearance-ui.js";
 import { bindWorkflowUi } from "./core/workflow-ui.js";
 import { normalizeDimensionStyle, dimensionStyleFor, dimensionArtworkStyleFor, dimensionMeasurementSettings, isStyledDimension } from "./core/dimension-style.js";
 import { createCadImportReport, normalizeCadImportReport } from "./core/cad-import-report.js";
@@ -30,7 +33,6 @@ import { IMPORT_UNIT_FACTORS, scaleImportedProject } from "./core/project-import
 import { MAX_ZAMER_FILE_BYTES, validStoredEntity, validateZamerProject } from "./core/project-format.js";
 import { driveProjectStamp, googleAccountForToken, googleDriveProjects, syncDriveProjects } from "./core/google-drive-projects.js";
 import { DEFAULT_LINE_LAYER, DEFAULT_LINE_TYPE, DEFAULT_LINE_WEIGHT, LINE_TYPE_VALUES, LINE_WEIGHT_VALUES, MAX_CUSTOM_LINE_LAYERS, MAX_LINE_LAYER_NAME_LENGTH, normalizeActiveLineLayer, normalizeLineLayerColor, normalizeLineLayerName, normalizeLineLayerSettings, normalizeLineType, normalizeLineWeight, resolveLineStyle } from "./core/line-layers.js";
-import { buildProjectPreview } from "./core/project-preview.js";
 import { projectStorageInfo } from "./core/project-storage.js";
 import { createCadSource, cadSourceBytes } from "./core/cad-source.js";
 import { describeSurveyRecord, measureSurveyContour, normalizeSurvey, normalizeSurveyRecord, surveyMarkers, surveyRoom } from "./core/survey.js";
@@ -93,6 +95,7 @@ function cadIcon(name) {
     circleTangent: '<path d="M3 5h18M3 19h18"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="19" r="1.2"/>',
     arc: '<path d="M3 18a9 9 0 0 1 18 0"/>',
     rectangle: '<rect x="3" y="5" width="18" height="14" rx="1"/>',
+    hatch: '<path d="M3 3h18v18H3zM3 12l9-9M3 20L20 3M11 21l10-10"/>',
     block: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zm0 9 8-4.5M12 12 4 7.5m8 4.5v9"/>',
     explode: '<path d="m10 10-5-5m0 5V5h5m4 5 5-5m-5 0h5v5m-9 4-5 5m0-5v5h5m4-5 5 5m-5 0h5v-5"/>',
     measure: '<path d="m3 16 13-13 5 5L8 21Zm5-5 2 2m1-5 2 2m1-5 2 2"/>',
@@ -126,7 +129,7 @@ function cadIcon(name) {
   return `<svg class="cad-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.cursor}</svg>`;
 }
 function glyphIcon(glyph) {
-  return cadIcon(({ '↖':'cursor', '╱':'line', '↔':'dimension', '⟷':'dimension', 'T':'text', '⌁':'polyline', '○':'circle', '⌒':'arc', '▭':'rectangle', '∠':'angle', '⊥':'dimension', '↗':'export', '▣':'rectangle', '+':'plus', '✎':'edit' })[glyph] || 'cursor');
+  return cadIcon(({ '↖':'cursor', '╱':'line', '↔':'dimension', '⟷':'dimension', 'T':'text', '⌁':'polyline', '○':'circle', '⌒':'arc', '▭':'rectangle', '▧':'hatch', '∠':'angle', '⊥':'dimension', '↗':'export', '▣':'rectangle', '+':'plus', '✎':'edit' })[glyph] || 'cursor');
 }
 
 const nativeApkMode = new URLSearchParams(window.location.search).get("apk") === "1" || Boolean(window.ZamerAndroid);
@@ -752,7 +755,7 @@ const cp1251ByteByChar = new Map([...cp1251Chars].map((char, index) => [char, in
 const trackingHoverDelayMs = 300;
 const trackingMaxPoints = 3;
 const trackingAngles = [0, Math.PI / 4, Math.PI / 2, (Math.PI * 3) / 4];
-const groupedDrawTools = new Set(["line", "polyline", "circle", "arc", "rectangle"]);
+const groupedDrawTools = new Set(["line", "polyline", "circle", "arc", "rectangle", "hatch"]);
 const trackingDrawingTools = new Set(["line", "polyline", "circle", "arc", "rectangle", "area", "elevation"]);
 const drawToolButtonVisuals = {
   line: { icon: "╱", label: "Линия" },
@@ -760,6 +763,7 @@ const drawToolButtonVisuals = {
   circle: { icon: "○", label: "Круг" },
   arc: { icon: "⌒", label: "Дуга" },
   rectangle: { icon: "▭", label: "Прямоуг." },
+  hatch: { icon: "▧", label: "Штриховка" },
 };
 const dimensionToolButtonVisuals = {
   aligned: { icon: "↔", label: "По отрезку" },
@@ -846,7 +850,7 @@ const layerMeta = {
 const defaultPlanLayers = [DEFAULT_LINE_LAYER, "dimensions", "text", "areas", "elevations"];
 const TRACE_LAYER = "trace";
 const traceTools = new Set(["select", "line", "polyline", "circle", "arc", "rectangle", "revision-cloud"]);
-const lineLayerColors = ["#d05554", "#00857b", "#b37002", "#526fd0", "#b04d86", "#5c862e", "#af5a2d", "#3e8098"];
+const lineLayerColors = DRAWING_COLORS.map(([color]) => color);
 
 function projectDefaultLayers(project, customLineLayers) {
   const rooms = Array.isArray(project.survey?.rooms) ? project.survey.rooms : [];
@@ -895,7 +899,7 @@ function availableLineLayerIds() {
 }
 
 function canAssignEntityToLineLayer(entity) {
-  return entity && entity.layer !== TRACE_LAYER && (isDraftLine(entity) || ["polyline", "rectangle", "circle", "arc"].includes(entity.type));
+  return entity && entity.layer !== TRACE_LAYER && (isDraftLine(entity) || ["polyline", "rectangle", "circle", "arc", "hatch"].includes(entity.type));
 }
 
 function layerLockMessage(id) {
@@ -1061,6 +1065,7 @@ function syncSpenMode({ announce = false } = {}) {
   const mode = spenInputModes[spenSettings.mode];
   const effectiveLabel = active ? "Стилус" : "Палец";
   const label = spenSettings.mode === "auto" ? `Авто · ${effectiveLabel}` : mode.label;
+  spenIndicator.hidden = spenRuntime.active !== true;
   spenIndicator.innerHTML = `${cadIcon(active ? "edit" : "finger")}<small>${mode.label}</small>`;
   spenIndicator.title = `Управление: ${label}`;
   spenIndicator.setAttribute("aria-label", `Режим управления: ${label}. Изменить`);
@@ -1086,11 +1091,15 @@ function applySpenDeviceState(detail, options) {
   const wasActive = spenModeEnabled();
   spenRuntime.supported = detail.supported === true;
   spenRuntime.detected = detail.detected === true || spenRuntime.detected;
-  if (typeof detail.active === "boolean") spenRuntime.active = detail.active;
+  if (typeof detail.active === "boolean") {
+    spenRuntime.active = detail.active;
+    spenRuntime.docked = detail.active === false && detail.detected === true;
+  }
   syncSpenMode({ announce: options?.announce && wasActive !== spenModeEnabled() });
 }
 
 function activateSpenMode() {
+  spenRuntime.docked = false;
   const wasActive = spenModeEnabled();
   spenRuntime.supported = true;
   spenRuntime.detected = true;
@@ -2110,11 +2119,11 @@ async function renderProjectPreview(element) {
   const source = projectPreviewSources.get(element);
   if (!source || !element.isConnected || source.identity.clientId !== persistence.clientId) return;
   const { project, archived, identity } = source;
-  const key = JSON.stringify([identity.clientId, archived, project.id, project.revision, project.updatedAt, project.entityCount]);
+  const key = JSON.stringify(["canvas-v1", identity.clientId, archived, project.id, project.revision, project.updatedAt, project.entityCount]);
   let pending = projectPreviewCache.get(key);
   if (!pending) {
     pending = projectPreviewDocument(identity, archived)
-      .then((saved) => saved && { sketch: buildProjectPreview(saved) })
+      .then((saved) => saved && { thumbnail: renderProjectThumbnail(saved) })
       .catch((error) => {
         console.warn("Cannot render project preview", error);
         return null;
@@ -2124,22 +2133,65 @@ async function renderProjectPreview(element) {
   }
   const result = await pending;
   if (!result && projectPreviewCache.get(key) === pending) projectPreviewCache.delete(key);
-  if (!element.isConnected || persistence.clientId !== identity.clientId) return;
-  element.dataset.previewState = result?.sketch ? "ready" : result ? "empty" : "unavailable";
-  if (!result?.sketch) return;
-  const { viewBox, paths } = result.sketch;
-  const namespace = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(namespace, "svg");
-  svg.setAttribute("viewBox", viewBox);
-  svg.setAttribute("class", "project-preview-sketch");
-  svg.setAttribute("aria-hidden", "true");
-  for (const path of paths) {
-    const stroke = document.createElementNS(namespace, "path");
-    stroke.setAttribute("class", `project-preview-${path.tone}${path.fill ? " project-preview-fill" : ""}`);
-    stroke.setAttribute("d", path.d);
-    svg.append(stroke);
+  if (!element.isConnected || persistence.clientId !== identity.clientId || projectPreviewSources.get(element) !== source) return;
+  element.dataset.previewState = result?.thumbnail ? "ready" : result ? "empty" : "unavailable";
+  if (!result?.thumbnail) return;
+  const img = document.createElement("img");
+  img.className = "project-preview-image"; img.alt = ""; img.decoding = "async";
+  img.src = result.thumbnail.src;
+  element.style.backgroundColor = result.thumbnail.background;
+  element.replaceChildren(img);
+}
+
+const previewPalettes = new Map();
+function drawingPaletteForTheme(theme) {
+  if (previewPalettes.has(theme)) return previewPalettes.get(theme);
+  const sample = document.createElement("div");
+  sample.className = "app-shell"; sample.dataset.theme = theme;
+  sample.style.cssText = "position:fixed;left:-10000px;top:0;visibility:hidden;pointer-events:none";
+  document.body.append(sample);
+  const computed = getComputedStyle(sample);
+  const names = { bg: "canvas", wall: "line", line: "line", dimension: "dimension-line", dimensionText: "dimension-text",
+    annotation: "annotation-line", secondary: "secondary-line", wallHatch: "wall-hatch", wallCore: "wall-core", text: "text", muted: "muted",
+    accent: "accent", accent2: "accent-2", surface: "surface", border: "border", grid: "grid", majorGrid: "major-grid" };
+  const palette = Object.fromEntries(Object.entries(names).map(([key, name]) => [key, computed.getPropertyValue(`--${name}`).trim()]));
+  palette.revisionCloud = theme === "dark" ? "#ff9da2" : "#b62e3b";
+  palette.trace = theme === "dark" ? "#f7c674" : "#996100";
+  sample.remove(); previewPalettes.set(theme, palette);
+  return palette;
+}
+
+function renderProjectThumbnail(project) {
+  if (!Array.isArray(project.entities) || !project.entities.length) return null;
+  const visible = new Set(project.visibleLayers || project.entities.map(entity => entity.layer || DEFAULT_LINE_LAYER));
+  const entities = expandDrawingBlocks(project.entities.filter(entity => visible.has(entity.layer || DEFAULT_LINE_LAYER)))
+    .filter(entity => visible.has(entity.layer || DEFAULT_LINE_LAYER));
+  if (!entities.length) return null;
+  const styled = entities.map(entity => isStyledDimension(entity) ? { ...entity, dimensionStyle: dimensionStyleFor(entity, project.dimensionStyle) } : entity);
+  const bounds = pdfPlotBounds(styled, undefined, project.annotationScale, project.measurementSettings);
+  if (!bounds) return null;
+  const bitmap = document.createElement("canvas"); bitmap.width = 320; bitmap.height = 200;
+  const renderContext = bitmap.getContext("2d");
+  const palette = drawingPaletteForTheme(project.theme === "dark" ? "dark" : "light");
+  const width = Math.max(1, bounds.maxX - bounds.minX), height = Math.max(1, bounds.maxY - bounds.minY);
+  const scale = Math.min(288 / width, 168 / height);
+  const keys = ["view", "theme", "entities", "annotationScale", "measurementSettings", "dimensionStyle", "customLineLayers", "layerStyles"];
+  const previous = Object.fromEntries(keys.map(key => [key, state[key]]));
+  const oldContext = ctx, oldPrinting = printRendering;
+  try {
+    ctx = renderContext; printRendering = true;
+    state.view = { scale, panX: (320 - width * scale) / 2 - bounds.minX * scale, panY: (200 - height * scale) / 2 - bounds.minY * scale };
+    state.theme = project.theme === "dark" ? "dark" : "light";
+    state.entities = styled; state.annotationScale = annotationScaleFactor(project.annotationScale);
+    state.customLineLayers = project.customLineLayers || []; state.layerStyles = project.layerStyles || {};
+    state.measurementSettings = normalizeMeasurementSettings(project.measurementSettings);
+    state.dimensionStyle = normalizeDimensionStyle(project.dimensionStyle);
+    ctx.fillStyle = palette.bg; ctx.fillRect(0, 0, 320, 200);
+    drawPlanScene(styled, palette, project.customLineLayers || [], project.layerStyles || {});
+  } finally {
+    Object.assign(state, previous); ctx = oldContext; printRendering = oldPrinting;
   }
-  element.replaceChildren(svg);
+  return { src: bitmap.toDataURL("image/png"), background: palette.bg };
 }
 
 function projectCardButton(projectId, selector = ".project-card-open") {
@@ -4040,6 +4092,7 @@ function colors() {
     annotation: css("--annotation-line"),
     secondary: css("--secondary-line"),
     wallHatch: css("--wall-hatch"),
+    wallCore: css("--wall-core"),
     accent: css("--accent"),
     accent2: css("--accent-2"),
     revisionCloud: dark ? "#ff9da2" : "#b62e3b",
@@ -4055,6 +4108,10 @@ function colors() {
 
 function css(name) {
   return getComputedStyle(shell).getPropertyValue(name).trim();
+}
+
+function dimensionStrokeWidth(active = false) {
+  return active ? 1.5 : Math.max(.6, Math.min(1.1, annotationPx(.65)));
 }
 
 function annotationPx(value) {
@@ -4130,6 +4187,8 @@ function renderFrame() {
   const rect = canvas.getBoundingClientRect();
   const c = colors();
   refreshOffsetPreviewFromCursor();
+  syncHatchAssociations(state.entities);
+  syncHatchControls();
   updateLinkedDimensions();
   updateSnapTrackingHover();
   shell.dataset.debugTool = state.tool;
@@ -4157,6 +4216,7 @@ function renderFrame() {
     } : { ...editedLeader, ...options, text: leaderUi.text.value.trim() || editedLeader.text };
   }
   drawPlanScene(visible, c);
+  drawHatchPreview(c);
   if (state.inspectionPoint) {
     const point = worldToScreen(state.inspectionPoint);
     ctx.save(); ctx.strokeStyle = "#24baff"; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
@@ -4557,6 +4617,7 @@ function isDirectMoveAnnotation(entity) {
 }
 
 function canMirrorSelectionEntity(entity) {
+  if (entity?.type === "hatch") return true;
   return editableFigure(entity, "mirror") || ["wall", "block"].includes(entity?.type);
 }
 
@@ -4790,6 +4851,7 @@ function angularSelectionGeometry(entity) {
 }
 
 function selectionEntityPoints(entity) {
+  if (entity?.type === "hatch") return entity.contours.flat();
   if (isReusableBlock(entity)) return (expandReusableBlock(entity) ?? []).filter(part => isLayerVisible(part.layer)).flatMap(selectionEntityPoints);
   if (additionalDimensionKinds.includes(entity.dimensionKind)) {
     const art = additionalDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity));
@@ -5022,23 +5084,24 @@ function applyTapSelection(hitId) {
 function drawGrid(rect, c) {
   const step = visibleGridStep();
   const snapStatus = snapEnabled("grid") ? `Шаг привязки ${state.gridStep} мм.` : "Привязка к сетке выключена.";
-  const text = `Точки сетки через ${step} мм. ${snapStatus}`;
+  const text = `Линии сетки через ${step} мм. ${snapStatus}`;
   if (gridVisibleReadout && gridVisibleReadout.textContent !== text) gridVisibleReadout.textContent = text;
   const minor = step * state.view.scale;
-  const majorEvery = 5;
   const startX = ((state.view.panX % minor) + minor) % minor;
   const startY = ((state.view.panY % minor) + minor) % minor;
-  const firstColumn = Math.round((startX - state.view.panX) / minor) % majorEvery;
-  const firstRow = Math.round((startY - state.view.panY) / minor) % majorEvery;
-
+  const firstColumn = Math.round((startX - state.view.panX) / minor);
+  const firstRow = Math.round((startY - state.view.panY) / minor);
+  ctx.save();
+  ctx.lineWidth = .7;
   for (let x = startX, column = firstColumn; x < rect.width; x += minor, column += 1) {
-    for (let y = startY, row = firstRow; y < rect.height; y += minor, row += 1) {
-      const major = column % majorEvery === 0 && row % majorEvery === 0;
-      const size = major ? 1.2 : .7;
-      ctx.fillStyle = major ? c.majorGrid : c.grid;
-      ctx.fillRect(x - size / 2, y - size / 2, size, size);
-    }
+    ctx.strokeStyle = column % 5 === 0 ? c.majorGrid : c.grid;
+    linePath(x, 0, x, rect.height);
   }
+  for (let y = startY, row = firstRow; y < rect.height; y += minor, row += 1) {
+    ctx.strokeStyle = row % 5 === 0 ? c.majorGrid : c.grid;
+    linePath(0, y, rect.width, y);
+  }
+  ctx.restore();
 }
 
 function drawCanvasCenterCursor(rect) {
@@ -5130,7 +5193,7 @@ function visibleEntities(rect) {
       : entity.dimensionKind === "leader" || isRadialDimension(entity) || additionalDimensionKinds.includes(entity.dimensionKind) ? viewportEntityBounds(entity)
       : isPlanAnnotationZone(entity) ? planAnnotationGeometry(entity)?.bounds
         : isReusableBlock(entity) ? reusableBlockBounds(entity)
-          : entity.type === "polyline" ? polylineBounds(entity) : entityBounds(entity);
+          : entity.type === "hatch" ? hatchBounds(entity) : entity.type === "polyline" ? polylineBounds(entity) : entityBounds(entity);
     if (!bounds) return false;
     const entityMinX = bounds.minX;
     const entityMaxX = bounds.maxX;
@@ -5145,7 +5208,9 @@ function isLayerVisible(layer) {
 }
 
 function drawEntity(entity, c) {
-  if (isPlanAnnotationZone(entity)) {
+  if (entity.type === "hatch") {
+    renderHatch(ctx, entity, state.view, entity.color || c.line, printRendering ? ctx.canvas : canvas.getBoundingClientRect(), Math.max(.4,Math.min(8,(c.lineWidth || 1.8) * .8 / 1.8)));
+  } else if (isPlanAnnotationZone(entity)) {
     drawPlanAnnotationZone(entity, c);
   } else if (entity.type === "wall") {
     drawWall(entity, c);
@@ -5167,10 +5232,13 @@ function drawEntity(entity, c) {
 }
 
 function displayLineWidth(weight = DEFAULT_LINE_WEIGHT) {
-  return Math.max(0.65, Math.min(6, 1.2 * weight / DEFAULT_LINE_WEIGHT));
+  return Math.max(0.8, Math.min(10, 1.8 * weight / DEFAULT_LINE_WEIGHT));
 }
 
 function drawPlanScene(entities, c, customLineLayers = state.customLineLayers, layerStyles = state.layerStyles) {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   const paletteForLayer = (id) => {
     const color = normalizeLineLayerColor(layerStyles?.[id]?.color);
     if (color) return { ...c, line: color, wall: color, dimension: color, dimensionText: color, layerColor: color };
@@ -5188,7 +5256,7 @@ function drawPlanScene(entities, c, customLineLayers = state.customLineLayers, l
   }
   drawWalls(entities, paletteForLayer("walls"));
   const customLayers = new Map(customLineLayers.map((layer) => [layer.id, layer]));
-  for (const entity of entities) {
+  for (const entity of [...entities].sort((a,b) => Number(b.type === "hatch") - Number(a.type === "hatch"))) {
     if (entity.layer !== TRACE_LAYER && entity.type !== "wall" && !isPlanAnnotationZone(entity)) {
       if (canAssignEntityToLineLayer(entity)) {
         const id = entity.layer || DEFAULT_LINE_LAYER;
@@ -5207,6 +5275,7 @@ function drawPlanScene(entities, c, customLineLayers = state.customLineLayers, l
       if (entity.layer === TRACE_LAYER) drawEntity(entity, palette);
     }
   }
+  ctx.restore();
 }
 
 function planZoneColor(entity, c) {
@@ -5330,7 +5399,7 @@ function drawWallSet(walls, c) {
   }
 
   for (const group of wallGroups) {
-    strokeWallGroup(group, wallCoreColor(), Math.max(1, group.width * state.view.scale - 3));
+    strokeWallGroup(group, wallCoreColor(c), Math.max(1, group.width * state.view.scale - 3));
   }
 
   drawWallJoinNodes(walls, c);
@@ -5374,7 +5443,7 @@ function drawWallJoinNodes(walls, c) {
     ctx.fillRect(joint.x - outerRadius, joint.y - outerRadius, outerRadius * 2, outerRadius * 2);
   }
 
-  ctx.fillStyle = wallCoreColor();
+  ctx.fillStyle = wallCoreColor(c);
   for (const joint of joints) {
     const outerRadius = Math.max(3, (joint.width * state.view.scale) / 2);
     const innerRadius = Math.max(1, outerRadius - 1.5);
@@ -5407,8 +5476,8 @@ function connectedWallJoints(walls) {
     }));
 }
 
-function wallCoreColor() {
-  return printRendering ? "#efefea" : css("--wall-core");
+function wallCoreColor(c) {
+  return c?.wallCore || (printRendering ? "#efefea" : css("--wall-core"));
 }
 
 function drawWallHatch(entity, c) {
@@ -5457,7 +5526,7 @@ function drawWall(entity, c) {
   ctx.lineWidth = Math.max(5, entity.width * state.view.scale);
   ctx.lineCap = "square";
   linePath(p1.x, p1.y, p2.x, p2.y);
-  ctx.strokeStyle = wallCoreColor();
+  ctx.strokeStyle = wallCoreColor(c);
   ctx.lineWidth = Math.max(1, entity.width * state.view.scale - 3);
   linePath(p1.x, p1.y, p2.x, p2.y);
   ctx.lineCap = "butt";
@@ -5759,7 +5828,7 @@ function drawAdditionalDimension(entity, c, preview = false) {
   const color = preview || (canShowEntitySelection() && state.selectedId === entity.id) ? c.accent : c.dimension;
   ctx.save();
   ctx.strokeStyle = ctx.fillStyle = color;
-  ctx.lineWidth = annotationPx(preview ? 1.5 : .85);
+  ctx.lineWidth = dimensionStrokeWidth(preview);
   for (const path of art.paths) {
     ctx.beginPath();
     for (const [index, point] of path.entries()) {
@@ -5854,7 +5923,7 @@ function drawRadialDimension(entity, c, preview = false) {
   const text = `${art.diameter ? "⌀" : "R"} ${dimensionLength(entity, art.measurement)}`;
   ctx.save();
   ctx.strokeStyle = color;
-  ctx.lineWidth = annotationPx(preview || selected ? 1.5 : .85);
+  ctx.lineWidth = dimensionStrokeWidth(preview || selected);
   linePath(start.x, start.y, end.x, end.y);
   if (art.landing) {
     const from = worldToScreen(art.rim);
@@ -6007,7 +6076,7 @@ function drawDimensionGeometry(geometry, c, options = {}) {
   ctx.save();
   ctx.strokeStyle = c.dimension;
   ctx.fillStyle = c.dimension;
-  ctx.lineWidth = annotationPx(options.active ? 1.5 : .85);
+  ctx.lineWidth = dimensionStrokeWidth(options.active);
   ctx.setLineDash(options.active ? [annotationPx(7), annotationPx(5)] : []);
   linePath(start.x, start.y, extensionStart.x, extensionStart.y);
   linePath(end.x, end.y, extensionEnd.x, extensionEnd.y);
@@ -6305,6 +6374,11 @@ function colorMixSurface(surface) {
 }
 
 function drawSelection(entity, c) {
+  if (entity.type === "hatch") {
+    ctx.save(); ctx.strokeStyle = c.accent; ctx.lineWidth = 2; ctx.setLineDash([5,3]);
+    for (const ring of entity.contours) { ctx.beginPath(); ring.map(worldToScreen).forEach((p,i) => ctx[i ? "lineTo" : "moveTo"](p.x,p.y)); ctx.closePath(); ctx.stroke(); }
+    ctx.restore(); return;
+  }
   if (isPlanAnnotationZone(entity)) {
     for (const point of selectionEntityPoints(entity)) drawEndpointHandle(worldToScreen(point), false, c);
     return;
@@ -6433,7 +6507,7 @@ function drawAngularDimensionEntity(entity, c, options = {}) {
   ctx.save();
   ctx.strokeStyle = c.dimension;
   ctx.fillStyle = c.dimension;
-  ctx.lineWidth = annotationPx(options.active ? 1.5 : .85);
+  ctx.lineWidth = dimensionStrokeWidth(options.active);
   linePath(v.x, v.y, p1.x, p1.y);
   linePath(v.x, v.y, p2.x, p2.y);
   ctx.beginPath();
@@ -8276,7 +8350,7 @@ function applySelectionAction(action) {
 }
 
 function blockSourceEntity(entity) {
-  return entity.layer !== TRACE_LAYER && !isLayerLocked(entity.layer) && (isReusableBlock(entity) || editableFigure(entity));
+  return entity.layer !== TRACE_LAYER && !isLayerLocked(entity.layer) && (isReusableBlock(entity) || entity.type === "hatch" || editableFigure(entity));
 }
 
 function applyBlockLibrary(blocks) {
@@ -9530,6 +9604,7 @@ function boundsFromViewportPoints(points) {
 }
 
 function viewportEntityBounds(entity) {
+  if (entity.type === "hatch") return hatchBounds(entity);
   if (additionalDimensionKinds.includes(entity.dimensionKind)) return boundsFromViewportPoints(selectionEntityPoints(entity));
   if (isRadialDimension(entity)) {
     const art = radialDimensionArtwork(entity, state.annotationScale, dimensionArtworkStyle(entity));
@@ -9562,7 +9637,7 @@ function viewportEntityBounds(entity) {
 
 const viewportObjectNames = {
   line: "Линия", wall: "Стена", polyline: "Полилиния", circle: "Круг",
-  rectangle: "Прямоугольник", arc: "Дуга", block: "Блок",
+  rectangle: "Прямоугольник", arc: "Дуга", block: "Блок", hatch: "Штриховка",
 };
 
 function viewportObjectLabel(entity) {
@@ -10191,6 +10266,7 @@ function commitDimensionAttach() {
 }
 
 function updateLinkedDimensions() {
+  syncHatchAssociations(state.entities);
   for (const entity of state.entities) {
     if (!isLinearDimension(entity) || isLayerLocked(entity.layer)) continue;
     const nextStart = dimensionLinkedPoint(entity.refStart);
@@ -10399,6 +10475,10 @@ function setTool(tool) {
     state.quickMeasure = null;
     syncQuickMeasure();
   }
+  if (tool === "hatch" && state.tool !== "hatch") {
+    hatchCommand.boundaryIds = new Set(selectedEntities().filter(entity => hatchBoundaryPaths(entity).length).map(entity => entity.id));
+    hatchCommand.facesKey = null; hatchCommand.preview = null;
+  }
   state.tool = tool;
   state.angleSide = null;
   state.radialSource = null;
@@ -10423,7 +10503,7 @@ function setTool(tool) {
   state.lineEdit = null;
   state.selectionDrag = null;
   syncCommandState();
-  if (["line", "polyline", "circle", "arc", "rectangle", "dimension", "text", "area", "elevation", "revision-cloud"].includes(tool)) {
+  if (["line", "polyline", "circle", "arc", "rectangle", "dimension", "text", "area", "elevation", "revision-cloud", "hatch"].includes(tool)) {
     state.selectedId = null;
     state.selectedIds = [];
     state.selectedEndpoint = null;
@@ -10445,6 +10525,7 @@ function setTool(tool) {
     circle: circleConstructionHint(),
     arc: "Дуга · первая точка",
     rectangle: "Прямоугольник · первый угол",
+    hatch: "Штриховка · укажите внутри замкнутой области",
     text: "Укажите место надписи",
     area: "Площадь · первая точка или готовый контур",
     elevation: "Высота Z · первая точка или готовый контур",
@@ -11616,7 +11697,15 @@ function mirroredFigureGeometry(source, start, end) {
     return { x: point.x + axis.y * offset, y: point.y - axis.x * offset };
   };
   let geometry;
-  if (source.type === "arc") {
+  if (source.type === "hatch") {
+    geometry = { ...entityGeometry(source), contours: source.contours.map(ring => ring.map(reflect)),
+      origin: reflect(source.origin || {x:0,y:0}), seedPoint: source.seedPoint ? reflect(source.seedPoint) : undefined,
+      angle: normalizeDegrees(radToDeg(2 * Math.atan2(dy,dx)) - source.angle), associative: false, boundaryIds: [] };
+    if (source.patternLines) {
+      const vector = p => { const origin = reflect({x:0,y:0}), next = reflect(p); return {x:next.x-origin.x,y:next.y-origin.y}; };
+      geometry.patternLines = source.patternLines.map(line => ({...line,angle:normalizeDegrees(radToDeg(2*Math.atan2(dy,dx))-line.angle),base:vector(line.base),offset:vector(line.offset)}));
+    }
+  } else if (source.type === "arc") {
     geometry = { type: "arc", ...mapArcPoints(source, reflect) };
   } else if (source.type === "polyline" || (source.type === "rectangle" && dx && dy)) {
     geometry = { type: "polyline", points: (source.points || rectangleCorners(source)).map(reflect),
@@ -12102,6 +12191,7 @@ function commitCursorPoint(screen = inputCursorScreen(), exactPoint = null) {
     commitDimensionAttach();
     return;
   }
+  if (state.tool === "hatch") { commitHatchPoint(screenToWorld(screen), screen); return; }
   const resolved = cursorSnapResolved();
   const world = exactPoint ?? resolved.point;
   if (state.tool === "revision-cloud") {
@@ -13514,6 +13604,14 @@ function mapLeaderGeometry(entity, project) {
 
 function translatedEntityGeometry(entity, dx, dy, movingIds) {
   if (!entity || !Number.isFinite(dx) || !Number.isFinite(dy)) return null;
+  if (entity.type === "hatch") {
+    const move = p => ({ x: p.x + dx, y: p.y + dy });
+    const geometry = { contours: entity.contours.map(ring => ring.map(move)), origin: move(entity.origin || {x:0,y:0}),
+      seedPoint: entity.seedPoint ? move(entity.seedPoint) : undefined,
+      associative: Boolean(entity.associative && entity.boundaryIds?.length && entity.boundaryIds.every(id => movingIds?.has(id))),
+      boundaryIds: entity.boundaryIds?.every(id => movingIds?.has(id)) ? [...entity.boundaryIds] : [] };
+    return validHatch({...entity,...geometry}) ? geometry : null;
+  }
   if (isPlanAnnotationZone(entity)) {
     return mapPlanZoneGeometry(entity, ({ x, y }) => ({ x: x + dx, y: y + dy }));
   }
@@ -13627,6 +13725,7 @@ function commitCopyPlacement(command, dx, dy) {
         return;
       }
       const copy = { ...original, ...geometry, id: copiedIds.get(entity.id) };
+      if (entity.type === "hatch" && copy.associative) copy.boundaryIds = entity.boundaryIds.map(id => copiedIds.get(id));
       if (entity.groupId) {
         if (!copiedGroups.has(entity.groupId)) copiedGroups.set(entity.groupId, newLineId("group"));
         copy.groupId = copiedGroups.get(entity.groupId);
@@ -13844,6 +13943,10 @@ function additionalDimensionPoints(entity) {
 
 function entityGeometry(entity) {
   if (!entity) return null;
+  if (entity.type === "hatch") {
+    const keys = ["contours", "origin", "seedPoint", "boundaryIds", "boundaryMode", "associative", "pattern", "angle", "spacing", "opacity", "islandStyle", "patternLines", "color"];
+    return Object.fromEntries(keys.map(key => [key, entity[key] == null ? undefined : JSON.parse(JSON.stringify(entity[key]))]));
+  }
   if (isPlanAnnotationZone(entity)) {
     return { ...mapPlanZoneGeometry(entity, (point) => ({ ...point })), label: entity.label || "",
       ...(entity.type === "elevation" ? { height: entity.height, zoneStyle: entity.zoneStyle } : {}) };
@@ -13903,6 +14006,7 @@ function applyEntityGeometry(entity, geometry) {
 
 function geometryChanged(before, after) {
   if (!before || !after) return false;
+  if (Object.hasOwn(after,"pattern")) return JSON.stringify(before) !== JSON.stringify(after);
   return Object.keys(after).some((key) => {
     const next = after[key];
     const previous = before[key];
@@ -13936,7 +14040,9 @@ function pickEntityIds(screen) {
       continue;
     }
     const distance = distanceToEntityScreen(screen, entity);
-    if (isPlanAnnotationZone(entity)) {
+    if (entity.type === "hatch") {
+      if (hatchContains(entity,world)) interiors.push({id:entity.id,area:Math.abs((hatchBounds(entity).maxX-hatchBounds(entity).minX)*(hatchBounds(entity).maxY-hatchBounds(entity).minY))});
+    } else if (isPlanAnnotationZone(entity)) {
       const label = zoneLabelRects.get(entity.id);
       if (label && screenRectDistance(screen, label) === 0) labels.add(entity.id);
       else if (distance < 18) edges.push({ id: entity.id, distance });
@@ -14046,6 +14152,11 @@ function pointInsideBlock(screen, entity) {
 }
 
 function distanceToEntityScreen(screen, entity) {
+  if (entity.type === "hatch") {
+    let nearest = Infinity;
+    for (const ring of entity.contours) for (const [i,p] of ring.entries()) nearest = Math.min(nearest,pointToSegmentDistance(screen,worldToScreen(p),worldToScreen(ring[(i+1)%ring.length])));
+    return nearest;
+  }
   if (isReusableBlock(entity)) return Math.min(...(expandReusableBlock(entity) ?? [])
     .filter(part => isLayerVisible(part.layer)).map(part => distanceToEntityScreen(screen, part)));
   if (isPlanAnnotationZone(entity)) {
@@ -15536,7 +15647,12 @@ function undoLastAction() {
   if (!action || !canApplyLayerHistory(action, "before")) return;
   state.undo.pop();
   if (state.lineEdit) endLineEdit("Правка отменена");
-  if (action.type === "dimension-style") {
+  if (action.type === "layer-style") {
+    state.redo.push(action);
+    if (Object.keys(action.before).length) state.layerStyles[action.layerId] = { ...action.before };
+    else delete state.layerStyles[action.layerId];
+    renderLayerList(); markProjectDirty("layer-style"); draw();
+  } else if (action.type === "dimension-style") {
     state.redo.push(action); state.dimensionStyle = normalizeDimensionStyle(action.before); markProjectDirty("dimension-style"); draw();
   } else if (action.type === "line-edit") {
     state.redo.push(action);
@@ -15601,7 +15717,12 @@ function redoLastAction() {
   const action = state.redo.at(-1);
   if (!action || !canApplyLayerHistory(action, "after")) return;
   state.redo.pop();
-  if (action.type === "dimension-style") {
+  if (action.type === "layer-style") {
+    state.undo.push(action);
+    if (Object.keys(action.after).length) state.layerStyles[action.layerId] = { ...action.after };
+    else delete state.layerStyles[action.layerId];
+    renderLayerList(); markProjectDirty("layer-style"); draw();
+  } else if (action.type === "dimension-style") {
     state.undo.push(action); state.dimensionStyle = normalizeDimensionStyle(action.after); markProjectDirty("dimension-style"); draw();
   } else if (action.type === "line-edit") {
     state.undo.push(action);
@@ -15964,7 +16085,7 @@ function renderLayerList() {
   const layers = [...Object.entries(layerMeta), ...state.customLineLayers.map((layer) => [layer.id, layer])];
   for (const [id] of layers) {
     const { name, color } = drawingLayerInfo(id);
-    if ((id === "walls" || id === "furniture") && !state.entities.some((entity) => entity.layer === id)) continue;
+    if (id !== DEFAULT_LINE_LAYER && Object.hasOwn(layerMeta, id) && !state.entities.some((entity) => entity.layer === id)) continue;
     const item = document.createElement("div");
     item.className = "layer-item";
     item.dataset.layer = id;
@@ -16005,7 +16126,23 @@ function renderLayerList() {
     menu.setAttribute("aria-haspopup", "dialog");
     menu.setAttribute("aria-controls", layerActionsDialog.id);
     menu.addEventListener("click", () => showLayerActions(id));
-    item.append(title, visibility, menu);
+    const properties = document.createElement("div");
+    properties.className = "layer-properties";
+    const lineLayer = id === DEFAULT_LINE_LAYER || !Object.hasOwn(layerMeta, id);
+    const rawColor = state.layerStyles[id]?.color ?? state.customLineLayers.find(layer => layer.id === id)?.color;
+    for (const [action, text] of [
+      ["color", !rawColor || rawColor === "auto" ? "Авто" : "Цвет"],
+      ...(lineLayer ? [["weight", lineWeightLabel(normalizeLineWeight(drawingLayerInfo(id).lineWeight) ?? DEFAULT_LINE_WEIGHT)], ["type", lineTypeLabel(drawingLayerInfo(id).lineType)]] : []),
+    ]) {
+      const control = document.createElement("button");
+      control.type = "button"; control.dataset.layerProperty = action;
+      control.innerHTML = `${cadIcon(action)}<span></span>`;
+      control.querySelector("span:last-child").textContent = text;
+      control.setAttribute("aria-label", `${text} · ${name}`);
+      control.addEventListener("click", () => showLayerActions(id, action));
+      properties.append(control);
+    }
+    item.append(title, visibility, menu, properties);
     rows.append(item);
   }
   layerList.replaceChildren(rows);
@@ -16111,6 +16248,9 @@ function canApplyLayerHistory(action, snapshot) {
   };
 
   switch (action.type) {
+    case "layer-style":
+      layers.add(action.layerId);
+      break;
     case "dimension-style":
       for (const entity of state.entities.filter(isStyledDimension)) recordEntity(entity);
       break;
@@ -16229,7 +16369,7 @@ function applyLayerRemoval(action, remove) {
   draw();
 }
 
-function showLayerActions(id) {
+function showLayerActions(id, section = "color") {
   const layer = drawingLayerInfo(id);
   if (!layer || layerActionsDialog.open) return;
   const custom = !Object.hasOwn(layerMeta, id);
@@ -16237,9 +16377,7 @@ function showLayerActions(id) {
   const locked = isLayerLocked(id);
   const actions = [[locked ? "unlock" : "lock", locked ? "Разблокировать" : "Заблокировать", false]];
   if (custom && !locked) actions.push(["edit", "Переименовать", false]);
-  if (!locked) actions.push(["color", "Изменить цвет", false]);
-  if (lineLayer && !locked) actions.push(["weight", "Вес линии", false]);
-  if (lineLayer && !locked) actions.push(["type", "Тип линии", false]);
+
   if (availableLineLayerIds().includes(id) && assignableLayerSelection().some((entity) => (entity.layer || DEFAULT_LINE_LAYER) !== id)) {
     actions.push(["move", "Перенести выбранное сюда", false]);
   }
@@ -16256,8 +16394,27 @@ function showLayerActions(id) {
     button.innerHTML = `${cadIcon(action)}<span>${label}</span>`;
     return button;
   }));
+  const editor = layerAppearanceEditor({
+    info: () => drawingLayerInfo(id), rawStyle: () => state.layerStyles[id] || {},
+    automaticColor: () => {
+      const color = state.layerStyles[id]?.color ?? state.customLineLayers.find(layer => layer.id === id)?.color;
+      return !color || color === "auto";
+    }, editableLines: lineLayer, locked,
+    onChange: patch => {
+      if (isLayerLocked(id)) return;
+      const before = { ...(state.layerStyles[id] || {}) };
+      setLayerStyle(id, patch);
+      const after = { ...(state.layerStyles[id] || {}) };
+      if (JSON.stringify(before) === JSON.stringify(after)) return;
+      state.undo.push({ type: "layer-style", layerId: id, before, after });
+      state.redo.length = 0;
+      renderLayerList(); markProjectDirty("layer-style"); draw();
+    },
+  });
+  layerActionsList.prepend(editor);
+  layerActionsDialog.classList.add("layer-appearance-dialog");
   layerActionsDialog.showModal();
-  layerActionsList.querySelector("button")?.focus({ preventScroll: true });
+  (editor.querySelector(`[data-style-section="${section}"] button`) || editor.querySelector("button"))?.focus({ preventScroll: true });
 }
 
 layerActionsDialog.querySelector("header button").addEventListener("click", () => layerActionsDialog.close());
@@ -16281,49 +16438,14 @@ layerActionsList.addEventListener("click", async (event) => {
     state.redo.length = 0;
     applyLayerRemoval(change, true);
     addLineLayerButton.focus({ preventScroll: true });
-  } else if (action === "weight") {
+  } else if (action === "edit") {
     const identity = projectIdentity();
-    const current = normalizeLineWeight(layer.lineWeight) ?? DEFAULT_LINE_WEIGHT;
-    const value = await showProjectDialog({
-      title: "Вес линий слоя",
-      inputLabel: "Вес линии",
-      value: String(current),
-      choices: LINE_WEIGHT_VALUES.map((weight) => ({ value: String(weight), label: lineWeightLabel(weight) })),
-    });
-    const normalized = normalizeLineWeight(value);
-    if (normalized === null || !isActiveProject(identity) || isLayerLocked(id) || normalized === current) return;
-    setLayerStyle(id, { lineWeight: normalized });
-    renderLayerList();
-    markProjectDirty("layer-style");
-    draw();
-  } else if (action === "type") {
-    const identity = projectIdentity();
-    const current = normalizeLineType(layer.lineType) || DEFAULT_LINE_TYPE;
-    const value = await showProjectDialog({
-      title: "Тип линий слоя",
-      inputLabel: "Тип линии",
-      value: current,
-      choices: LINE_TYPE_VALUES.map((type) => ({ value: type, label: lineTypeLabel(type) })),
-    });
-    const normalized = normalizeLineType(value);
-    if (!normalized || !isActiveProject(identity) || isLayerLocked(id) || normalized === current) return;
-    setLayerStyle(id, { lineType: normalized });
-    renderLayerList();
-    markProjectDirty("layer-style");
-    draw();
-  } else if (action === "edit" || action === "color") {
-    const identity = projectIdentity();
-    const rename = action === "edit";
-    const value = await showProjectDialog(rename
-      ? { title: "Переименовать слой", inputLabel: "Название слоя", value: layer.name,
-          maxLength: MAX_LINE_LAYER_NAME_LENGTH, validateValue: (name) => layerNameError(name, id) }
-      : { title: "Цвет слоя", inputLabel: "Цвет слоя", inputType: "color", value: layer.color });
-    const normalized = rename ? normalizeLineLayerName(value) : normalizeLineLayerColor(value);
-    const storedLayer = state.customLineLayers.find((item) => item.id === id);
-    if (!normalized || !isActiveProject(identity) || isLayerLocked(id) || layer[rename ? "name" : "color"] === normalized ||
-        (rename && !storedLayer)) return;
-    if (rename) storedLayer.name = normalized;
-    else setLayerStyle(id, { color: normalized });
+    const value = await showProjectDialog({ title: "Переименовать слой", inputLabel: "Название слоя", value: layer.name,
+      maxLength: MAX_LINE_LAYER_NAME_LENGTH, validateValue: name => layerNameError(name,id) });
+    const normalized = normalizeLineLayerName(value);
+    const storedLayer = state.customLineLayers.find(item => item.id === id);
+    if (!normalized || !storedLayer || !isActiveProject(identity) || isLayerLocked(id) || layer.name === normalized) return;
+    storedLayer.name = normalized;
     renderLayerList();
     [...layerList.children].find((row) => row.dataset.layer === id)?.querySelector(".layer-menu").focus({ preventScroll: true });
     markProjectDirty("layer-style");
@@ -16331,14 +16453,9 @@ layerActionsList.addEventListener("click", async (event) => {
   }
 });
 
-activeLayerStyle?.addEventListener("click", (event) => {
+activeLayerStyle?.addEventListener("click", event => {
   const action = event.target.closest("[data-active-layer-action]")?.dataset.activeLayerAction;
-  const id = state.activeLineLayer;
-  if (!action || !drawingLayerInfo(id) || isLayerLocked(id)) return;
-  showLayerActions(id);
-  const actionButton = layerActionsList.querySelector(`[data-layer-action="${action}"]`);
-  if (actionButton) actionButton.click();
-  else if (layerActionsDialog.open) layerActionsDialog.close();
+  if (action) showLayerActions(state.activeLineLayer, action);
 });
 
 async function addLineLayer() {
@@ -16356,6 +16473,7 @@ async function addLineLayer() {
   const id = newLineId("line-layer");
   const color = lineLayerColors[state.customLineLayers.length % lineLayerColors.length];
   state.customLineLayers.push({ id, name, color });
+  state.layerStyles[id] = { color: "auto" };
   activateLineLayer(id);
   renderLayerList();
   layerList.lastElementChild?.querySelector("button")?.focus();
@@ -17463,6 +17581,95 @@ if (appUpdateSettingsButton && window.ZamerAndroid?.showUpdateSettings) {
   appUpdateSettingsButton.hidden = false;
   appUpdateSettingsButton.addEventListener("click", () => window.ZamerAndroid.showUpdateSettings());
 }
+
+const hatchControls = document.getElementById("hatchControls");
+const hatchPointMode = document.getElementById("hatchPointMode");
+const hatchBoundaryMode = document.getElementById("hatchBoundaryMode");
+const hatchApplyBoundary = document.getElementById("hatchApplyBoundary");
+const hatchCommand = { mode: "point", settings: { ...DEFAULT_HATCH }, boundaryIds: new Set(), facesKey: null, faces: [], preview: null, error: null };
+const hatchSettings = bindHatchSettings({ colorForTheme: () => colors().line, onApply: (options, id) => {
+  const entity = id && state.entities.find(e => e.id === id && e.type === "hatch");
+  if (entity) {
+    if (isLayerLocked(entity.layer)) return;
+    const before = entityGeometry(entity), after = { ...before, ...options };
+    applyEntityGeometry(entity,after);
+    state.undo.push({ type: "move", entityId: entity.id, before, after }); state.redo.length = 0;
+    statusChip.textContent = "Штриховка изменена";
+  } else hatchCommand.settings = { ...hatchCommand.settings, ...options };
+  draw();
+} });
+function selectedHatch() { const selected = selectedEntities(); return state.tool === "select" && selected.length === 1 && selected[0].type === "hatch" ? selected[0] : null; }
+function syncHatchControls() {
+  const active = state.tool === "hatch", editing = selectedHatch();
+  hatchControls.hidden = (!active && !editing) || !drawToolMenu.hidden || snapMore.open;
+  hatchControls.dataset.editing = String(Boolean(editing));
+  hatchPointMode.hidden = hatchBoundaryMode.hidden = !active;
+  hatchApplyBoundary.hidden = !active || hatchCommand.mode !== "boundary";
+  hatchApplyBoundary.disabled = hatchCommand.boundaryIds.size === 0;
+  hatchPointMode.setAttribute("aria-pressed",String(hatchCommand.mode === "point"));
+  hatchBoundaryMode.setAttribute("aria-pressed",String(hatchCommand.mode === "boundary"));
+  document.getElementById("hatchSettingsButton").disabled = Boolean(editing && isLayerLocked(editing.layer));
+}
+function hatchCandidateFaces() {
+  const candidates = hatchCommand.mode === "boundary" ? state.entities : visibleEntities(canvas.getBoundingClientRect());
+  const sources = candidates.filter(entity => isLayerVisible(entity.layer) && hatchBoundaryPaths(entity).length &&
+    (hatchCommand.mode !== "boundary" || hatchCommand.boundaryIds.has(entity.id)));
+  const key = JSON.stringify(sources.map(entity => [entity.id,hatchBoundaryPaths(entity)]));
+  if (key !== hatchCommand.facesKey) {
+    hatchCommand.facesKey = key; hatchCommand.error = null;
+    try { hatchCommand.faces = hatchFaces(sources); } catch(error) { hatchCommand.faces = []; hatchCommand.error = error.message; }
+  }
+  return hatchCommand.faces;
+}
+function drawHatchPreview(c) {
+  if (state.tool !== "hatch" || hatchSettings.openDialog) return;
+  const faces = hatchCandidateFaces();
+  const world = cursorWorld();
+  const region = hatchRegionFromFaces(faces,world);
+  hatchCommand.preview = region;
+  if (region) {
+    const preview = createHatch("hatch-preview",region,hatchCommand.settings);
+    if (preview) renderHatch(ctx,{...preview,opacity:.6},state.view,c.accent,canvas.getBoundingClientRect());
+  }
+  if (hatchCommand.mode === "boundary") for (const id of hatchCommand.boundaryIds) {
+    const entity = state.entities.find(e => e.id === id); if (!entity) continue;
+    ctx.save(); ctx.strokeStyle = c.accent; ctx.lineWidth = 2; ctx.setLineDash([4,3]);
+    for (const path of hatchBoundaryPaths(entity)) { ctx.beginPath(); path.points.map(worldToScreen).forEach((p,i) => ctx[i ? "lineTo" : "moveTo"](p.x,p.y)); if(path.closed)ctx.closePath(); ctx.stroke(); }
+    ctx.restore();
+  }
+}
+function placeHatch(region) {
+  const layer = state.activeLineLayer;
+  if (isLayerLocked(layer)) { statusChip.textContent = layerLockMessage(layer); return; }
+  const entity = createHatch(newLineId("hatch"),region,hatchCommand.settings,layer);
+  if (!entity) { statusChip.textContent = "Не удалось построить штриховку"; return; }
+  if (hatchCommand.settings.color) entity.color = hatchCommand.settings.color;
+  if (hatchCommand.settings.patternLines) entity.patternLines = JSON.parse(JSON.stringify(hatchCommand.settings.patternLines));
+  state.visibleLayers.add(layer); pushEntity(entity);
+  statusChip.textContent = "Штриховка добавлена · можно указать следующую область";
+  draw();
+}
+function commitHatchPoint(world, screen) {
+  if (hatchCommand.mode === "boundary") {
+    const id = pickEntityIds(screen).find(id => hatchBoundaryPaths(state.entities.find(e => e.id === id)).length);
+    if (id) { if(hatchCommand.boundaryIds.has(id))hatchCommand.boundaryIds.delete(id);else hatchCommand.boundaryIds.add(id); hatchCommand.facesKey = null; }
+    statusChip.textContent = `Границ: ${hatchCommand.boundaryIds.size} · выберите остальные и нажмите ✓`; draw(); return;
+  }
+  const region = hatchRegionFromFaces(hatchCandidateFaces(),world);
+  if (region) placeHatch(region);
+  else { statusChip.textContent = hatchCommand.error || "Замкнутая область не найдена · проверьте разрывы границ"; draw(); }
+}
+hatchPointMode.addEventListener("click",() => {hatchCommand.mode="point";hatchCommand.facesKey=null;statusChip.textContent="Штриховка · укажите внутри замкнутой области";draw();});
+hatchBoundaryMode.addEventListener("click",() => {hatchCommand.mode="boundary";hatchCommand.facesKey=null;statusChip.textContent="Выберите линии границы и нажмите ✓";draw();});
+document.getElementById("hatchSettingsButton").addEventListener("click",() => hatchSettings.open(selectedHatch() || hatchCommand.settings));
+hatchApplyBoundary.addEventListener("click",() => {
+  const faces = hatchCandidateFaces();
+  if (!faces.length) { statusChip.textContent = hatchCommand.error || "Границы не замкнуты · добавьте недостающие линии"; draw(); return; }
+  // Boundary mode fills the outer selected loops and respects nested islands.
+  const contours = faces.map(face => face.points).reverse();
+  placeHatch({ contours, boundaryMode:"selected", boundaryIds:[...hatchCommand.boundaryIds], seedPoint: contours[0][0] });
+  hatchCommand.boundaryIds.clear(); hatchCommand.facesKey=null;
+});
 
 const toolkit = bindProjectToolkit({ state, persistence, shell, projectSettingsSheet, statusChip, toolkitProjectFilter,
   renderProjectList, createProject, askProjectName, NEW_PROJECT_SNAPS, NEW_PROJECT_POLAR_STEP,

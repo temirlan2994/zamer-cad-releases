@@ -43,7 +43,7 @@ export function normalizeLayerStyles(value, availableLayers = builtInLayers) {
   const styles = {};
   for (const [id, candidate] of Object.entries(value)) {
     if (!available.has(id) || !candidate || typeof candidate !== "object" || Array.isArray(candidate)) continue;
-    const color = normalizeLineLayerColor(candidate.color);
+    const color = candidate.color === 'auto' ? 'auto' : normalizeLineLayerColor(candidate.color);
     const lineWeight = normalizeLineWeight(candidate.lineWeight);
     const lineType = normalizeLineType(candidate.lineType);
     const style = {};

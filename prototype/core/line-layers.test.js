@@ -59,3 +59,13 @@ test("storage normalization drops malformed and duplicate entries and bounds the
   const layers = Array.from({ length: MAX_CUSTOM_LINE_LAYERS + 1 }, (_, index) => ({ ...custom, id: `line-layer-${index}` }));
   assert.equal(normalizeCustomLineLayers(layers).length, MAX_CUSTOM_LINE_LAYERS);
 });
+
+test('Auto is a persistent theme-dependent layer reset and explicit object colors still win', () => {
+  const saved = JSON.parse(JSON.stringify({ customLineLayers: [custom], layerStyles: { [custom.id]: { color: 'auto', lineWeight: .5, lineType: 'dashed' } } }));
+  const settings = normalizeLineLayerSettings(saved);
+  const definition = { ...settings.customLineLayers[0], ...settings.layerStyles[custom.id] };
+  assert.equal(settings.layerStyles[custom.id].color, 'auto');
+  assert.equal(resolveLineStyle({}, definition, '#3b4248').color, '#3b4248');
+  assert.equal(resolveLineStyle({}, definition, '#bdc4ca').color, '#bdc4ca');
+  assert.equal(resolveLineStyle({ color: '#5b8a86' }, definition, '#3b4248').color, '#5b8a86');
+});

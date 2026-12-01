@@ -1,3 +1,4 @@
+import { hatchBounds } from "./hatching.js";
 import { dimensionStyleFor, dimensionArtworkStyleFor, dimensionMeasurementSettings, isStyledDimension } from "./dimension-style.js";
 import { createVectorPdf } from "./vector-pdf.js";
 import { normalizePlotSettings } from "./project-toolkit.js";
@@ -114,6 +115,7 @@ function dimensionPlotBounds(entity, textWidth, scaleFactor, measurementSettings
 }
 
 function entityPlotBounds(entity, textWidth, scaleFactor, zoneAnchors, measurementSettings) {
+  if (entity.type === "hatch") return hatchBounds(entity);
   if (isReusableBlock(entity)) return reusableBlockBounds(entity);
   if (entity.type === "polyline") return polylineBounds(entity);
   if (entity.type === "area" || entity.type === "elevation") {

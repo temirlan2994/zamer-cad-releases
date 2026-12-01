@@ -1,3 +1,4 @@
+import { validHatch, hatchBounds } from "./hatching.js";
 import { arcGeometry, entityBounds, normalizeAnglePositive } from "./geometry.js";
 import { editableFigure, validFigurePiece } from "./figure-edits.js";
 import { isLinePoint, MAX_LINE_COORDINATE } from "./line-edits.js";
@@ -28,6 +29,7 @@ function endpoints(entity) {
 }
 
 function partBounds(entity) {
+  if (entity.type === "hatch") return hatchBounds(entity);
   if (entity.type === "polyline") return polylineBounds(entity);
   if (entity.type !== "arc") return entityBounds(entity);
   const arc = arcGeometry(entity.start, entity.through, entity.end);
@@ -60,7 +62,7 @@ function partsBounds(parts) {
 }
 
 function validPart(part) {
-  return editableFigure(part) && validFigurePiece(part) && (part.layer == null || typeof part.layer === "string") &&
+  return (part?.type === "hatch" ? validHatch(part) : editableFigure(part) && validFigurePiece(part)) && (part.layer == null || typeof part.layer === "string") &&
     (part.type !== "circle" || part.radius <= MAX_LINE_COORDINATE);
 }
 
@@ -68,7 +70,7 @@ function validParts(parts) {
   if (!Array.isArray(parts) || parts.length < 1 || parts.length > MAX_PARTS) return false;
   let vertices = 0;
   return parts.every(part => {
-    vertices += part?.type === "polyline" ? (Array.isArray(part.points) ? part.points.length : 0) : 4;
+    vertices += part?.type === "hatch" ? part.contours.flat().length : part?.type === "polyline" ? (Array.isArray(part.points) ? part.points.length : 0) : 4;
     return vertices <= MAX_VERTICES && validPart(part);
   });
 }
@@ -76,6 +78,14 @@ function validParts(parts) {
 function mapPart(entity, transform, { reflected = false, scale = 1, axisAligned = true } = {}) {
   const type = entity.type;
   const layer = entity.layer ?? undefined;
+  if (type === "hatch") {
+    const zero = transform({x:0,y:0}), vector = p => {const next=transform(p);return {x:next.x-zero.x,y:next.y-zero.y};};
+    const angle = degrees => {const a=degrees*Math.PI/180,p=vector({x:Math.cos(a),y:Math.sin(a)});return Math.atan2(p.y,p.x)*180/Math.PI;};
+    const result={...entity,contours:entity.contours.map(ring=>ring.map(transform)),origin:transform(entity.origin||{x:0,y:0}),
+      seedPoint:entity.seedPoint?transform(entity.seedPoint):undefined,spacing:entity.spacing*scale,angle:angle(entity.angle),associative:false,boundaryIds:[]};
+    if(entity.patternLines)result.patternLines=entity.patternLines.map(line=>({...line,base:vector(line.base),offset:vector(line.offset),angle:angle(line.angle),dashes:line.dashes.map(d=>d*scale)}));
+    return result;
+  }
   if (type === "arc") return { type, layer, start: transform(entity.start), through: transform(entity.through), end: transform(entity.end) };
   if (type === "circle") {
     const center = transform({ x: entity.cx, y: entity.cy });

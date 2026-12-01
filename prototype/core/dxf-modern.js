@@ -1,3 +1,4 @@
+import { appendNativeHatch } from "./dxf-hatch.js";
 import { dimensionStyleFor, dimensionArtworkStyleFor, dimensionMeasurementSettings, dimensionStyleDefaults } from "./dimension-style.js";
 import { annotationTextLines, annotationTextWidth, annotationWorldSize, leaderAppearance, leaderElbowPoint, leaderFrameSize, leaderPlanPath, leaderTextHeight, textBlockLayout } from "./annotation-text.js";
 import { angularDimensionGeometry, dimensionGeometry } from "./dimensions.js";
@@ -381,6 +382,7 @@ function appendBlock(out, nextHandle, block) {
   appendEntityStart(out, "BLOCK", nextHandle(), block.handle, "0");
   out.push(100, "AcDbBlockBegin", 2, block.name, 70, block.name.startsWith("*D") ? 1 : 0, 10, 0, 20, 0, 30, 0, 3, block.name, 1, "");
   if (block.graphics) appendPrimitiveEntities(out, block.graphics, block.handle, nextHandle);
+  for (const {entity,layer} of block.hatches || []) appendNativeHatch(out,entity,layer,block.handle,nextHandle());
   appendEntityStart(out, "ENDBLK", nextHandle(), block.handle, "0");
   out.push(100, "AcDbBlockEnd");
 }
@@ -432,7 +434,9 @@ export function writeModernDxf(entities, { profile, annotationScale, measurement
     const style = dimensionStyleFor(entity, dimensionStyle);
     if (Object.keys(style).length) entity = { ...entity, dimensionStyle: style };
     const dimensionDisplay = dimensionMeasurementSettings(display, style);
-    if (isReusableBlock(entity)) {
+    if (entity?.type === "hatch") {
+      native.push({ entity, layer: layerNames.get(entity.layer) || layerNames.get("measure") || "0" });
+    } else if (isReusableBlock(entity)) {
       inserts.push(entity);
     } else if (entity?.type === "line" && entity.dimensionKind === "angular") {
       const dimension = angularDimension(entity, dimensionLayer, annotationScale, dimensionDisplay);
@@ -482,14 +486,16 @@ export function writeModernDxf(entities, { profile, annotationScale, measurement
       while (assignedBlockNames.has(name.toUpperCase())) name = `${baseName} (${index++})`;
       const graphics = [];
       appendDxfEntityRecords(graphics, entity.parts, { ...options, extraLayers: customLayers });
-      if (!graphics.length) continue;
-      block = { name, graphics };
+      const hatches = entity.parts.filter(part => part.type === "hatch").map(entity => ({entity,layer:layerNames.get(entity.layer) || "0"}));
+      if (!graphics.length && !hatches.length) continue;
+      block = { name, graphics, hatches };
       assignedBlockNames.add(name.toUpperCase());
       customBlocks.set(key, block);
     }
     blockInstances.push({ entity, block, layer });
   }
-  const emittedLayers = new Set();
+  const emittedLayers = new Set(native.map(item => item.layer));
+  for (const block of customBlocks.values()) for (const {layer} of block.hatches) emittedLayers.add(layer);
   for (const { layer } of blockInstances) emittedLayers.add(layer);
   for (const primitives of [records, ...annotations.map((annotation) => annotation.records), ...[...customBlocks.values()].map(block => block.graphics)]) {
     for (let index = 0; index < primitives.length; index += 2) {
@@ -567,7 +573,8 @@ export function writeModernDxf(entities, { profile, annotationScale, measurement
   }
   for (const annotation of annotations) appendPrimitiveEntities(out, annotation.records, modelSpace.handle, nextHandle, annotation.trueColor);
   for (const { entity, layer } of native) {
-    if (entity.type === "text") appendNativeMText(out, entity, layer, modelSpace.handle, nextHandle());
+    if (entity.type === "hatch") appendNativeHatch(out, entity, layer, modelSpace.handle, nextHandle());
+    else if (entity.type === "text") appendNativeMText(out, entity, layer, modelSpace.handle, nextHandle());
     else appendNativeLeader(out, entity, layer, modelSpace.handle, nextHandle);
   }
   for (const dimension of dimensions) appendDimension(out, dimension, modelSpace.handle, nextHandle);

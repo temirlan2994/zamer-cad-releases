@@ -1,4 +1,5 @@
 const names = {
+  hatch: "Штриховка",
   line: "Линия",
   polyline: "Полилиния",
   arc: "Дуга",
@@ -57,6 +58,8 @@ export function historyActionLabel(action) {
       return `Изменение объектов · ${action.edits.length}`;
     case "annotation-batch":
       return `Изменение аннотаций · ${action.edits.length}`;
+    case "layer-style":
+      return "Оформление слоя";
     case "layer-assign":
       return "Перенос на слой";
     case "layer-remove":

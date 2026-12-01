@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual" />
     <title>Zamer CAD</title>
-    <link rel="stylesheet" href="./styles.css?v=329" />
+    <link rel="stylesheet" href="./styles.css?v=330" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -322,6 +322,12 @@
           </div>
           <p id="leaderInlineError" role="alert"></p>
         </form>
+        <div id="hatchControls" class="hatch-controls" hidden role="group" aria-label="Штриховка">
+          <button type="button" id="hatchPointMode" aria-pressed="true" title="Указать внутри области"><span data-line-icon="point"></span><small>Внутри</small></button>
+          <button type="button" id="hatchBoundaryMode" aria-pressed="false" title="Выбрать границы"><span data-line-icon="frame"></span><small>Границы</small></button>
+          <button type="button" id="hatchSettingsButton" title="Настроить штриховку" aria-label="Настроить штриховку"><span data-line-icon="hatch"></span><small>Рисунок</small></button>
+          <button type="button" id="hatchApplyBoundary" hidden aria-label="Применить штриховку"><span data-line-icon="check"></span></button>
+        </div>
         <div id="planAnnotationActions" class="plan-annotation-actions" hidden role="group" aria-label="Действия аннотации">
           <div id="planAnnotationModes" class="plan-annotation-row" role="group" aria-label="Форма контура">
             <button type="button" data-plan-mode="contour" aria-pressed="true" aria-label="Контур" title="Контур по точкам"></button>
@@ -392,7 +398,7 @@
           <p id="circleTangentError" role="status" hidden></p>
         </section>
         <div class="save-indicator" id="saveIndicator" role="status" aria-atomic="true" data-state="idle">Сохранение...</div>
-        <button class="spen-indicator" id="spenIndicator" type="button" title="Режим управления" aria-label="Режим управления" aria-haspopup="dialog" aria-controls="spenModeSheet" aria-expanded="false"><span data-line-icon="finger" aria-hidden="true"></span><small>Авто</small></button>
+        <button class="spen-indicator" id="spenIndicator" type="button" hidden title="Режим управления" aria-label="Режим управления" aria-haspopup="dialog" aria-controls="spenModeSheet" aria-expanded="false"><span data-line-icon="finger" aria-hidden="true"></span><small>Авто</small></button>
         <div class="draft-metric-labels metric-fields" id="draftMetricLabels" role="group" aria-label="Размеры на чертеже" hidden>
           <div class="draft-metric-pair">
             <div class="metric-field" id="draftLengthEditor" hidden>
@@ -451,6 +457,7 @@
           <button type="button" data-draw-tool="circle" aria-pressed="false"><span data-line-icon="circle" aria-hidden="true"></span><small>Круг</small></button>
           <button type="button" data-draw-tool="arc" aria-pressed="false"><span data-line-icon="arc" aria-hidden="true"></span><small>Дуга</small></button>
           <button type="button" data-draw-tool="rectangle" aria-pressed="false"><span data-line-icon="rectangle" aria-hidden="true"></span><small>Прямоуг.</small></button>
+          <button type="button" data-draw-tool="hatch" aria-pressed="false"><span data-line-icon="hatch" aria-hidden="true"></span><small>Штриховка</small></button>
           <button type="button" id="blockPaletteButton" aria-label="Блоки проекта" aria-haspopup="dialog" aria-controls="blockPaletteDialog"><span data-line-icon="block"></span><small>Блоки</small></button>
         </div>
       </section>
@@ -472,6 +479,19 @@
         <ul class="block-palette-grid" id="blockPaletteList" aria-label="Сохранённые блоки"></ul>
       </dialog>
 
+      <dialog class="survey-sheet hatch-settings-dialog" id="hatchSettingsDialog" aria-labelledby="hatchSettingsTitle">
+        <form novalidate>
+          <header class="sheet-head"><h2 id="hatchSettingsTitle">Штриховка</h2><button type="button" class="icon-button" id="closeHatchSettings" aria-label="Закрыть штриховку">×</button></header>
+          <div class="hatch-patterns" id="hatchPatterns" role="group" aria-label="Рисунок штриховки"></div>
+          <div class="hatch-fields"><label>Угол, °<input name="angle" type="text" inputmode="decimal" required /></label><label>Шаг, мм<input name="spacing" type="text" inputmode="decimal" required /></label></div>
+          <label class="hatch-opacity">Плотность <output id="hatchOpacityValue"></output><input name="opacity" type="range" min="5" max="100" step="5" /></label>
+          <div class="hatch-colors" id="hatchColors" role="group" aria-label="Цвет штриховки"></div>
+          <label class="hatch-checkbox"><input name="associative" type="checkbox" /> Следовать за границами</label>
+          <fieldset class="hatch-islands"><legend>Внутренние области</legend><label><input type="radio" name="islandStyle" value="0" checked /> Чередовать</label><label><input type="radio" name="islandStyle" value="1" /> Оставлять пустыми</label><label><input type="radio" name="islandStyle" value="2" /> Заполнить</label></fieldset>
+          <p id="hatchSettingsError" role="alert" hidden></p>
+          <button class="primary-button hatch-settings-apply" type="submit">Применить</button>
+        </form>
+      </dialog>
       <section class="bottom-sheet" id="layersSheet" hidden aria-labelledby="layersSheetTitle">
         <div class="sheet-handle"></div>
         <div class="sheet-head">
@@ -725,7 +745,7 @@
       </dialog>
     </main>
 
-    <script type="module" src="./app.js?v=347"></script>
+    <script type="module" src="./app.js?v=348"></script>
     <script>
       if (!(new URLSearchParams(window.location.search).get("apk") === "1") && "serviceWorker" in navigator) {
         window.addEventListener("load", function () {

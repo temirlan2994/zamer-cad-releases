@@ -19,7 +19,7 @@ export function normalizeSpenSettings(value) {
 }
 
 export function spenModeActive(settings, runtime) {
-  if (!settings) return false;
+  if (!settings || runtime?.docked) return false;
   return settings?.mode === "pen" || (settings?.mode !== "finger" && settings?.enabled !== false && runtime?.active === true);
 }
 
