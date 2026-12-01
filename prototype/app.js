@@ -11289,7 +11289,7 @@ function undoLineSegment() {
 
 function lineEditEntity(id, mode) {
   return state.entities.find((entity) => entity.id === id && isLayerVisible(entity.layer) && !isLayerLocked(entity.layer) && traceMatchesEditingContext(entity) &&
-    (mode === "mirror" ? editableFigure(entity, mode) || ["wall", "block"].includes(entity.type)
+    (mode === "mirror" ? editableFigure(entity, mode) || ["wall", "block", "hatch"].includes(entity.type)
       : figureCutActions.has(mode) ? editableFigure(entity, mode) : isDraftLine(entity) || (mode === "scale" && isReusableBlock(entity))));
 }
 
@@ -11763,7 +11763,7 @@ function previewLineEdit(replacements, message, added = [], association = "follo
     draw();
     return;
   }
-  const valid = piece => ["mirror", "scale"].includes(edit.mode) && piece.type === "block" ? isLinePoint(piece)
+  const valid = piece => piece.type === "hatch" && edit.mode === "mirror" ? validHatch(piece) : ["mirror", "scale"].includes(edit.mode) && piece.type === "block" ? isLinePoint(piece)
     : validFigurePiece(piece.type === "wall" && edit.mode === "mirror" ? { ...piece, type: "line" } : piece);
   if (changes.some(([, pieces]) => pieces.some(piece => !valid(piece))) || added.some(entity => !valid(entity))) {
     setLineEditHint("Результат выходит за диапазон координат");
@@ -17598,7 +17598,7 @@ const hatchSettings = bindHatchSettings({ colorForTheme: () => colors().line, on
   } else hatchCommand.settings = { ...hatchCommand.settings, ...options };
   draw();
 } });
-function selectedHatch() { const selected = selectedEntities(); return state.tool === "select" && selected.length === 1 && selected[0].type === "hatch" ? selected[0] : null; }
+function selectedHatch() { if (state.lineEdit || state.moveCommand || state.offsetCommand || state.actionPicking || state.copyPicking || state.drawing) return null; const selected = selectedEntities(); return state.tool === "select" && selected.length === 1 && selected[0].type === "hatch" ? selected[0] : null; }
 function syncHatchControls() {
   const active = state.tool === "hatch", editing = selectedHatch();
   hatchControls.hidden = (!active && !editing) || !drawToolMenu.hidden || snapMore.open;

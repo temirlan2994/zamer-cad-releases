@@ -216,6 +216,13 @@ module.exports = async function ({
     "ANSI31",
   );
   await page.locator("#redoButton").click();
+  await page.locator("#quickMirrorTool").click();
+  await page.locator('[data-mirror-axis="vertical"]').click();
+  await page.locator("#lineEditApply").click();
+  const mirrored = await backup("hatch-mirrored");
+  assert.equal(mirrored.entities.filter(e=>e.type === "hatch").length,2);
+  assert.equal(mirrored.entities.filter(e=>e.type === "hatch").at(-1).associative,false);
+  await page.locator("#undoButton").click();
   await page.locator("#escapeSelectButton").click();
   await page.locator("#figureToolButton").click();
   await page.locator('[data-draw-tool="hatch"]').click();
