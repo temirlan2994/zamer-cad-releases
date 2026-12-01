@@ -3658,7 +3658,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 #toolkitPdfSettings label:not(.export-photo-option) { display: grid; gap: 6px; min-width: 0; }
 #toolkitPdfSettings input:not([type="checkbox"]) { background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; color: var(--text); font: inherit; min-height: 44px; padding: 9px 10px; width: 100%; min-width: 0; }
 #toolkitPdfSettings .export-photo-option { min-height: 44px; align-items: center; }
-#exportScaleOpener { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font: inherit; min-height: 44px; padding: 10px 14px; cursor: pointer; }
 .project-card-meta { min-width: 0; width: 100%; }
 .project-card-meta > .project-card-location { flex-shrink: 1; max-width: 100%; }
 
@@ -3703,3 +3702,53 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .hatch-settings-apply { width: 100%; min-height: 48px; border-radius: 12px; color: var(--on-accent,#102131); background: var(--accent); border: 0; font-weight: 700; }
 
 .hatch-controls[data-editing="true"] { top: calc(var(--workspace-edit-panel-top) + 62px); }
+
+/* PDF workbench keeps the paper visible; controls have 44px touch targets. */
+#exportSheet.pdf-composer-open { position: fixed; inset: 8px 0; margin: 0 auto; width: min(calc(100vw - 16px),1100px); max-width: none; height: calc(var(--app-height,100dvh) - 16px); max-height: none; display: flex; flex-direction: column; padding: 10px; overflow: hidden; z-index: 70; border-radius: 18px; }
+.pdf-composer-open > .sheet-handle { display: none; }
+.pdf-composer-open > .sheet-head { flex: none; min-height: 42px; margin-bottom: 6px; }
+.pdf-composer-open #exportPdfSettings { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; }
+.pdf-composer-open #exportFormats[hidden],.pdf-composer-open #exportPdfSettings[hidden] { display: none; }
+.pdf-preview-area { position: relative; flex: 1; min-height: 160px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb,var(--muted) 14%,var(--surface-2)); }
+#pdfPreviewCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#pdfPreviewStatus { position: absolute; top: 12px; left: 12px; right: 12px; margin: 0; text-align: center; font-size: 13px; padding: 8px; background: var(--surface); color: var(--text); border-radius: 8px; }
+#pdfPreviewStatus:empty { display: none; }
+#pdfPreviewStatus[data-error="true"] { color: var(--error-text); }
+.pdf-page-navigation { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; white-space: nowrap; font-size: 12px; }
+.pdf-page-navigation button { border: 0; background: transparent; color: var(--text); width: 40px; height: 36px; font-size: 24px; }
+.pdf-page-navigation button:disabled { opacity: .35; }
+.pdf-control-toolbar { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; flex: none; }
+.pdf-control-toolbar button { min-width: 0; min-height: 48px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); display: grid; align-content: center; justify-items: center; gap: 3px; padding: 4px 2px; }
+.pdf-control-toolbar button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb,var(--accent) 12%,var(--surface)); }
+.pdf-control-toolbar .cad-icon { width: 22px; height: 22px; }
+.pdf-control-toolbar small { font-size: 10px; line-height: 1.1; text-align: center; overflow-wrap: normal; }
+.pdf-control-toolbar [hidden] { display: none; }
+.pdf-legacy-fields[hidden] { display: none; }
+.pdf-composer-open .export-file-actions { flex: none; display: flex; gap: 7px; }
+.pdf-composer-open #backExportFormats { flex: 0 0 auto; padding-inline: 12px; }
+.pdf-composer-open #confirmPdfExport { flex: 1; background: var(--accent); color: var(--on-accent); font-weight: 700; min-height: 44px; }
+.pdf-control-dialog { max-height: min(86dvh,calc(var(--app-height,100dvh) - var(--keyboard-inset,0px) - 20px)); overflow: auto; padding: 14px; }
+.pdf-control-body { display: grid; gap: 14px; }
+.pdf-control-body h3 { margin: 0 0 8px; font-size: 14px; }
+.pdf-choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+.pdf-choices button,.pdf-template-list button,.pdf-template-save button,.pdf-custom-scale button { min-height: 44px; padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); }
+.pdf-choices button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.pdf-control-body input { width: 100%; min-height: 44px; padding: 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); }
+.pdf-custom-scale,.pdf-template-save,.pdf-stamp-form { display: grid; gap: 10px; }
+.pdf-custom-scale label,.pdf-template-save label,.pdf-stamp-form label { display: grid; gap: 5px; font-size: 13px; }
+.pdf-template-list { display: grid; gap: 7px; }
+.pdf-template-list > div { display: grid; grid-template-columns: minmax(0,1fr) 44px; gap: 7px; }
+.pdf-template-list .cad-icon { width: 20px; height: 20px; }
+.pdf-control-body small { font-size: 12px; color: var(--muted); }
+#pdfMoreControls { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.pdf-window-controls { position: absolute; left: 88px; right: 8px; top: 8px; z-index: 30; display: flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--accent); border-radius: 12px; padding: 6px; font-size: 12px; }
+.pdf-window-controls[hidden] { display: none; }
+.pdf-window-controls button { min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: 9px; color: var(--text); background: var(--surface-2); font-size: 24px; }
+@media (min-width:700px) { .pdf-composer-open .pdf-control-toolbar { grid-template-columns: repeat(11,minmax(0,1fr)); } }
+
+.pdf-control-dialog > .sheet-head { position: sticky; top: -14px; z-index: 2; background: var(--surface); padding-block: 8px; }
+.pdf-preview-zoom { position: absolute; top: 8px; right: 8px; display: flex; gap: 3px; z-index: 2; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 2px; }
+.pdf-preview-zoom button { width: 36px; height: 36px; border: 0; border-radius: 7px; color: var(--text); background: transparent; font-size: 20px; }
+.pdf-preview-zoom .cad-icon { width: 20px; height: 20px; }
+#pdfPreviewCanvas { touch-action: none; }
+#pdfPreviewStatus { right: 126px; }

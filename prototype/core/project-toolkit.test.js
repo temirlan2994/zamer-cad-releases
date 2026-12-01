@@ -30,5 +30,5 @@ test("project search combines folder, favorites, client, site and floor", () => 
   assert.equal(filterOrganizedProjects(projects, { query: "старый" }).length, 1);
   assert.deepEqual(normalizeOrganization(null), { folder: "", client: "", floor: "", favorite: false });
   assert.equal(normalizeOrganization({ folder: "x".repeat(200) }).folder.length, 80);
-  assert.deepEqual(normalizePlotSettings({ paper: "A0", orientation: "other", tiled: "true" }), normalizePlotSettings());
+  assert.deepEqual(normalizePlotSettings({ paper: "A6", orientation: "other", tiled: "true" }), normalizePlotSettings());
 });

@@ -129,24 +129,8 @@ export function bindProjectToolkit(api) {
     finally { button.disabled = false; }
   };
 
-  const pdfRoot = document.createElement("div"); pdfRoot.id = "toolkitPdfSettings"; pdfRoot.className = "survey-form";
-  document.getElementById("exportPdfSettings").querySelector(".export-options").append(pdfRoot);
-  function plotChange(key, value) { state.plotSettings = { ...normalizePlotSettings(state.plotSettings), [key]: value }; api.markProjectDirty("plot-settings"); }
-  const paperLabel = document.createElement("strong"); paperLabel.textContent = "Лист"; pdfRoot.append(paperLabel);
-  const setPaper = choiceButtons(pdfRoot, "Размер листа", ["A4", "A3", "A2"].map(value => [value, value]), value => plotChange("paper", value));
-  const setOrientation = choiceButtons(pdfRoot, "Ориентация", [["auto", "Авто"], ["portrait", "Книжная"], ["landscape", "Альбомная"]], value => plotChange("orientation", value));
-  const fields = document.createElement("div"); fields.className = "survey-form";
-  fields.innerHTML = '<label class="export-photo-option"><input id="pdfTiled" type="checkbox"> Разбить на листы в выбранном масштабе</label><small class="toolkit-help">Перекрытие 10 мм. Для печати без изменения масштаба выберите 1:… и печатайте при 100 %.</small><label>Выполнил<input id="pdfDesigner" maxlength="80"></label><label>Номер чертежа<input id="pdfDrawingNumber" maxlength="40"></label>';
-  pdfRoot.append(fields);
-  for (const [id, key] of [["pdfTiled", "tiled"], ["pdfDesigner", "designer"], ["pdfDrawingNumber", "drawingNumber"]]) fields.querySelector(`#${id}`).onchange = event => plotChange(key, event.target.type === "checkbox" ? event.target.checked : event.target.value);
-  const syncPlot = () => {
-    const value = normalizePlotSettings(state.plotSettings); setPaper(value.paper); setOrientation(value.orientation);
-    fields.querySelector("#pdfTiled").checked = value.tiled; fields.querySelector("#pdfDesigner").value = value.designer; fields.querySelector("#pdfDrawingNumber").value = value.drawingNumber;
-  };
-  new MutationObserver(syncPlot).observe(document.getElementById("exportPdfSettings"), { attributes: true, attributeFilter: ["hidden"] }); syncPlot();
-  document.querySelector('#exportScale option[value="fit"]').textContent = "Вписать в лист";
   // Use the app's own picker instead of Android's native select window.
-  for (const id of ["exportScale", "projectPrintScale"]) {
+  for (const id of ["projectPrintScale"]) {
     const select = document.getElementById(id);
     const picker = sheet(shell, "Масштаб PDF", '<div class="toolkit-scale-options"></div>'); picker.id = `${id}Picker`;
     const opener = document.createElement("button"); opener.type = "button"; opener.className = "annotation-scale-opener"; opener.id = `${id}Opener`;

@@ -1,3 +1,4 @@
+import { PDF_PAPERS, normalizePlotWindow } from "./pdf-settings.js";
 import { hatchBounds } from "./hatching.js";
 import { dimensionStyleFor, dimensionArtworkStyleFor, dimensionMeasurementSettings, isStyledDimension } from "./dimension-style.js";
 import { createVectorPdf } from "./vector-pdf.js";
@@ -17,7 +18,7 @@ const A4 = { width: 210 * PT_PER_MM, height: 297 * PT_PER_MM };
 const MARGIN = 30;
 const PLOT_TOP = 106;
 const PLOT_BOTTOM = 114;
-const PLOT_INSET = 34;
+const PLOT_INSET = 6;
 const ink = "#1b2936";
 const muted = "#4c5968";
 const border = "#8c9aaa";
@@ -185,12 +186,10 @@ export function pdfPlotBounds(entities, textWidth = annotationTextWidth, scaleFa
   return combined;
 }
 
-function pagePlotArea(page) {
-  return {
-    x: MARGIN, y: PLOT_TOP,
-    width: page.width - MARGIN * 2,
-    height: page.height - PLOT_TOP - PLOT_BOTTOM,
-  };
+function pagePlotArea(page,options={}) {
+  const settings=normalizePlotSettings(options),mm=PT_PER_MM;
+  const left=settings.frame?20*mm:10*mm,right=settings.frame?5*mm:10*mm,top=settings.frame?5*mm:10*mm,bottom=settings.frame?5*mm:10*mm;
+  return {x:left,y:top,width:page.width-left-right,height:page.height-top-bottom-(settings.stamp?42*mm:0)};
 }
 
 function fitScale(area, width, height) {
@@ -198,8 +197,7 @@ function fitScale(area, width, height) {
 }
 
 function plotPaper(options) {
-  const sizes = { A4: [210, 297], A3: [297, 420], A2: [420, 594] };
-  const [width, height] = sizes[normalizePlotSettings(options).paper];
+  const [width, height] = PDF_PAPERS[normalizePlotSettings(options).paper];
   return { width: width * PT_PER_MM, height: height * PT_PER_MM };
 }
 
@@ -207,9 +205,9 @@ export function pdfPlotLayout(bounds, scaleMode = "fit", options = {}) {
   const plotWidth = Math.max(10, (bounds?.maxX ?? 1000) - (bounds?.minX ?? 0));
   const plotHeight = Math.max(10, (bounds?.maxY ?? 1000) - (bounds?.minY ?? 0));
   const portraitPage = plotPaper(options);
-  const portrait = pagePlotArea(portraitPage);
+  const portrait = pagePlotArea(portraitPage, options);
   const landscapePage = { width: portraitPage.height, height: portraitPage.width };
-  const landscape = pagePlotArea(landscapePage);
+  const landscape = pagePlotArea(landscapePage, options);
   const portraitScale = fitScale(portrait, plotWidth, plotHeight);
   const landscapeScale = fitScale(landscape, plotWidth, plotHeight);
   const orientation = normalizePlotSettings(options).orientation;
@@ -267,16 +265,26 @@ export function pdfPlotSheets(bounds, scaleMode = "fit", options = {}) {
   });
 }
 
-function titleBlock(ctx, page, project, details, options) {
-  const x = MARGIN, y = page.height - 81, width = page.width - MARGIN * 2;
-  ctx.strokeStyle = border; ctx.lineWidth = .55; ctx.strokeRect(x, y, width, 36);
-  ctx.beginPath(); ctx.moveTo(x + width / 2, y); ctx.lineTo(x + width / 2, y + 36); ctx.stroke();
-  const organization = project.organization || {};
-  ctx.fillStyle = ink; ctx.font = `8px ${fontFamily}`;
-  const left = [`Объект: ${details.site || project.survey?.site || project.name || "—"}`, `Заказчик: ${organization.client || "—"}`, `Этаж: ${organization.floor || "—"}`];
-  const right = [`Чертёж: ${options.drawingNumber || "—"}`, `Выполнил: ${options.designer || "—"}`, `Дата: ${details.visitDate || project.survey?.visitDate || "—"}`];
-  left.forEach((text, i) => ctx.fillText(text, x + 5, y + 10 + i * 10, width / 2 - 10));
-  right.forEach((text, i) => ctx.fillText(text, x + width / 2 + 5, y + 10 + i * 10, width / 2 - 10));
+export function paintPdfStamp(ctx,page,project,options,index,total,ratio) {
+  if(!options.stamp)return;
+  const margin=options.frame?5*PT_PER_MM:10*PT_PER_MM;
+  const left=options.frame?20*PT_PER_MM:10*PT_PER_MM;
+  const width=Math.min(180*PT_PER_MM,page.width-left-margin),height=40*PT_PER_MM,x=page.width-margin-width,y=page.height-margin-height;
+  ctx.save();ctx.strokeStyle=ink;ctx.fillStyle=ink;ctx.lineWidth=.55;ctx.strokeRect(x,y,width,height);
+  const col=width*.42;
+  for(const offset of [height*.36,height*.68]){ctx.beginPath();ctx.moveTo(x,y+offset);ctx.lineTo(x+width,y+offset);ctx.stroke();}
+  ctx.beginPath();ctx.moveTo(x+col,y+height*.36);ctx.lineTo(x+col,y+height);ctx.stroke();
+  const cell=(label,value,cx,cy,cw,ch)=>{
+    ctx.font=`7px ${fontFamily}`;ctx.fillStyle=muted;ctx.fillText(label,cx+5,cy+10,cw-10);
+    ctx.font=`10px ${fontFamily}`;ctx.fillStyle=ink;
+    const lines=wrapLine(ctx,value,cw-10).slice(0,Math.max(1,Math.floor((ch-14)/12)));lines.forEach((text,i)=>ctx.fillText(text,cx+5,cy+23+i*12,cw-10));
+  };
+  cell('Объект / наименование',[options.stampProject,options.stampTitle].filter(Boolean).join(' · '),x,y,width,height*.36);
+  cell('Организация / заказчик',[options.stampCompany,options.stampClient].filter(Boolean).join(' · '),x,y+height*.36,col,height*.32);
+  cell('Чертёж / этаж',[options.drawingNumber,options.stampFloor].filter(Boolean).join(' · '),x+col,y+height*.36,width-col,height*.32);
+  cell('Выполнил / проверил',[options.designer,options.stampChecker].filter(Boolean).join(' / '),x,y+height*.68,col,height*.32);
+  cell(`Лист ${index+1} / ${total} · 1:${mm.format(ratio)}`,options.stampDate,x+col,y+height*.68,width-col,height*.32);
+  ctx.restore();
 }
 
 export function pdfScaleBar(scale) {
@@ -455,6 +463,7 @@ export function pdfFromJpegPages(pages) {
 }
 
 export async function buildPlotPdf(project, entities, details, options, renderPlot) {
+  options={...options,...normalizePlotSettings(options)};
   entities = entities.map(entity => isStyledDimension(entity) ? { ...entity, dimensionStyle: dimensionStyleFor(entity, project.dimensionStyle) } : entity);
   const measurementSettings = normalizeMeasurementSettings(project.measurementSettings);
   const unit = projectUnit(measurementSettings).label;
@@ -464,7 +473,8 @@ export async function buildPlotPdf(project, entities, details, options, renderPl
     probe.font = `${weight} ${height}px Inter, Arial, sans-serif`;
     return lines.reduce((width, line) => Math.max(width, probe.measureText(line).width), height * 0.8);
   };
-  const bounds = pdfPlotBounds(entities, textWidth, project.annotationScale, measurementSettings);
+  const bounds = options.area === "window" ? normalizePlotWindow(options.window) : pdfPlotBounds(entities,textWidth,project.annotationScale,measurementSettings);
+  if(options.area === "window" && !bounds)throw new Error("Выделите участок чертежа рамкой");
   const anchors = planAnnotationAnchors(entities);
   const extents = entities.map(entity => ({ entity, bounds: entityPlotBounds(entity, textWidth, project.annotationScale, anchors, measurementSettings) }));
   const layouts = pdfPlotSheets(bounds, options.scale || measurementSettings.printScale, options);
@@ -473,34 +483,30 @@ export async function buildPlotPdf(project, entities, details, options, renderPl
   const revision = details.revision ?? project.revision ?? "—";
   const savedTime = Date.parse(project.savedAt);
   const generatedAt = sheetDate.format(Number.isFinite(savedTime) ? savedTime : Date.now());
-  const readings = tablePages(probe, details, project);
+  const readings = options.table ? tablePages(probe, details, project) : [];
   const photos = options.photos ? details.records.filter(({ photo }) => /^data:image\/(jpeg|png|webp);base64,/u.test(photo || "")) : [];
   const total = layouts.length + readings.length + Math.ceil(photos.length / 2);
   const pages = [];
   for (const layout of layouts) {
     const { page, area, view, ratio, fitted } = layout;
     const image = newPage(page, vector); const { ctx } = image;
-    pageHeader(ctx, page, title, room || "План обмера");
-    ctx.font = `10px ${fontFamily}`;
-    const subtitle = fitted ? `Вписано в лист · 1:${mm.format(ratio)}` : `Масштаб 1:${mm.format(ratio)}`;
-    const tile = layouts.length > 1 ? ` · ряд ${layout.row}/${layout.rows}, колонка ${layout.column}/${layout.columns} · перекрытие 10 мм` : "";
-    ctx.fillText(`${subtitle} · ${options.layerLabel} · ${entities.length} объектов${tile}`, MARGIN, 83, page.width - MARGIN * 2);
-    ctx.strokeStyle = border;
-    ctx.lineWidth = 0.55;
-    ctx.strokeRect(area.x, area.y, area.width, area.height);
+    if(options.frame) {
+      const frameLeft=20*PT_PER_MM,frameMargin=5*PT_PER_MM;
+      ctx.strokeStyle=ink;ctx.lineWidth=.55;ctx.strokeRect(frameLeft,frameMargin,page.width-frameLeft-frameMargin,page.height-frameMargin*2);
+    }
     if (bounds) {
       ctx.save();
       ctx.beginPath();
-      ctx.rect(area.x + PLOT_INSET, area.y + PLOT_INSET, area.width - PLOT_INSET * 2, area.height - PLOT_INSET * 2);
+      ctx.rect(area.x,area.y,area.width,area.height);
       ctx.clip();
-      const visible = layout.world ? extents.filter(({ entity, bounds }) => entity.type === "area" || entity.type === "elevation" || !bounds ||
-        bounds.maxX >= layout.world.minX && bounds.minX <= layout.world.maxX && bounds.maxY >= layout.world.minY && bounds.minY <= layout.world.maxY).map(({ entity }) => entity) : entities;
+      if(options.area === "window") {
+        ctx.beginPath();ctx.rect(bounds.minX*view.scale+view.panX,bounds.minY*view.scale+view.panY,(bounds.maxX-bounds.minX)*view.scale,(bounds.maxY-bounds.minY)*view.scale);ctx.clip();
+      }
+      const world = layout.world || (options.area === "window" ? bounds : null);
+      const visible = world ? extents.filter(({entity,bounds}) => entity.type === "area" || entity.type === "elevation" || !bounds ||
+        bounds.maxX >= world.minX && bounds.minX <= world.maxX && bounds.maxY >= world.minY && bounds.minY <= world.maxY).map(({entity})=>entity) : entities;
       renderPlot(ctx, view, visible, project.annotationScale, measurementSettings);
       ctx.restore();
-      drawScaleBar(ctx, MARGIN, page.height - 96, view.scale, measurementSettings);
-      ctx.textAlign = "right";
-      ctx.fillText("Для масштаба листа печатайте при 100 %", page.width - MARGIN, page.height - 94);
-      ctx.textAlign = "left";
     } else {
       ctx.textAlign = "center";
       ctx.fillText("На листе нет геометрии", page.width / 2, area.y + area.height / 2);
@@ -514,8 +520,7 @@ export async function buildPlotPdf(project, entities, details, options, renderPl
         ctx.beginPath(); ctx.moveTo(x + dx * 2, y); ctx.lineTo(x + dx * 10, y); ctx.moveTo(x, y + dy * 2); ctx.lineTo(x, y + dy * 10); ctx.stroke();
       }
     }
-    titleBlock(ctx, page, project, details, options);
-    pageFooter(ctx, page, pages.length + 1, total, revision, generatedAt, unit);
+    paintPdfStamp(ctx,page,project,options,pages.length,total,ratio);
     pages.push(await capturePage(image.canvas, page));
   }
   for (const lines of readings) {

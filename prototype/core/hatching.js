@@ -1,3 +1,4 @@
+import { hatchGraphSegments } from "./hatch-boundaries.js";
 import {
   arcGeometry,
   normalizeAnglePositive,
@@ -229,8 +230,8 @@ export function hatchBoundaryPaths(entity) {
     const arc = arcGeometry(entity.start, entity.through, entity.end);
     if (!arc) return [];
     const sweep = arc.counterClockwise
-      ? -normalizeAnglePositive(arc.startAngle - arc.endAngle)
-      : normalizeAnglePositive(arc.endAngle - arc.startAngle);
+      ? normalizeAnglePositive(arc.endAngle - arc.startAngle)
+      : -normalizeAnglePositive(arc.startAngle - arc.endAngle);
     return [
       {
         closed: false,
@@ -254,18 +255,7 @@ export function hatchBoundaryPaths(entity) {
 // Split intersections, then walk directed half-edges. Only bounded faces survive.
 // Limits make accidental whole-site selections predictable on a phone.
 export function hatchFaces(entities) {
-  const segments = [];
-  for (const entity of entities)
-    for (const path of hatchBoundaryPaths(entity)) {
-      for (let i = 0; i < path.points.length - (path.closed ? 0 : 1); i++) {
-        const a = path.points[i],
-          b = path.points[(i + 1) % path.points.length];
-        if (finitePoint(a) && finitePoint(b) && distance(a, b) > EPS)
-          segments.push({ a, b, id: entity.id, cuts: [0, 1] });
-      }
-    }
-  if (segments.length > MAX_EDGES)
-    throw new Error("Слишком много границ. Выберите объекты для штриховки.");
+  const segments = hatchGraphSegments(entities, MAX_EDGES);
   for (let i = 0; i < segments.length; i++)
     for (let j = i + 1; j < segments.length; j++) {
       const a = segments[i],
@@ -382,7 +372,15 @@ export function hatchRegionFromFaces(faces, point, { nearest = false } = {}) {
   let outer = faces.find((face) => pointInPolygon(point, face.points));
   if (!outer && nearest)
     outer = faces.reduce((best, face) => {
-      const d = Math.min(...face.points.map((p) => distance(point, p)));
+      const d = Math.min(
+        ...face.points.map((p, i) =>
+          pointToSegmentDistance(
+            point,
+            p,
+            face.points[(i + 1) % face.points.length],
+          ),
+        ),
+      );
       return !best || d < best.d ? { face, d } : best;
     }, null)?.face;
   if (!outer) return null;
@@ -425,22 +423,47 @@ export function syncHatchAssociations(entities) {
       !hatch.boundaryIds?.length
     )
       continue;
-    const sources = hatch.boundaryIds.map((id) => map.get(id));
-    if (sources.some((e) => !e)) continue;
-    const signature = JSON.stringify(sources.map((e) => hatchBoundaryPaths(e)));
-    if (associationCache.get(hatch) === signature) continue;
-    associationCache.set(hatch, signature);
+    const referenced = hatch.boundaryIds.map((id) => map.get(id));
+    if (referenced.some((entity) => !entity)) continue;
+    const hasDraft = referenced.some(
+      (entity) => !["area", "elevation"].includes(entity.type),
+    );
+    const sources =
+      hatch.boundaryMode !== "selected" && hasDraft
+        ? referenced.filter(
+            (entity) => !["area", "elevation"].includes(entity.type),
+          )
+        : referenced;
+    const paths = sources.map((e) => hatchBoundaryPaths(e)),
+      signature = JSON.stringify(paths),
+      previous = associationCache.get(hatch);
+    if (previous?.signature === signature) continue;
+    let translation = { x: 0, y: 0 };
+    const currentPoints = paths.flat(2).flatMap((path) => path.points),
+      oldPoints = previous?.points;
+    if (oldPoints?.length === currentPoints.length && oldPoints.length) {
+      const dx = currentPoints[0].x - oldPoints[0].x,
+        dy = currentPoints[0].y - oldPoints[0].y;
+      if (
+        currentPoints.every(
+          (p, i) =>
+            Math.hypot(p.x - oldPoints[i].x - dx, p.y - oldPoints[i].y - dy) <
+            EPS,
+        )
+      )
+        translation = { x: dx, y: dy };
+    }
+    associationCache.set(hatch, {
+      signature,
+      points: currentPoints.map((p) => ({ ...p })),
+    });
     try {
-      const old = hatchBounds(hatch),
-        faces = hatchFaces(sources);
+      const faces = hatchFaces(sources);
       if (!faces.length) continue;
-      const bounds = hatchBounds({
-        contours: faces.map((face) => face.points),
-      });
       const seed = hatch.seedPoint || hatch.contours[0][0];
       const shifted = {
-        x: seed.x + (bounds.minX + bounds.maxX - old.minX - old.maxX) / 2,
-        y: seed.y + (bounds.minY + bounds.maxY - old.minY - old.maxY) / 2,
+        x: seed.x + translation.x,
+        y: seed.y + translation.y,
       };
       const region =
         hatch.boundaryMode === "selected"
