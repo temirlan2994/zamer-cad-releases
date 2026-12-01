@@ -414,9 +414,13 @@ export function writeModernDxf(entities, { profile, annotationScale, measurement
   const builtInLayers = dxfLayers(options).concat(ANNOTATION_LAYERS.map((layer) => ({
     ...layer, name: profile === "revit" ? layer.revit : layer.key,
   }))).map((layer) => {
+    // Android and the web server load the shared legacy writer. Keep the
+    // architectural palette in Zamer's modern exporter, not in that writer.
+    const color = profile === "revit" ? layer.color :
+      ({ dimensions: 7, furniture: 8, measure: 7 }[layer.key] ?? layer.color);
     const style = layerStyles[layer.key];
     const hex = typeof style?.color === "string" && /^#[0-9a-f]{6}$/i.test(style.color) ? style.color.slice(1) : null;
-    return { ...layer, ...(hex ? { trueColor: Number.parseInt(hex, 16) } : {}),
+    return { ...layer, color, ...(hex ? { trueColor: Number.parseInt(hex, 16) } : {}),
       ...(Number.isFinite(style?.lineWeight) ? { lineWeight: Math.round(style.lineWeight * 100) } : {}) };
   });
   const customLayers = customDxfLayers(customLineLayers, builtInLayers, profile, layerStyles);

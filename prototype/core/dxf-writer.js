@@ -6,9 +6,9 @@ import { blockSegments } from "./blocks.js";
 
 const DEFAULT_LAYER_DEFS = [
   { key: "walls", name: "walls", color: 7 },
-  { key: "dimensions", name: "dimensions", color: 7 },
-  { key: "furniture", name: "furniture", color: 8 },
-  { key: "measure", name: "measure", color: 7 },
+  { key: "dimensions", name: "dimensions", color: 5 },
+  { key: "furniture", name: "furniture", color: 3 },
+  { key: "measure", name: "measure", color: 4 },
   { key: "axes", name: "axes", color: 1 },
 ];
 
