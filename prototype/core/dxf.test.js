@@ -4,7 +4,7 @@ import { buildDxf, buildRevitDxf, dxfLine, dxfCircle, dxfLinearDimension, dxfStr
 
 const countRecords = (dxf, type) => (dxf.match(new RegExp(`\\n0\\n${type}\\n`, "g")) || []).length;
 
-function entityRecords(dxf) {
+function entityRecords(dxf, targetSection = "ENTITIES") {
   const lines = dxf.split("\n");
   const entities = [];
   let current;
@@ -16,7 +16,7 @@ function entityRecords(dxf) {
       continue;
     }
     if (code === "0" && value === "ENDSEC") section = null;
-    if (section !== "ENTITIES") continue;
+    if (section !== targetSection) continue;
     if (code === "0") {
       current = { type: value, fields: new Map() };
       entities.push(current);
@@ -273,8 +273,8 @@ test("both profiles retain projected and aligned dimensions and their rendered v
   for (const build of [buildDxf, buildRevitDxf]) {
     const dxf = build([legacyProjected, aligned, vertical]);
     const name = build === buildDxf ? "dimensions" : "ZAMER_DIMENSIONS";
-    const layer = dxf.split("\n0\n").find(record => record.startsWith("LAYER\n") && record.includes(`\n2\n${name}\n`));
-    assert.ok(layer?.includes("\n62\n7\n"), "modern dimensions use neutral colors regardless of the shared legacy palette");
+    const layer = entityRecords(dxf, "TABLES").find(record => record.type === "LAYER" && record.fields.get("2")?.[0] === name);
+    assert.equal(Number(layer?.fields.get("62")?.[0]), 7, "modern dimensions use neutral colors regardless of the shared legacy palette");
     const dimensions = dimensionRecords(dxf);
     assert.equal(dimensions.length, 3);
     assert.equal(countRecords(dxf, "TEXT"), 3);
