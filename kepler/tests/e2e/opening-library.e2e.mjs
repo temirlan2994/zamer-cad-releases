@@ -102,7 +102,7 @@ describe('библиотека дверей и окон', () => {
     assert.equal(await page.isVisible('.library'), false, 'Esc закрывает библиотеку');
   });
 
-  it('«Окно»: свои категории, поиск «в пол», панорамное ставится с пресетом; повторный клик закрывает', async () => {
+  it('«Окно»: свои категории, поиск «в пол», панорамное ставится с пресетом; Esc закрывает', async () => {
     const { page } = app;
     await clickToolbarTool(page, 'windowToolBtn');
     assert.equal(await page.textContent('#openingsTitle'), 'Окна');
@@ -130,7 +130,7 @@ describe('библиотека дверей и окон', () => {
     await page.waitForFunction((n) => window.__kepler.state.project.openings.length > n, n0);
     const o = await page.evaluate(() => { const list = window.__kepler.state.project.openings; const x = list[list.length - 1]; return { kind: x.kind, type: x.type, width: x.width, sill: x.sill }; });
     assert.deepEqual(o, { kind: 'window', type: 'panoramic', width: 2400, sill: 100 });
-    await clickToolbarTool(page, 'windowToolBtn');
+    await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => window.__kepler.state.tool), null);
     assert.equal(await page.isVisible('.library'), false);
   });

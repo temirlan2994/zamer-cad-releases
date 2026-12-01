@@ -85,11 +85,8 @@
 #furnitureRoomList button:hover { border-color:var(--desk-accent); background:var(--desk-soft); }
 #objectCatalogTabs[data-section="furniture"] #objectSections button { flex-direction:row; justify-content:flex-start; gap:8px; padding-inline:10px; }
 .opening-menu-label { display:none; }
-@media (min-width:641px) {
-  #openingsToolFlyout { flex-direction:column; align-items:stretch; min-width:190px; }
-  #openingsToolFlyout > .tb-btn { display:flex; justify-content:flex-start; gap:10px; width:100%; min-height:44px; padding:8px 10px; }
-  #openingsToolFlyout .opening-menu-label { display:inline; font-size:13px; white-space:nowrap; }
-}
+.library-openings-chooser { flex:1; min-height:0; padding:12px; overflow-y:auto; }
+.library-openings-chooser .opening-choice, .library-openings-chooser .opening-choice:active { cursor:pointer; }
 .library :is(#furnitureItems, #openingItems) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;

@@ -1221,7 +1221,7 @@ body:is(.v3-walking, .v3-walk-choosing) :is(#selectionToolbar, #projectRoute, .l
   left: 50%;
   bottom: 44px;
   transform: translateX(-50%);
-  z-index: 40;
+  z-index: 80;
   padding: 8px 18px;
   border: none;
   border-radius: 999px;
@@ -1229,6 +1229,10 @@ body:is(.v3-walking, .v3-walk-choosing) :is(#selectionToolbar, #projectRoute, .l
   color: #fff;
   font-weight: 600;
   box-shadow: var(--shadow);
+}
+@media (min-width: 641px) {
+  /* Keep contour completion above the fixed project-stage palette. */
+  .draft-done { bottom: 96px; }
 }
 
 /* --- Этажи: переключатель в левом нижнем углу холста; слева — «Ландшафт» --- */

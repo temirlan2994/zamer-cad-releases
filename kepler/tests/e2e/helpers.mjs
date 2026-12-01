@@ -152,18 +152,27 @@ export async function openToolFamily(page, childId) {
   const family = TOOL_FAMILY_BY_CHILD[childId];
   const parentId = TOOL_FAMILY_PARENT[family];
   if (!family || !parentId) throw new Error(`Unknown toolbar family child: ${childId}`);
+  if(family==='openings') {
+    if(!await page.locator('#openingsChooser').isVisible())await page.click('#openingsGroupBtn');
+    await page.waitForSelector(`[data-opening-tool="${childId}"]`,{state:'visible'});
+    return;
+  }
   await page.hover(`#${parentId}`);
   await page.waitForSelector(`#${childId}`, { state: 'visible' });
 }
 
 export async function clickToolbarTool(page, childId) {
   await openToolFamily(page, childId);
-  await page.click(`#${childId}`);
+  await page.click(TOOL_FAMILY_BY_CHILD[childId]==='openings'?`[data-opening-tool="${childId}"]`:`#${childId}`);
 }
 
 export async function mobileSelectFamilyTool(page, family, childId) {
   if (TOOL_FAMILY_BY_CHILD[childId] !== family) throw new Error(`${childId} is not in ${family}`);
   await page.tap(`#mobileDraw [data-draw-family="${family}"]`);
+  if(family==='openings') {
+    await page.tap(`[data-opening-tool="${childId}"]`);
+    return;
+  }
   await page.waitForSelector(`#mobileToolFlyout [data-tool-child="${childId}"]`, { state: 'visible' });
   await page.tap(`#mobileToolFlyout [data-tool-child="${childId}"]`);
 }

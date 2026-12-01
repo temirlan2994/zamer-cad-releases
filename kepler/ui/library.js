@@ -17,6 +17,7 @@ import { bindFurnitureTouch } from './furniture-touch.js';
 import { renderToolstrip } from './toolstrip.js';
 import { cancelTool, startPlaceFurniture, startPlaceOpening, startPlaceRoom } from './tools.js';
 import { PROJECT_CHANGE_EVENT } from './store.js';
+import { closeSheets, isPhone, openLibrarySheet } from './mobile.js';
 
 let furnitureCat = 'seating';
 let furnitureRoom = null;
@@ -74,6 +75,7 @@ function chooseCategory(id) {
 }
 
 function chooseCatalogSection(section) {
+  if (section === 'openings') { showOpeningsChooser(); return; }
   if (section === 'furniture') { showFurnitureRooms(); return; }
   if (section === catalogSection()) return;
   if (section === 'window' || section === 'door') {
@@ -81,6 +83,14 @@ function chooseCatalogSection(section) {
     startPlaceOpening(section);
     return;
   }
+}
+
+export function showOpeningsChooser() {
+  if (state.tool) cancelTool();
+  state.libraryTab = 'openings';
+  state.libraryPinned = !isPhone();
+  if (isPhone()) openLibrarySheet();
+  applyLibraryTab();
 }
 
 export function showFurnitureRooms() {
@@ -103,8 +113,15 @@ function chooseFurnitureRoom(id) {
 }
 
 function bindCatalogNavigation() {
+  el('openingsChooser').addEventListener('keydown',event=>{
+    if(event.key!=='Escape')return;
+    event.preventDefault();event.stopPropagation();
+    state.libraryPinned=false;closeSheets();applyLibraryTab();
+    const target=isPhone()?el('mobileBar').querySelector('[data-sheet="draw"]'):el('openingsGroupBtn');
+    target?.focus({preventScroll:true});
+  });
   const sections = [
-    ['furniture', 'Мебель', 'seating'], ['door', 'Двери', 'door'], ['window', 'Окна', 'window'],
+    ['furniture', 'Мебель', 'seating'], ['openings', 'Проёмы', 'back'], ['door', 'Двери', 'door'], ['window', 'Окна', 'window'],
   ];
   for (const [id, title, icon] of sections) {
     const button = document.createElement('button');
@@ -114,6 +131,22 @@ function bindCatalogNavigation() {
     button.append(title);
     button.addEventListener('click', () => chooseCatalogSection(id));
     el('objectSections').append(button);
+  }
+  for (const [id,title,color] of [
+    ['doorToolBtn','Дверь','#e4a63d'], ['windowToolBtn','Окно','#4eb8cd'], ['slabOpeningToolBtn','Проём в перекрытии','#9470cc'],
+  ]) {
+    const button=document.createElement('button'); button.type='button';
+    button.className='room-card names-only opening-choice'; button.dataset.openingTool=id;
+    const dot=document.createElement('span'); dot.className='room-dot'; dot.style.setProperty('--dot',color); dot.setAttribute('aria-hidden','true');
+    const name=document.createElement('span'); name.className='room-card-name'; name.textContent=title;
+    button.append(dot,name);
+    button.addEventListener('click',event=>{
+      el(id).click();
+      if(isPhone() && id!=='slabOpeningToolBtn') openLibrarySheet();
+      applyLibraryTab();
+      if(event.detail===0 && id!=='slabOpeningToolBtn') el('openingCats').querySelector('button')?.focus({preventScroll:true});
+    });
+    el('openingChoices').append(button);
   }
   el('furnitureRoomBack').addEventListener('click', () => { showFurnitureRooms(); el('furnitureRoomList').querySelector('button')?.focus(); });
   const roomChoice = (id, title, color = 'var(--muted)') => {
@@ -243,6 +276,13 @@ export function syncLibraryOpen() {
   const stairsBar = el('stairsBar');
   if (stairsBar) stairsBar.hidden = true;
   const opening = plan && t?.kind === 'place-opening';
+  const chooser = plan && !t && state.libraryTab === 'openings';
+  el('openingsChooser').hidden = !chooser;
+  for (const button of el('openingChoices').children) {
+    const source=el(button.dataset.openingTool);
+    button.hidden=Boolean(source?.hidden);
+    button.disabled=!source || source.disabled;
+  }
   const entry = t?.kind === 'entry';
   el('entryLibraryBar').hidden = !entry;
   el('modelAddRoom').hidden = !model || opening || entry || state.libraryTab !== 'furniture';
@@ -262,6 +302,12 @@ export function syncLibraryOpen() {
   if (!plan) {
     refs.libraryTop.hidden = landscape; // «Ландшафт» — свой каталог (ui/landscape.js)
     refs.furnitureBar.hidden = true;
+    return;
+  }
+  if (chooser) {
+    refs.libraryTabs.hidden=true;
+    refs.libraryTop.hidden=true;
+    refs.furnitureBar.hidden=true;
     return;
   }
   if (opening) {
@@ -512,6 +558,7 @@ function renderFurnitureItems() {
 const svgIcon = (inner) => `<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 
 const CATEGORY_ICONS = {
+  back: svgIcon('<path d="M19 12H5m6-6-6 6 6 6"/>'),
   door: svgIcon('<path d="M4 20h16M6 20V4h11v16M9 19V7l5-1v13M12 13h.3"/>'),
   window: svgIcon('<rect x="4" y="4" width="16" height="15" rx="1"/><path d="M12 4v15M4 10h16M3 21h18"/>'),
   seating: svgIcon('<path d="M5 11V8.5A2.5 2.5 0 0 1 7.5 6h9A2.5 2.5 0 0 1 19 8.5V11"/><path d="M4 11.5A1.5 1.5 0 0 1 5.5 13v3h13v-3A1.5 1.5 0 0 1 20 11.5"/><path d="M6.5 16v2M17.5 16v2"/>'),
