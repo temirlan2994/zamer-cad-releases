@@ -6,7 +6,7 @@ import {createProject,createRoom,serializeProject} from '../../core/model.js';
 import {acquireEditLease,takeoverEditLease} from '../../core/edit-lease.js';
 import {saveVersion,saveDraft,loadDraft,loadVersion,userRoot} from '../../core/storage.js';
 
-test('Firestore storage: account isolation, takeover and stale offline replay', {skip:!process.env.FIRESTORE_EMULATOR_HOST}, async()=>{
+test('Firestore storage: account isolation, takeover and stale offline replay', {skip:!process.env.FIRESTORE_EMULATOR_HOST,timeout:120000}, async()=>{
   const require=createRequire(`${process.env.KEPLER_FIREBASE_TEST_ROOT || process.cwd()}/package.json`);
   const {initializeTestEnvironment,assertFails}=await import(require.resolve('@firebase/rules-unit-testing'));
   const {serverTimestamp,Timestamp}=await import(require.resolve('firebase/firestore'));
@@ -18,12 +18,17 @@ test('Firestore storage: account isolation, takeover and stale offline replay', 
   const a=adapter(aNative),b=adapter(bNative),root=userRoot('storage-owner'),pid='acceptance-project';
   const A={sessionId:'session-a',deviceId:'device-a',deviceName:'Device A'},B={sessionId:'session-b',deviceId:'device-b',deviceName:'Device B'};
   const fence=lease=>({sessionId:lease.sessionId,epoch:lease.epoch});
+  const step=async(name,promise)=>{
+    let timer;
+    try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(`Firestore storage: ${name} did not finish in 20 seconds`)),20000)})])}
+    finally{clearTimeout(timer)}
+  };
   try{
-    await env.clearFirestore();
+    await step('clear database',env.clearFirestore());
     const p=createProject('До передачи');p.rooms.push(createRoom('living',0,0,5000,4000));
-    const first=await acquireEditLease(a,root,pid,A);assert.equal(first.status,'acquired');
-    await saveVersion(a,root,serializeProject(p),{pid,editor:fence(first.lease)});
-    await saveDraft(a,root,serializeProject(p),{pid,editor:fence(first.lease)});
+    const first=await step('acquire first lease',acquireEditLease(a,root,pid,A));assert.equal(first.status,'acquired');
+    await step('save version',saveVersion(a,root,serializeProject(p),{pid,editor:fence(first.lease)}));
+    await step('save first draft',saveDraft(a,root,serializeProject(p),{pid,editor:fence(first.lease)}));
     await assertFails(foreign.doc(`${root}/${pid}`).get());
     await assertFails(foreign.doc(`${root}/${pid}/draft/current`).get());
     await assertFails(anonymous.doc(`${root}/${pid}`).get());
@@ -32,13 +37,13 @@ test('Firestore storage: account isolation, takeover and stale offline replay', 
     const old=(await aNative.doc(`${root}/${pid}/draft/current`).get()).data();
     await aNative.disableNetwork();
     const queued=aNative.doc(`${root}/${pid}/draft/current`).set(old).then(()=>null,error=>error);
-    const second=await takeoverEditLease(b,root,pid,B,{force:true});
+    const second=await step('takeover on second device',takeoverEditLease(b,root,pid,B,{force:true}));
     assert.equal(second.status,'acquired');assert.ok(second.lease.epoch>first.lease.epoch);
     p.name='После передачи';p.rooms[0].w=6200;
-    await saveDraft(b,root,serializeProject(p),{pid,editor:fence(second.lease)});
+    await step('save newer draft',saveDraft(b,root,serializeProject(p),{pid,editor:fence(second.lease)}));
     await aNative.enableNetwork();
-    assert.equal((await queued)?.code,'permission-denied','queued write is rejected by actual Firestore rules');
-    await assert.rejects(saveDraft(a,root,serializeProject(p),{pid,editor:fence(first.lease)}),e=>e.code==='edit-lease-lost');
+    assert.equal((await step('reject queued stale write',queued))?.code,'permission-denied','queued write is rejected by actual Firestore rules');
+    await assert.rejects(step('reject old device',saveDraft(a,root,serializeProject(p),{pid,editor:fence(first.lease)})),e=>e.code==='edit-lease-lost');
     const draft=await loadDraft(b,root,pid,{server:true});
     assert.equal(JSON.parse(draft.text).name,'После передачи');assert.equal(JSON.parse(draft.text).levels[0].rooms[0].w,6200);
     const version=await loadVersion(b,root,pid);assert.equal(JSON.parse(version.text).name,'До передачи','saved version survived takeover');
@@ -47,5 +52,5 @@ test('Firestore storage: account isolation, takeover and stale offline replay', 
     await saveVersion(own,otherRoot,serializeProject(createProject('Другой аккаунт')),{pid,editor:fence(otherLease.lease)});
     assert.equal(JSON.parse((await loadVersion(own,otherRoot,pid)).text).name,'Другой аккаунт');
     assert.equal(JSON.parse((await loadDraft(b,root,pid)).text).name,'После передачи');
-  }finally{await aNative.enableNetwork();await env.cleanup()}
+  }finally{await aNative.enableNetwork();await step('cleanup',env.cleanup())}
 });

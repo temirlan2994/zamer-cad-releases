@@ -223,7 +223,11 @@ body.workbench-enabled :is(#mobileCard,#mobileCat,#mobileDraw,#mobileToolFlyout)
 @media (max-width: 640px) {
   body.workbench-enabled { --card-h: 0px !important; }
 }
-.wb-field-error { display: block; font-size: 11px; color: var(--danger); margin-top: 4px; line-height: 1.4; }
+.wb-field-error { display: block; font-size: 11px; color: var(--wb-error-text, #b3261e); margin-top: 4px; line-height: 1.4; }
+:root[data-theme="dark"] body.workbench-enabled { --wb-error-text: #ffb4ab; }
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) body.workbench-enabled { --wb-error-text: #ffb4ab; }
+}
 body.workbench-enabled input[aria-invalid="true"] { border-color: var(--danger); }
 body.workbench-enabled #workbenchPanel > .library {
   visibility: visible; pointer-events: auto; transform: none; height: auto; max-height: none; overflow: hidden; transition: none;
