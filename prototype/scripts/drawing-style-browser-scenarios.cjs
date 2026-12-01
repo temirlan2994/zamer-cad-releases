@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 
-module.exports = async function drawingStyle({ page, home, backup, artifacts }) {
+module.exports = async function drawingStyle({ page, home, backup, download, artifacts }) {
   const previous = await backup('before-drawing-style');
   await home();
   const origin = 10000;
@@ -83,6 +83,9 @@ module.exports = async function drawingStyle({ page, home, backup, artifacts }) 
   assert.ok(pdf.startsWith('%PDF-'));
   assert.ok(!pdf.includes('/Subtype /Image'), 'walls, hatch, text and dimensions must remain vector');
   await page.locator('#closeExportButton').click();
+  const dxf = (await download('dxf', 'architectural.dxf')).toString('utf8');
+  const dimensionLayer = dxf.split('\n0\n').find(record => record.startsWith('LAYER\n') && record.includes('\n2\ndimensions\n'));
+  assert.ok(dimensionLayer?.includes('\n62\n7\n'), 'browser/shared writer must export neutral architectural dimensions');
   await home();
   await page.locator(`.project-card[data-project-id="${previous.projectId}"] .project-card-open`).click();
 };

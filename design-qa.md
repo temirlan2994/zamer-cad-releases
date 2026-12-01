@@ -81,3 +81,9 @@ Opened and inspected source and implementation together in the same images:
 
 [P3] Further changing toolbar density would be a separate interaction-design task.
 The selected drawing style is implemented without moving familiar controls.
+
+Release packaging follow-up: the web server and APK use the shared legacy DXF
+writer. The architectural palette is applied in Zamer’s modern exporter, with
+legacy shared colors retained for Kepler. The local legacy copy matches that
+shared file. Browser regression now verifies neutral dimension-layer color in
+the actual downloaded DXF, in addition to the rendered graphics.

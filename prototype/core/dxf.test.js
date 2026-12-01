@@ -261,7 +261,9 @@ test("linear dimensions export as extension lines, arrows, dimension line and te
   assert.ok(!records.includes("NaN"));
 });
 
-test("both profiles retain projected and aligned dimensions and their rendered values", () => {
+test("both profiles retain projected and aligned dimensions and their rendered values", async () => {
+  const { dxfLayers: sharedDxfLayers } = await import("../../shared/cad/dxf-writer.js");
+  assert.deepEqual(sharedDxfLayers().filter(layer => ["dimensions", "furniture", "measure"].includes(layer.key)).map(layer => layer.color), [5, 3, 4], "shared legacy palette remains unchanged for Kepler");
   const legacyProjected = {
     type: "line", layer: "dimensions", x1: 0, y1: 0, x2: 3000, y2: 4000,
     dimX1: 0, dimY1: -360, dimX2: 3000, dimY2: -360,
@@ -270,6 +272,9 @@ test("both profiles retain projected and aligned dimensions and their rendered v
   const vertical = { ...legacyProjected, measurementType: "linear", measurementAxis: "y", offset: 360 };
   for (const build of [buildDxf, buildRevitDxf]) {
     const dxf = build([legacyProjected, aligned, vertical]);
+    const name = build === buildDxf ? "dimensions" : "ZAMER_DIMENSIONS";
+    const layer = dxf.split("\n0\n").find(record => record.startsWith("LAYER\n") && record.includes(`\n2\n${name}\n`));
+    assert.ok(layer?.includes("\n62\n7\n"), "modern dimensions use neutral colors regardless of the shared legacy palette");
     const dimensions = dimensionRecords(dxf);
     assert.equal(dimensions.length, 3);
     assert.equal(countRecords(dxf, "TEXT"), 3);
