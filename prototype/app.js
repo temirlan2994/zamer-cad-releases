@@ -10563,9 +10563,14 @@ function setTool(tool) {
 }
 
 function syncSnapButtons() {
-  allSnapsButton.classList.toggle("active", !state.snapsMuted);
-  allSnapsButton.setAttribute("aria-pressed", String(!state.snapsMuted));
+  const enabled = !state.snapsMuted;
+  allSnapsButton.setAttribute("aria-checked", String(enabled));
   allSnapsButton.title = state.snapsMuted ? "Включить все выбранные привязки" : "Приостановить все привязки";
+  snapMore.dataset.enabled = String(enabled);
+  document.getElementById("snapMasterLabel").textContent = enabled ? "Привязки включены" : "Привязки выключены";
+  const label = `${enabled ? "Привязки включены" : "Привязки выключены"}. Открыть настройки`;
+  snapMoreSummary.setAttribute("aria-label", label);
+  snapMoreSummary.title = label;
   snaps.forEach((button) => {
     const mode = button.dataset.snap;
     button.classList.toggle("active", state.snaps.has(mode));

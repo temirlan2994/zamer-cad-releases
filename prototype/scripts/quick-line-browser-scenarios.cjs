@@ -9,7 +9,7 @@ module.exports = async function ({ page, home, backup, penTap, artifacts }) {
     const now = new Date().toISOString();
     const project = { version: 2, projectId: 'quick-lines', clientId: 'offline', name: 'Быстрое оформление',
       createdAt: now, savedAt: now, revision: 1, theme: 'light',
-      view: { scale: .1, panX: 90, panY: 120 }, snaps: [],
+      view: { scale: .1, panX: 90, panY: 120 }, snaps: ['end', 'mid', 'polar'],
       activeLineLayer: 'measure', customLineLayers: [{ id: 'line-layer-details', name: 'Детали', color: '#5b8a86' }],
       visibleLayers: ['measure', 'line-layer-details'], entities: [
         { id: 'one', type: 'line', layer: 'measure', x1: 0, y1: 500, x2: 2200, y2: 500 },
@@ -42,14 +42,40 @@ module.exports = async function ({ page, home, backup, penTap, artifacts }) {
   for (const theme of ['light', 'dark']) {
     if (await page.locator('.app-shell').getAttribute('data-theme') !== theme) await page.locator('#themeButton').click();
     assert.equal(await page.locator('.app-shell').getAttribute('data-theme'), theme);
-    for (const width of [360, 390, 768]) {
+    for (const width of [320, 360, 390, 768]) {
       await page.setViewportSize({ width, height: 844 });
-      for (const selector of ['#undoButton', '#redoButton', '#layersButton', '#lineStyleButton', '#allSnapsButton', '#snapMore > summary']) {
+      for (const selector of ['#undoButton', '#redoButton', '#layersButton', '#lineStyleButton', '#snapMore > summary']) {
         const box = await page.locator(selector).boundingBox();
         assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, `${selector} fits ${width}`);
         assert.ok(box.width >= 39 && box.height >= 39, `usable button target: ${selector} ${box.width}×${box.height}`);
       }
       assert.ok(await page.locator('.topbar-actions').evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+      assert.equal(await page.locator('.topbar-actions > #allSnapsButton').count(), 0, 'master switch is inside the menu');
+      assert.ok(await page.locator('#allSnapsButton').isHidden());
+      if (width === 360) {
+        await page.locator('#snapMore > summary').click();
+        assert.equal(await page.locator('#allSnapsButton').getAttribute('role'), 'switch');
+        assert.equal(await page.locator('#allSnapsButton').getAttribute('aria-checked'), 'true');
+        assert.notEqual(await page.locator('.snap-status-dot').evaluate(node => getComputedStyle(node).boxShadow), 'none');
+        await page.screenshot({ path: path.join(artifacts, `snap-menu-on-${theme}.png`) });
+        await page.locator('#allSnapsButton').click();
+        assert.equal(await page.locator('#snapMore').getAttribute('data-enabled'), 'false');
+        assert.ok((await page.locator('#snapMore > summary').getAttribute('aria-label')).includes('выключены'));
+        assert.equal(await page.locator('.snap-status-dot').evaluate(node => getComputedStyle(node).boxShadow), 'none');
+        assert.ok(await page.locator('.snap[data-snap]').evaluateAll(nodes => nodes.every(node => node.disabled)));
+        await page.screenshot({ path: path.join(artifacts, `snap-menu-off-${theme}.png`) });
+        assert.equal(await page.evaluate(script => eval(script), backScript), true);
+        assert.equal(await page.locator('#snapMore').evaluate(node => node.open), false);
+        assert.ok(await page.locator('#projectHome').isHidden(), 'Back closes snaps without leaving the drawing');
+        await page.locator('#snapMore > summary').click();
+        assert.equal(await page.locator('#allSnapsButton').getAttribute('aria-checked'), 'false');
+        await page.locator('#allSnapsButton').click();
+        assert.equal(await page.locator('#snapMore').getAttribute('data-enabled'), 'true');
+        for (const mode of ['end', 'mid', 'polar']) assert.equal(await page.locator(`[data-snap="${mode}"]`).getAttribute('aria-pressed'), 'true');
+        await page.locator('#allSnapsButton').press('Escape');
+        assert.equal(await page.locator('#snapMore').evaluate(node => node.open), false);
+      }
+
       assert.ok(await page.locator('#lineWeightButton').isHidden());
       await openStyleMenu();
       assert.equal(await page.locator('.line-style-actions button').count(), 3);
