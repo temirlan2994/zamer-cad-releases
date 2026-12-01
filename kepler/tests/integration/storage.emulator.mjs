@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
-import {createProject,createRoom,serializeProject} from '../../core/model.js';
+import {createProject,createRoom,serializeProject,deserializeProject} from '../../core/model.js';
 import {acquireEditLease,takeoverEditLease} from '../../core/edit-lease.js';
 import {saveVersion,saveDraft,loadDraft,loadVersion,userRoot} from '../../core/storage.js';
 
@@ -27,7 +27,7 @@ test('Firestore storage: account isolation, takeover and stale offline replay', 
     await step('clear database',env.clearFirestore());
     const p=createProject('До передачи');p.rooms.push(createRoom('living',0,0,5000,4000));
     const first=await step('acquire first lease',acquireEditLease(a,root,pid,A));assert.equal(first.status,'acquired');
-    await step('save version',saveVersion(a,root,serializeProject(p),{pid,editor:fence(first.lease)}));
+    const savedVersion=await step('save version',saveVersion(a,root,serializeProject(p),{pid,editor:fence(first.lease)}));
     await step('save first draft',saveDraft(a,root,serializeProject(p),{pid,editor:fence(first.lease)}));
     await assertFails(foreign.doc(`${root}/${pid}`).get());
     await assertFails(foreign.doc(`${root}/${pid}/draft/current`).get());
@@ -45,12 +45,16 @@ test('Firestore storage: account isolation, takeover and stale offline replay', 
     assert.equal((await step('reject queued stale write',queued))?.code,'permission-denied','queued write is rejected by actual Firestore rules');
     await assert.rejects(step('reject old device',saveDraft(a,root,serializeProject(p),{pid,editor:fence(first.lease)})),e=>e.code==='edit-lease-lost');
     const draft=await loadDraft(b,root,pid,{server:true});
-    assert.equal(JSON.parse(draft.text).name,'После передачи');assert.equal(JSON.parse(draft.text).levels[0].rooms[0].w,6200);
-    const version=await loadVersion(b,root,pid);assert.equal(JSON.parse(version.text).name,'До передачи','saved version survived takeover');
+    const restored=deserializeProject(draft.text);
+    assert.equal(restored.name,'После передачи');assert.equal(restored.rooms[0].w,6200);
+    const version=await loadVersion(b,root,pid,savedVersion.version.id);assert.equal(deserializeProject(version.text).name,'До передачи','saved version survived takeover');
     const own=adapter(foreign),otherRoot=userRoot('storage-other');
     const otherLease=await acquireEditLease(own,otherRoot,pid,A);
     await saveVersion(own,otherRoot,serializeProject(createProject('Другой аккаунт')),{pid,editor:fence(otherLease.lease)});
     assert.equal(JSON.parse((await loadVersion(own,otherRoot,pid)).text).name,'Другой аккаунт');
     assert.equal(JSON.parse((await loadDraft(b,root,pid)).text).name,'После передачи');
-  }finally{await aNative.enableNetwork();await step('cleanup',env.cleanup())}
+  }finally{
+    await step('terminate clients',Promise.all([aNative,bNative,foreign,anonymous].map(db=>db.terminate())));
+    await step('cleanup',env.cleanup());
+  }
 });
