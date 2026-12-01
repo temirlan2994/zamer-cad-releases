@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs/promises');
 
 module.exports = async function ({ page, home, backup, penTap, artifacts }) {
   const previous = await backup('before-quick-lines');
@@ -22,7 +23,14 @@ module.exports = async function ({ page, home, backup, penTap, artifacts }) {
   await page.reload({ waitUntil: 'networkidle' });
   await page.locator('.project-card[data-project-id="quick-lines"] .project-card-open').click();
   await page.locator('#projectHome').waitFor({ state: 'hidden' });
+  const activity = await fs.readFile(path.join(__dirname, '../../android-offline/app/src/main/java/com/zamercad/offline/MainActivity.java'), 'utf8');
+  const declaration = activity.match(/HANDLE_BACK_SCRIPT =([\s\S]*?);\n/)[1];
+  const backScript = [...declaration.matchAll(/"(?:[^"\\]|\\.)*"/g)].map(match => JSON.parse(match[0])).join('');
+  const openStyleMenu = async () => {
+    if (!await page.locator("#lineStyleMenu").evaluate(node => node.open)) await page.locator("#lineStyleButton").click();
+  };
   const choose = async (property, value) => {
+    await openStyleMenu();
     await page.locator(`#line${property[0].toUpperCase() + property.slice(1)}Button`).click();
     const section = property === 'weight' ? 'weight' : property === 'type' ? 'type' : 'color';
     assert.equal(await page.locator('#quickLineDialog [data-style-section]').count(), 1);
@@ -36,12 +44,16 @@ module.exports = async function ({ page, home, backup, penTap, artifacts }) {
     assert.equal(await page.locator('.app-shell').getAttribute('data-theme'), theme);
     for (const width of [360, 390, 768]) {
       await page.setViewportSize({ width, height: 844 });
-      for (const selector of ['#undoButton', '#redoButton', '#layersButton', '#lineWeightButton', '#lineTypeButton', '#lineColorButton', '#allSnapsButton', '#snapMore > summary']) {
+      for (const selector of ['#undoButton', '#redoButton', '#layersButton', '#lineStyleButton', '#allSnapsButton', '#snapMore > summary']) {
         const box = await page.locator(selector).boundingBox();
         assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, `${selector} fits ${width}`);
-        assert.ok(box.width >= 39 && box.height >= 39, 'usable button target');
+        assert.ok(box.width >= 39 && box.height >= 39, `usable button target: ${selector} ${box.width}×${box.height}`);
       }
       assert.ok(await page.locator('.topbar-actions').evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+      assert.ok(await page.locator('#lineWeightButton').isHidden());
+      await openStyleMenu();
+      assert.equal(await page.locator('.line-style-actions button').count(), 3);
+      if (width === 360) await page.screenshot({ path: path.join(artifacts, `combined-line-menu-${theme}.png`) });
       await page.locator('#lineWeightButton').click();
       const box = await page.locator('#quickLineDialog').boundingBox();
       assert.ok(box.x >= 0 && box.x + box.width <= width + 1 && box.height < 250);
@@ -68,8 +80,9 @@ module.exports = async function ({ page, home, backup, penTap, artifacts }) {
   await choose('type', 'dashed');
   await choose('color', '#4e79a7');
   await page.locator('#layersButton').click();
-  assert.equal(await page.locator('#quickLineDialog').getAttribute('data-property'), 'layer');
-  await page.locator('[data-quick-layer="line-layer-details"]').click();
+  assert.ok(await page.locator('#layersSheet').isVisible());
+  await page.locator('[data-line-layer="line-layer-details"]').click();
+  assert.ok(await page.locator('#layersSheet').isHidden());
   project = await backup('quick-line-properties');
   assert.deepEqual(project.entities[0], { id: 'one', type: 'line', layer: 'line-layer-details',
     x1: 0, y1: 500, x2: 2200, y2: 500, lineWeight: .7, lineType: 'dashed', color: '#4e79a7' });
@@ -80,6 +93,7 @@ module.exports = async function ({ page, home, backup, penTap, artifacts }) {
   await penTap(world(1100, 500));
   await penTap(world(1100, 1500));
   await page.waitForFunction(() => document.getElementById('lineWeightButton').title.includes('Выбрано: 2'));
+  await openStyleMenu();
   await page.locator('#lineWeightButton').click();
   assert.equal(await page.locator('#quickLineDialog [aria-pressed="true"]').count(), 0);
   await page.locator('#quickLineDialog [data-style-weight="0.35"]').click();
@@ -98,13 +112,29 @@ module.exports = async function ({ page, home, backup, penTap, artifacts }) {
   project = await backup('quick-lines-defaults');
   assert.deepEqual(project.entities, before);
   assert.deepEqual(project.lineDefaults, { color: '#ba6f68', lineWeight: .5, lineType: 'dotted' });
+  assert.equal(await page.locator('#currentLineSample').getAttribute('data-color'), '#ba6f68');
+  assert.equal(await page.locator('#currentLineSample').getAttribute('data-weight'), '0.5');
+  assert.equal(await page.locator('#currentLineSample').getAttribute('data-type'), 'dotted');
+  await page.screenshot({ path: path.join(artifacts, 'combined-style-overrides.png') });
   await page.locator('.tool[data-tool="line"]').click();
   if (await page.locator('#lineLengthEntryToggle').getAttribute('aria-pressed') === 'true') await page.locator('#lineLengthEntryToggle').click();
   await penTap(world(300, 2400));
+  await openStyleMenu();
+  assert.equal(await page.evaluate(script => eval(script), backScript), true);
+  assert.equal(await page.locator('#lineStyleMenu').evaluate(node => node.open), false);
+  assert.equal(await page.evaluate(() => window.zamerDebug.drawing()), true);
+  await page.locator('#layersButton').click();
+  assert.equal(await page.evaluate(script => eval(script), backScript), true);
+  assert.ok(await page.locator('#layersSheet').isHidden());
+  assert.equal(await page.evaluate(() => window.zamerDebug.drawing()), true);
+  await page.locator('#layersButton').click();
+  await page.locator('[data-line-layer="line-layer-details"]').click();
+  await openStyleMenu();
   await penTap(world(1700, 2400));
   await page.locator('#escapeSelectButton').click();
   project = await backup('quick-lines-new');
   const created = project.entities.find(entity => !['one', 'two'].includes(entity.id));
+  assert.equal(created?.layer, 'line-layer-details', 'layer can change during drawing without losing its first point or line defaults');
   assert.ok(created && created.lineWeight === .5 && created.lineType === 'dotted' && created.color === '#ba6f68');
   await home();
   await page.reload({ waitUntil: 'networkidle' });
@@ -113,12 +143,25 @@ module.exports = async function ({ page, home, backup, penTap, artifacts }) {
   assert.deepEqual(reloaded.entities, project.entities);
   assert.deepEqual(reloaded.lineDefaults, project.lineDefaults);
   await page.locator('#escapeSelectButton').click();
+  await page.locator('#layersButton').click();
+  await page.locator('[data-line-layer="line-layer-details"]').click();
   await choose('color', 'auto');
   await choose('weight', 'auto');
   await choose('type', 'auto');
   const reset = await backup('quick-lines-reset');
   assert.equal(reset.lineDefaults, undefined);
   assert.deepEqual(reset.entities, reloaded.entities, 'reset defaults must not change existing artwork');
+  assert.equal(await page.locator('#currentLineStyle').textContent(), 'По слою');
+  assert.equal(await page.locator('#currentLineSample').getAttribute('data-color'), '#5b8a86');
+  await page.locator('.tool[data-tool="line"]').click();
+  await penTap(world(500, 2100));
+  await penTap(world(1500, 2100));
+  await page.locator('#escapeSelectButton').click();
+  const byLayer = await backup('quick-lines-by-layer');
+  const last = byLayer.entities.at(-1);
+  assert.equal(byLayer.entities.length, reset.entities.length + 1);
+  assert.equal(last.layer, 'line-layer-details');
+  for (const key of ['color', 'lineWeight', 'lineType']) assert.equal(last[key], undefined);
   await home();
   await page.locator(`.project-card[data-project-id="${previous.projectId}"] .project-card-open`).click();
 };

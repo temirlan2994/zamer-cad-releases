@@ -66,6 +66,8 @@ public final class MainActivity extends Activity {
         "else{var event=new Event('cancel',{cancelable:true});if(dialog.dispatchEvent(event))dialog.close();}return true;}" +
         "var windowPick=document.getElementById('pdfWindowControls');" +
         "if(windowPick&&!windowPick.hidden){document.getElementById('pdfWindowCancel').click();return true;}" +
+        "var lineMenu=document.getElementById('lineStyleMenu');if(lineMenu&&lineMenu.open){lineMenu.open=false;return true;}" +
+        "var layers=document.getElementById('layersSheet');if(layers&&!layers.hidden){document.getElementById('closeLayersButton').click();return true;}" +
         "var exportSheet=document.getElementById('exportSheet');" +
         "if(exportSheet&&!exportSheet.hidden){document.getElementById('closeExportButton').click();return true;}" +
         "var home=document.getElementById('projectHome');" +

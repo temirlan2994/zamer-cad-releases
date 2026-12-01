@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual" />
     <title>Zamer CAD</title>
-    <link rel="stylesheet" href="./styles.css?v=332" />
+    <link rel="stylesheet" href="./styles.css?v=333" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -122,10 +122,15 @@
           <button class="icon-button" id="undoButton" type="button" title="Отмена" aria-label="Отмена"><span aria-hidden="true">↶</span><small class="top-tool-label" aria-hidden="true">Отмена</small></button>
           <button class="icon-button" id="redoButton" type="button" title="Повтор" aria-label="Повтор"><span aria-hidden="true">↷</span><small class="top-tool-label" aria-hidden="true">Повтор</small></button>
           <div class="quick-line-properties" role="group" aria-label="Слой и оформление линии">
-            <button class="icon-button" id="layersButton" type="button" title="Слои" aria-label="Слои" aria-haspopup="dialog"><span aria-hidden="true">▤</span><small class="top-tool-label" aria-hidden="true">Слои</small></button>
-            <button class="icon-button" id="lineWeightButton" data-quick-line-property="weight" type="button" aria-label="Вес линии" aria-haspopup="dialog"><span data-line-icon="weight" aria-hidden="true"></span><small class="top-tool-label" aria-hidden="true">Вес</small></button>
-            <button class="icon-button" id="lineTypeButton" data-quick-line-property="type" type="button" aria-label="Тип линии" aria-haspopup="dialog"><span data-line-icon="lineType" aria-hidden="true"></span><small class="top-tool-label" aria-hidden="true">Тип</small></button>
-            <button class="icon-button" id="lineColorButton" data-quick-line-property="color" type="button" aria-label="Цвет линии" aria-haspopup="dialog"><span data-line-icon="color" aria-hidden="true"></span><small class="top-tool-label" aria-hidden="true">Цвет</small></button>
+            <button id="layersButton" class="layer-switch-button" type="button" title="Слои" aria-label="Слои" aria-controls="layersSheet" aria-expanded="false"><span data-line-icon="layers" aria-hidden="true"></span><span class="current-layer-label"><small>Слой</small><strong id="currentLayerName">Черновые</strong></span></button>
+            <details class="line-style-dropdown" id="lineStyleMenu">
+              <summary id="lineStyleButton" aria-label="Оформление линии"><svg class="line-style-sample" id="currentLineSample" viewBox="0 0 120 16" preserveAspectRatio="none" aria-hidden="true"><path d="M3 8h114" vector-effect="non-scaling-stroke" /></svg><small id="currentLineStyle">По слою</small></summary>
+              <div class="line-style-actions" role="group" aria-label="Оформление линии">
+                <button id="lineWeightButton" data-quick-line-property="weight" type="button" aria-label="Вес линии" aria-haspopup="dialog"><span data-line-icon="weight" aria-hidden="true"></span><small>Вес</small></button>
+                <button id="lineTypeButton" data-quick-line-property="type" type="button" aria-label="Тип линии" aria-haspopup="dialog"><span data-line-icon="lineType" aria-hidden="true"></span><small>Тип</small></button>
+                <button id="lineColorButton" data-quick-line-property="color" type="button" aria-label="Цвет линии" aria-haspopup="dialog"><span data-line-icon="color" aria-hidden="true"></span><small>Цвет</small></button>
+              </div>
+            </details>
           </div>
           <button class="snap icon-snap active" id="allSnapsButton" type="button" title="Все привязки" aria-label="Все привязки" aria-pressed="true"><span data-snap-symbol="all" aria-hidden="true"></span><small class="top-tool-label" aria-hidden="true">Вкл/выкл</small></button>
           <details class="snap-more" id="snapMore">
@@ -505,18 +510,12 @@
       </dialog>
       <section class="bottom-sheet" id="layersSheet" hidden aria-labelledby="layersSheetTitle">
         <div class="sheet-handle"></div>
-        <div class="sheet-head">
+        <div class="sheet-head layers-sheet-head">
           <h2 id="layersSheetTitle">Слои</h2>
+          <button class="add-line-layer" id="addLineLayerButton" type="button" aria-label="Новый слой. Добавить слой для линий"><span data-line-icon="plus" aria-hidden="true">+</span> Новый</button>
           <button class="icon-button" id="closeLayersButton" type="button" aria-label="Закрыть слои">×</button>
         </div>
-        <button class="add-line-layer" id="addLineLayerButton" type="button" aria-label="Новый слой. Добавить слой для линий">
-          <span data-line-icon="plus" aria-hidden="true">+</span> Новый слой
-        </button>
-        <div class="active-layer-style" id="activeLayerStyle" role="group" aria-label="Оформление активного слоя">
-          <button type="button" data-active-layer-action="color"><span data-line-icon="color" aria-hidden="true"></span><small>Цвет</small></button>
-          <button type="button" data-active-layer-action="weight"><span data-line-icon="weight" aria-hidden="true"></span><small>Вес</small></button>
-          <button type="button" data-active-layer-action="type"><span data-line-icon="lineType" aria-hidden="true"></span><small>Тип</small></button>
-        </div>
+        <p id="layerListContext" class="layer-list-context"></p>
         <div class="layer-list" id="layerList"></div>
       </section>
       <dialog class="project-action-menu" id="layerActionsDialog" aria-labelledby="layerActionsTitle">
@@ -773,7 +772,7 @@
       </dialog>
     </main>
 
-    <script type="module" src="./app.js?v=350"></script>
+    <script type="module" src="./app.js?v=351"></script>
     <script>
       if (!(new URLSearchParams(window.location.search).get("apk") === "1") && "serviceWorker" in navigator) {
         window.addEventListener("load", function () {
