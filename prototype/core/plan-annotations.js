@@ -366,7 +366,8 @@ export function planZoneLabelLines(entity, geometry, measurementSettings) {
     ? formatProjectArea(geometry.areaM2, measurementSettings)
     : `Z ${formatProjectElevation(entity.height, measurementSettings)}`;
   const label = typeof entity.label === "string" ? entity.label.trim() : "";
-  return label ? [value, ...annotationTextLines(label)] : [value];
+  if (!label) return [value];
+  return entity.type === "area" ? [...annotationTextLines(label), value] : [value, ...annotationTextLines(label)];
 }
 
 export function planZoneLabelRing(geometry, anchor) {

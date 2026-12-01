@@ -1,4 +1,4 @@
-import { dimensionStyleFor, dimensionMeasurementSettings, isStyledDimension } from "./dimension-style.js";
+import { dimensionStyleFor, dimensionArtworkStyleFor, dimensionMeasurementSettings, isStyledDimension } from "./dimension-style.js";
 import { createVectorPdf } from "./vector-pdf.js";
 import { normalizePlotSettings } from "./project-toolkit.js";
 import { ANNOTATION_LINE_SPACING, annotationTextLines, annotationTextWidth, leaderAppearance, leaderElbowPoint, leaderFrameSize, leaderPlanPath, leaderTextHeight, textBlockLayout } from "./annotation-text.js";
@@ -71,7 +71,7 @@ function arrowPoints(point, ux, uy, size, style) {
 }
 
 function dimensionPlotBounds(entity, textWidth, scaleFactor, measurementSettings) {
-  const style = dimensionStyleFor(entity);
+  const style = dimensionArtworkStyleFor(entity);
   measurementSettings = dimensionMeasurementSettings(measurementSettings, style);
   if (entity.dimensionKind === "angular") {
     const geometry = angularDimensionGeometry(entity);

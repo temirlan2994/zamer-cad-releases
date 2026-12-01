@@ -97,6 +97,7 @@ async function main() {
     await page.locator('#closeExportButton').click(); project=await backup('pdf-options'); assert.equal(project.plotSettings.paper,'A3'); assert.equal(project.plotSettings.tiled,true); assert.equal(project.plotSettings.designer,'Автор');
     await home(); await page.reload(); await page.locator('.project-card[data-project-id="inspection"] .project-card-open').click(); project=await backup('reloaded'); assert.equal(project.plotSettings.drawingNumber,'М-1'); assert.equal(project.plotSettings.orientation,'portrait');
     await require('./workflow-browser-scenarios.cjs')({page,home,backup,download,penTap,artifacts});
+    await require('./drawing-style-browser-scenarios.cjs')({page,home,backup,artifacts});
     // Phone and desktop layouts keep modal controls inside the viewport in both themes.
     for (const theme of ['light','dark']) {
     await page.locator('#themeButton').click();

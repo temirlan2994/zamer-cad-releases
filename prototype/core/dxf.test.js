@@ -277,12 +277,12 @@ test("both profiles retain projected and aligned dimensions and their rendered v
       const { fields, subclasses } = dimensions[index];
       assert.equal(fields.get("70"), type);
       assert.equal(Number(fields.get("42")), length);
-      assert.equal(fields.get("1"), "<> мм");
+      assert.equal(fields.get("1"), "<>");
       assert.ok(Math.abs(Number(fields.get("50")) - rotation) < 1e-8);
       assert.ok(subclasses.includes("AcDbAlignedDimension"));
       assert.equal(subclasses.includes("AcDbRotatedDimension"), type === "32");
     }
-    for (const label of ["3000 мм", "5000 мм", "4000 мм"]) assert.ok(dxf.includes(`\n1\n${label}\n`));
+    for (const label of ["3000", "5000", "4000"]) assert.ok(dxf.includes(`\n1\n${label}\n`));
   }
 });
 
@@ -419,7 +419,7 @@ test("zones export closed editable XY contours and native labels on separate col
       assert.deepEqual(contour.fields.get("20"), ["300", "300", "-1700", "-1700"]);
       assert.equal(Number(contour.fields.get("38")?.[0] ?? 0), 0);
     }
-    assert.deepEqual(area.slice(1).map(({ fields }) => fields.get("1")[0]), ["8 м²", "Зона кухни"]);
+    assert.deepEqual(area.slice(1).map(({ fields }) => fields.get("1")[0]), ["Зона кухни", "8 м²"]);
     assert.deepEqual(elevation[1].fields.get("1"), ["Z -150 мм"]);
     assert.equal(Number(elevation[1].fields.get("30")[0]), 0);
     for (const { fields } of elevation) assert.equal(Number(fields.get("420")[0]), 0x9a5b17);
@@ -457,9 +457,9 @@ test("native dimension geometry stays in mm, using project length and angle prec
     const dxf = build(entities, { measurementSettings: { unit: "m", precision: 3, anglePrecision: 1 } });
     const dimensions = dimensionRecords(dxf);
     assert.equal(dimensions[0].fields.get("42"), "1234");
-    assert.equal(dimensions[0].fields.get("1"), "<> м");
+    assert.equal(dimensions[0].fields.get("1"), "<>");
     assert.equal(dimensions[1].fields.get("1"), "<>°");
-    assert.match(dxf, /\n1\n1,234 м\n/);
+    assert.match(dxf, /\n1\n1,234\n/);
     assert.match(dxf, /\n1\n32,5°\n/);
     assert.match(dxf, /\n\$INSUNITS\n70\n4\n/);
     assert.match(dxf, /\n144\n0\.001\n179\n1\n271\n3\n/);
@@ -474,7 +474,7 @@ test("CAD annotation scale changes automatic label height and preserves entered 
   for (const build of [buildDxf, buildRevitDxf]) {
     const small = build(fixture, { annotationScale: 0.85 });
     const large = build(fixture, { annotationScale: 1.3 });
-    for (const label of ["2400 мм", "Z +2700 мм"]) {
+    for (const label of ["2400", "Z +2700 мм"]) {
       assert.match(small, new RegExp(`\\n40\\n120\\n1\\n${label.replace("+", "\\+")}\\n`));
       assert.match(large, new RegExp(`\\n40\\n183\\.529\\n1\\n${label.replace("+", "\\+")}\\n`));
     }

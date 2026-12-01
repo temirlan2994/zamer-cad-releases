@@ -1,115 +1,83 @@
-# Design QA
+# Architectural drawing style — QA
 
 final result: passed
 
-## Scope
+## Scope and selected reference
 
-Interactive mobile CAD prototype for Zamer CAD at `http://127.0.0.1:4187`.
+The selected second Image Gen screen, “Архитектурный лист”, is the visual target
+for the **drawing graphics** of Zamer CAD. The user explicitly kept both themes.
+Existing tool positions, compact numeric entry and project controls are retained;
+this is not a recreation of the illustrative mock's navigation.
 
-## Checked
+Source: `/workspace/generated_images/exec-1738d439-5779-45d6-b834-339cfd7482eb.png`
+(852 × 1846 px). Normalized source: `/tmp/zamer-architectural-artifacts/reference-390x844.png`.
+Browser captures: `docs/design/architectural-light.png` and
+`docs/design/architectural-dark.png`, both 390 × 844 px, viewport 390 × 844 CSS px,
+deviceScaleFactor 1. Source was downsampled to that density for comparison.
 
-- Mobile viewport `390 x 844`.
-- App shell fits the viewport without page scroll.
-- Canvas loads and renders the floor plan.
-- Active tool defaults to `Линия`.
-- Fixed center cursor is visible over the canvas.
-- Dragging the canvas pans the plan under the center cursor.
-- A short canvas tap sets the first point at the center cursor.
-- Moving the plan after the first point updates dynamic segment length/angle.
-- A second short canvas tap commits the segment.
-- Dynamic line input appears directly on the active segment.
-- Drag test updated values to `1650 мм` and `0°`.
-- Center-cursor test updated values to `1050 мм` and `0°`, then committed a new line.
-- Free-angle test produced `1275 мм` and `11°`, confirming drawing is not locked to 90 degrees.
-- Polar tracking test produced `1485 мм` and `315°`, confirming 45-degree trajectory magnetism.
-- Top snap row contains `Сетка`, `Конец`, `Середина`, and trajectory `↗` controls.
-- Top trajectory snap icon `↗` toggles polar tracking on/off.
-- Automatic wall dimension labels render on the dimensions layer.
-- Layer manager opens, lists 4 layers, and hiding `Мебель` changes visible objects from 13 to 10.
-- Export sheet opens with PDF, DXF, DWG, and IFC options.
-- DXF export action runs from the export sheet without console errors.
-- Bottom always-visible furniture strip was removed from the command panel.
-- Left `Мебель` tool opens a furniture library bottom sheet.
-- Furniture sheet shows top tabs, side categories, and size cards.
-- Furniture sheet supports three positions: collapsed tabs-only, half-open library, and full-open library.
-- Tapping the sheet handle cycles half -> full -> collapsed -> half.
-- Dragging the sheet handle snaps to the nearest of the three furniture sheet positions.
-- Furniture cards now use local MIT-licensed SVG floor plan symbols instead of temporary CSS thumbnails.
-- Furniture canvas blocks now render from the same SVG symbol set when assets are loaded, with vector fallbacks.
-- Furniture library categories now update per tab: furniture, doors, windows, kitchen, bath, and decor all show relevant categories and non-empty cards.
-- Furniture mode hides the center cursor and keeps the furniture library open.
-- Canvas now tracks multiple active pointers and supports two-finger pinch zoom around the midpoint between fingers.
-- Pinch zoom suppresses accidental tap/line commits after the gesture ends.
-- Desktop in-app browser loaded `app.js?v=23` with no console errors; final multi-touch feel should be checked on the phone because the desktop test surface cannot emit real two-finger touch events.
-- Mobile keyboard handling now freezes the CAD app height and uses `visualViewport`/keyboard inset only to lift the bottom command inputs, so the drawing workspace is not pushed upward when the numeric keyboard opens.
-- Viewport meta includes `interactive-widget=overlays-content` for Android Chrome keyboard overlay behavior.
-- Public Cloudflare URL returned `app.js?v=24`, `styles.css?v=23`, and the keyboard viewport flag.
-- Dimension entities now render as real dimension lines with extension lines, arrowheads on both ends, and a centered millimeter value label instead of a plain line.
-- Active dimension placement preview uses the same arrow-and-label geometry while drawing.
-- Tapping existing furniture on the plan selects it directly in furniture mode.
-- Dragging a furniture card from the bottom library onto the visible plan inserts and selects that block.
-- Top-right properties panel was removed; length/angle remain on the active segment.
-- Canvas stats pill (`13 объектов`, `13 видно`, `тайлы`) was removed from the drawing surface.
-- Topbar places undo and redo buttons next to each other.
-- Active segment now shows a CAD-style angle arc from the horizontal baseline at the start point to the current line direction.
-- Angle arc test produced `890 mm` and `142 deg`, with the degree label placed on the arc.
-- Angle arc now uses the nearest adjacent wall/line as its baseline; test produced `45 deg` from the nearby wall.
-- Wall rendering now draws joined wall shells and cores in layer passes, so connected corners read as one clean Revit-style joint.
-- Select mode hides the center cursor so objects can be selected directly by touch.
-- Select mode drag test moved a furniture block by finger while keeping empty-space pan behavior available.
-- Dimension mode keeps the center cursor visible, auto-enables endpoint/corner snap, and shows a blue snap marker on nearby object corners.
-- Dimension snap test created a `5200 mm` dimension from two snapped wall corners.
-- `Линия` now creates one standalone segment and stops after the second point instead of continuing like a polyline.
-- Status hint chip now sits at the top of the canvas after the first tap, leaving the bottom command panel clear.
-- Bottom command row no longer shows `Точка` or `OK`; drawing commits with short canvas taps.
-- Snap and grid controls moved to the top row.
-- Bottom command panel with `Длина` and `Угол` was removed.
-- Active line/wall preview now shows editable length and angle fields directly on the segment/angle arc.
-- Pressing Enter or leaving the inline length/angle field applies the typed value and locks the endpoint until the segment is committed.
-- Local server returned `styles.css?v=24` and `app.js?v=27`; browser test confirmed no `.command-panel` node and visible inline editors while drawing.
-- Inline length/angle labels now avoid overlapping each other; angle label shifts away from the length label when their boxes intersect.
-- Inline label border is hidden by default and only appears on focus, so the numbers read like CAD annotation instead of permanent form fields.
-- Local server returned `styles.css?v=25` and `app.js?v=28`; JavaScript syntax passes bundled Node check.
-- Light theme is active by default.
-- Furniture library is visible in the bottom panel.
-- DXF export button runs without console errors and updates export status.
-- JavaScript syntax passes `node --check`.
-- Server returns `200` for `index.html`, `styles.css`, and `app.js`.
+State: the same rectangular kitchen, 3600 × 4800, window, door swing,
+900/2700 dimension chain, room name and 17,28 м² area, and wall leader.
+The fixture uses the application's existing annotation-scale preset (1:250);
+the mock's illustrative 1:50 header is not used to change measurement settings.
+The drawings are live editable model entities, not decorative raster assets.
 
-## Evidence
+## Paired visual comparison
 
-- `prototype/screenshot-initial.png`
-- `prototype/screenshot-drawing.png`
-- `prototype/screenshot-final.png`
-- `prototype/screenshot-upgraded.png`
-- `prototype/screenshot-center-cursor.png`
-- `prototype/screenshot-polar-tracking.png`
-- `prototype/screenshot-furniture-sheet-clean.png`
-- `prototype/screenshot-furniture-sheet-peek.png`
-- `prototype/screenshot-furniture-sheet-half.png`
-- `prototype/screenshot-furniture-sheet-full.png`
-- `prototype/screenshot-furniture-svg-library-final.png`
-- `prototype/screenshot-furniture-selected.png`
-- `prototype/screenshot-no-properties-panel.png`
-- `prototype/screenshot-no-stats.png`
-- `prototype/screenshot-topbar-undo-redo.png`
-- `prototype/screenshot-single-line-mode.png`
-- `prototype/screenshot-angle-arc.png`
-- `prototype/screenshot-angle-from-nearest-line.png`
-- `prototype/screenshot-wall-joins-v13.png`
-- `prototype/screenshot-select-no-cursor-final.png`
-- `prototype/screenshot-select-drag-object.png`
-- `prototype/screenshot-line-cursor-visible-after-select.png`
-- `prototype/screenshot-dimension-tool-cursor.png`
-- `prototype/screenshot-dimension-snap-corner.png`
-- `prototype/screenshot-dimension-created-snap.png`
-- `prototype/screenshot-status-top.png`
-- `prototype/screenshot-no-point-ok-buttons.png`
-- `prototype/screenshot-top-snaps.png`
-- `prototype/screenshot-furniture-drag-drop.png`
+Opened and inspected source and implementation together in the same images:
 
-## Follow-Up Polish
+- Full views: `/tmp/zamer-architectural-artifacts/comparison-full.png`.
+- Focused drawing comparison: `/tmp/zamer-architectural-artifacts/comparison-drawing.png`.
+  The source crop (0,180)-(390,620) and implementation crops (0,231)-(390,671)
+  align the plan region below the different retained app controls.
+- Export: `/tmp/zamer-architectural-artifacts/architectural-pdf.png`, rendered
+  from the actual downloaded `architectural.pdf` and visually inspected.
 
-- Replace temporary text glyph icons with a proper icon set in the APK implementation.
-- Add a real export picker for PDF, DXF, DWG, and later IFC.
-- Move CAD core into shared modules before porting to Flutter/Kotlin.
+## Comparison history and resolved findings
+
+1. Initial paired captures are retained as `comparison-full-initial.png` and
+   `comparison-drawing-initial.png` in the same artifacts directory.
+   [P2] The completed area contour was a prominent dashed outline across the
+   door/window openings, competing with wall edges. It is now a thin, subdued
+   continuous boundary; geometry, selection and snaps are retained.
+2. The fixture initially encoded its door bulge on a vertex rather than in the
+   supported polyline bulges array. Fixed the fixture and recaptured the actual
+   quarter-circle opening. This did not require changing production geometry.
+3. Post-fix browser run recaptured both themes and PDF. The final paired images
+   above show clean wall edges, vector hatch, thin ticks, regular-weight numbers,
+   and unframed room/area text. No actionable P0/P1/P2 remains in the scoped graphics.
+
+## Required fidelity surfaces
+
+- Typography: regular sans-serif dimension numbers, restrained leader text,
+  room name above the lighter area value. Existing physical annotation sizes and
+  zoom behavior are retained. Normal screen font fallback and fixture scale
+  account for modest differences from the generated mock's lettering.
+- Layout and spacing: dimensions outside the plan, clear extensions and labels,
+  visible door/window openings, no label frames. Existing app navigation and
+  compact inputs remain in their established places by scope.
+- Colors: light paper #f7f6f2 / graphite #282c30; dark #171b1f / light #e5e8e9.
+  Dimensions use neutral colors. Active geometry, selection, and snaps stay blue.
+- Assets and sharpness: walls, hatch, door arc, furniture strokes and text are
+  actual editable CAD geometry, sharply browser-rendered; no decorative imagery
+  or substitute raster artwork was introduced. PDF remains vector.
+- Content: same numerical dimensions and area. Repeated length-unit suffixes
+  omitted from dimensions; project unit remains visible in the header. Area
+  units and height-mark units remain explicit.
+
+## Verification
+
+- 311 Node tests passed, including automatic tick precedence and native
+  linear/radial/custom-radius DIMSTYLE behavior; encoding check passed.
+- Full browser suite passed without console errors. Both themes were visually
+  captured and their background pixels checked; theme changes did not rewrite
+  any entity properties. Existing pen/finger, selection, exact 400 mm entry,
+  keyboard overlay and responsive 360/768/1280 scenarios passed.
+- Real PDF export with wall clipping/hatch/text passed; no raster image objects
+  in the kitchen PDF. Its rendered page was inspected.
+- Android assembleDebug/lintDebug passed locally. Physical Samsung and AutoCAD
+  are not available here; no physical-device or AutoCAD certification is claimed.
+
+## Follow-up polish
+
+[P3] Further changing toolbar density would be a separate interaction-design task.
+The selected drawing style is implemented without moving familiar controls.

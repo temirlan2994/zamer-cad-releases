@@ -1,4 +1,4 @@
-import { dimensionStyleFor, dimensionMeasurementSettings, dimensionStyleDefaults } from "./dimension-style.js";
+import { dimensionStyleFor, dimensionArtworkStyleFor, dimensionMeasurementSettings, dimensionStyleDefaults } from "./dimension-style.js";
 import { annotationTextLines, annotationTextWidth, annotationWorldSize, leaderAppearance, leaderElbowPoint, leaderFrameSize, leaderPlanPath, leaderTextHeight, textBlockLayout } from "./annotation-text.js";
 import { angularDimensionGeometry, dimensionGeometry } from "./dimensions.js";
 import { additionalDimensionArtwork, additionalDimensionKinds, angularDimensionArtwork, linearDimensionArtwork, radialDimensionArtwork } from "./dimension-artwork.js";
@@ -6,7 +6,7 @@ import { appendDxfEntityRecords, appendDxfPolyline, dxfArc, dxfLayers, dxfLine, 
 import { pointInPolygon } from "./geometry.js";
 import {
   planAnnotationAnchors, planAnnotationGeometry, planZoneLabelHeight, planZoneLabelLines, planZoneLabelRing,
-  PLAN_ANNOTATION_LAYERS, PLAN_AREA_COLOR, PLAN_ELEVATION_STYLES,
+  PLAN_ANNOTATION_LAYERS, PLAN_ELEVATION_STYLES,
 } from "./plan-annotations.js";
 import { formatProjectAngle, formatProjectLength, normalizeMeasurementSettings, projectUnit } from "./project-settings.js";
 import { expandDrawingBlocks, isReusableBlock } from "./reusable-blocks.js";
@@ -17,9 +17,9 @@ const MAX_LAYER_NAME = 255;
 const STYLE = "STANDARD";
 const DXF_LINE_SPACING = 1.4; // DXF uses cap height. Extra space keeps descenders clear of the next line.
 const ANNOTATION_LAYERS = [
-  { key: PLAN_ANNOTATION_LAYERS.area, revit: "ZAMER_AREA", color: 4, trueColor: Number.parseInt(PLAN_AREA_COLOR.slice(1), 16) },
+  { key: PLAN_ANNOTATION_LAYERS.area, revit: "ZAMER_AREA", color: 7 },
   { key: PLAN_ANNOTATION_LAYERS.elevation, revit: "ZAMER_Z", color: 3, trueColor: Number.parseInt(PLAN_ELEVATION_STYLES.ceiling.color.slice(1), 16) },
-  { key: "text", revit: "ZAMER_TEXT", color: 6, trueColor: 0x754997 },
+  { key: "text", revit: "ZAMER_TEXT", color: 7 },
 ];
 const SUBCLASSES = {
   LINE: "AcDbLine",
@@ -246,7 +246,7 @@ function planZoneRecords({ entity, geometry, layer, anchor = geometry.anchor }, 
 }
 
 function linearDimension(entity, layer, scaleFactor, measurementSettings) {
-  const style = dimensionStyleFor(entity);
+  const style = dimensionArtworkStyleFor(entity);
   const geometry = dimensionGeometry(entity);
   const art = linearDimensionArtwork(geometry, scaleFactor, style);
   if (!art || geometry.measurement <= POINT_EPSILON) return null;
@@ -254,7 +254,7 @@ function linearDimension(entity, layer, scaleFactor, measurementSettings) {
   const dx = lineEnd.x - lineStart.x;
   const dy = lineEnd.y - lineStart.y;
   const { ux, uy, label, arrowSize, textHeight, rotation } = art;
-  const text = formatProjectLength(measurement, measurementSettings);
+  const text = formatProjectLength(measurement, measurementSettings, { suffix: false });
   const degrees = Math.atan2(dy, dx) * 180 / Math.PI;
   const graphics = [];
   appendLine(graphics, art.witnessStart, art.extensionStart, layer);
@@ -265,7 +265,7 @@ function linearDimension(entity, layer, scaleFactor, measurementSettings) {
   appendCenteredText(graphics, label, text, textHeight, rotation * 180 / Math.PI, layer);
   const nativeMeasurement = Math.abs((end.x - start.x) * ux + (end.y - start.y) * uy);
   const aligned = mode === "aligned";
-  const textOverride = Math.abs(nativeMeasurement - measurement) <= POINT_EPSILON ? `<> ${projectUnit(measurementSettings).label}` : text;
+  const textOverride = Math.abs(nativeMeasurement - measurement) <= POINT_EPSILON ? "<>" : text;
   return {
     layer, label, graphics, textOverride, measurement, type: aligned ? 1 : 0, base: lineEnd,
     fields: [
@@ -311,7 +311,7 @@ function appendAdditionalDimension(records, entity, layer, scaleFactor, measurem
   }
   if (art.arc) records.push(...dxfArc(art.arc, layer, true));
   for (const { point, ux, uy } of art.arrows) appendArrow(records, point, ux, uy, art.arrowSize, layer, style);
-  appendCenteredText(records, art.label, art.prefix + formatProjectLength(art.measurement, measurementSettings), art.textHeight, 0, layer);
+  appendCenteredText(records, art.label, art.prefix + formatProjectLength(art.measurement, measurementSettings, { suffix: false }), art.textHeight, 0, layer);
 }
 
 function radialDimension(entity, layer, scaleFactor, measurementSettings) {
@@ -324,7 +324,7 @@ function radialDimension(entity, layer, scaleFactor, measurementSettings) {
   const sign = art.inside ? -1 : 1;
   appendArrow(graphics, art.rim, art.ux * sign, art.uy * sign, art.arrowSize, layer, style);
   if (art.diameter) appendArrow(graphics, art.opposite, art.ux, art.uy, art.arrowSize, layer, style);
-  const text = `${art.diameter ? "⌀" : "R"} ${formatProjectLength(art.measurement, measurementSettings)}`;
+  const text = `${art.diameter ? "⌀" : "R"} ${formatProjectLength(art.measurement, measurementSettings, { suffix: false })}`;
   appendCenteredText(graphics, art.label, text, art.textHeight, 0, layer);
   return {
     layer, label: art.label, graphics, textOverride: text, measurement: art.measurement,
@@ -432,14 +432,14 @@ export function writeModernDxf(entities, { profile, annotationScale, measurement
       inserts.push(entity);
     } else if (entity?.type === "line" && entity.dimensionKind === "angular") {
       const dimension = angularDimension(entity, dimensionLayer, annotationScale, dimensionDisplay);
-      if (dimension) dimensions.push({ ...dimension, style });
+      if (dimension) dimensions.push({ ...dimension, style: Object.keys(style).length ? { arrowType: "arrow", ...style } : style, styleName: "ZAMER_CURVED_AUTO" });
     } else if (entity?.type === "line" && additionalDimensionKinds.includes(entity.dimensionKind)) {
       const records = [];
       appendAdditionalDimension(records, entity, dimensionLayer, annotationScale, dimensionDisplay);
       annotations.push({ records });
     } else if (entity?.type === "line" && (entity.dimensionKind === "radius" || entity.dimensionKind === "diameter")) {
       const dimension = radialDimension(entity, dimensionLayer, annotationScale, dimensionDisplay);
-      if (dimension) dimensions.push({ ...dimension, style });
+      if (dimension) dimensions.push({ ...dimension, style: Object.keys(style).length ? { arrowType: "arrow", ...style } : style, styleName: "ZAMER_CURVED_AUTO" });
     } else if (entity?.type === "line" && entity.dimensionKind === "leader") {
       if (nativeAnnotations) { native.push({ entity, layer: layerNames.get(entity.layer) || textLayer }); continue; }
       const records = [];
@@ -537,7 +537,9 @@ export function writeModernDxf(entities, { profile, annotationScale, measurement
       179, settings.anglePrecision, 271, settings.precision, 275, 0, 277, 2, 278, 44, 340, styleHandle];
   };
   appendTable(out, nextHandle, "DIMSTYLE", "AcDbDimStyleTableRecord", [
-    dimensionStyleEntry(STYLE), ...[...customDimensionStyles.values()].map(({name,style}) => dimensionStyleEntry(name,style)),
+    dimensionStyleEntry(STYLE),
+    ...(dimensions.some(dimension => dimension.styleName === "ZAMER_CURVED_AUTO") ? [dimensionStyleEntry("ZAMER_CURVED_AUTO", { arrowType: "arrow" })] : []),
+    ...[...customDimensionStyles.values()].map(({name,style}) => dimensionStyleEntry(name,style)),
   ]);
   appendTable(out, nextHandle, "BLOCK_RECORD", "AcDbBlockTableRecord", blocks.map(({ handle, name, layout }) =>
     [handle, 2, name, 340, layout ?? 0, 70, 0, 280, 1, 281, 0]));

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   normalizeDimensionStyle,
   dimensionStyleFor,
+  dimensionArtworkStyleFor,
 } from "./dimension-style.js";
 import { linearDimensionArtwork } from "./dimension-artwork.js";
 import { dimensionGeometry } from "./dimensions.js";
@@ -65,6 +66,24 @@ test("styles validate physical sizes and selected overrides inherit the project 
     ),
     40,
   );
+});
+
+test("automatic architectural ticks stay visual and explicit native styles take precedence", async () => {
+  assert.deepEqual(dimensionStyleFor(dimension), {});
+  assert.equal(dimensionArtworkStyleFor(dimension).arrowType, "tick");
+  assert.equal(dimensionArtworkStyleFor(dimension, { arrowType: "arrow" }).arrowType, "arrow");
+  assert.equal(dimensionArtworkStyleFor({ ...dimension, dimensionStyle: { arrowType: "none" } }).arrowType, "none");
+  const radius = { ...dimension, id: "r", dimensionKind: "radius", x1: 4000, x2: 5200, circleRadius: 500 };
+  const customRadius = { ...radius, id: "r-custom", x1: 7000, x2: 8200, dimensionStyle: { textHeight: 200 } };
+  const bytes = await dxfToDwg(buildDxf([dimension, radius, customRadius]));
+  const document = DwgReader.readFromStream(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  const dimensions = [...document.entities].filter(entity => entity instanceof Dimension);
+  assert.equal(dimensions.length, 3);
+  assert.ok(dimensions[0].style.tickSize > 0);
+  assert.equal(dimensions[1].style.tickSize, 0);
+  assert.ok(dimensions[1].style.arrowSize > 0);
+  assert.equal(dimensions[2].style.tickSize, 0);
+  assert.equal(dimensions[2].style.textHeight, 200);
 });
 
 test("native DXF and DWG retain each dimension style without flattening dimensions", async () => {
