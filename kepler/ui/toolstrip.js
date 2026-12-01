@@ -12,7 +12,7 @@ import { el, refs } from './dom.js';
 import { labelLandscapeSelection, selectedIds } from './landscape.js';
 import { startLandscapeArray } from './landscape-array.js';
 import { isSectionOpen, startSectionTool } from './landscape-section.js';
-import { applyLibraryTab, syncLibraryOpen } from './library.js';
+import { applyLibraryTab, showFurnitureRooms, syncLibraryOpen } from './library.js';
 import { closeSheets, isPhone, syncMobileBar, toggleSheet } from './mobile.js';
 import { renderToolOptions } from './props.js';
 import { state } from './state.js';
@@ -490,7 +490,7 @@ function toggleFurniture() {
   else {
     const open = document.body.classList.contains('lib-open') && !refs.furnitureBar.hidden;
     if (state.tool && !finishWallChain()) cancelTool();
-    if (!open) state.libraryTab = 'furniture';
+    if (!open) showFurnitureRooms();
     state.libraryPinned = !open;
     applyLibraryTab();
   }

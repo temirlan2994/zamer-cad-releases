@@ -3,7 +3,7 @@
 // инструмента, строка параметров синхронна, вставка — серией, Esc закрывает.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { clickToolbarTool, mobileSelectFamilyTool, startApp, openSample } from './helpers.mjs';
+import { chooseFurnitureRoom, clickToolbarTool, mobileSelectFamilyTool, startApp, openSample } from './helpers.mjs';
 import { OPENING_CATEGORIES, openingPresets } from '../../core/opening-catalog.js';
 
 // Точки на длинной наружной горизонтальной стене (клиентские координаты);
@@ -142,6 +142,7 @@ describe('библиотека дверей и окон', () => {
     assert.equal(await page.isVisible('#openSearch'), true);
     await page.click('#furnitureToolBtn');
     assert.equal(await page.isVisible('#openingsBar'), false);
+    await chooseFurnitureRoom(page);
     await page.click('#furnitureCategoryList [data-category="seating"]');
     await page.fill('#furnSearch', 'кресло');
     assert.ok(await page.locator('#furnitureItems .furniture-chip:visible').count() > 0);

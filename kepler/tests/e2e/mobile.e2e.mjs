@@ -6,7 +6,7 @@
 // компьютерная раскладка без мобильной навигации.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickWorkspaceView, startApp, openSample, mobileSelectFamilyTool } from './helpers.mjs';
+import { chooseFurnitureRoom, pickWorkspaceView, startApp, openSample, mobileSelectFamilyTool } from './helpers.mjs';
 
 const W = 390;
 const H = 844;
@@ -150,6 +150,7 @@ describe('телефон 390×844: мобильная раскладка', () =>
     assert.equal(await page.isVisible('#mobileDraw'), false);
     await page.tap('#mobileBar [data-sheet="rooms"]');
     await page.tap('#mobileCat [data-cat="furniture"]');
+    await chooseFurnitureRoom(page);
     await settle(page);
     assert.equal(await page.isVisible('#furnitureBar'), true);
     assert.equal(await page.isVisible('#openingsBar'), false);
@@ -376,6 +377,7 @@ describe('телефон 390×844: мобильная раскладка', () =>
     assert.equal(await page.isVisible('#mobileBar [data-sheet="rooms"]'), true, 'в 3D доступен каталог объектов');
     assert.equal(await page.textContent('#mobileBar [data-sheet="rooms"] .mb-label'), 'Объекты');
     await page.tap('#mobileBar [data-sheet="rooms"]');
+    await chooseFurnitureRoom(page);
     await page.waitForSelector('#furnitureItems .furniture-chip', { state: 'visible' });
     assert.equal(await has(page, 'sheet-library'), true);
     assert.equal(await page.getAttribute('#mobileBar [data-sheet="rooms"]', 'aria-pressed'), 'true');

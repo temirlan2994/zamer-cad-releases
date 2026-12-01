@@ -3,7 +3,7 @@
 import { applyDimInput, hideDimInput } from './dim-input.js';
 import { canvas, el, refs, toast } from './dom.js';
 import { handleExport, loadSample, openProjectFile } from './files.js';
-import { applyLibraryTab } from './library.js';
+import { applyLibraryTab, showFurnitureRooms } from './library.js';
 import { setEditorMode } from './modes.js';
 import { openView } from './props-views.js';
 import { finishDraft } from './site-actions.js';
@@ -56,7 +56,7 @@ export function bindToolbar() {
     applyLibraryTab();
   };
   refs.libTabRooms.addEventListener('click', () => libTab('rooms'));
-  refs.libTabFurniture.addEventListener('click', () => libTab('furniture'));
+  refs.libTabFurniture.addEventListener('click', () => { showFurnitureRooms(); libTab('furniture'); });
   el('modelAddRoom').addEventListener('click', () => {
     openView(`plan:${state.project.activeLevel}`);
     el('boundRoomBtn').click();

@@ -98,6 +98,12 @@ export async function openSample(page) {
   await page.click('#startSample');
   await page.waitForFunction(() => window.__kepler.state.project.rooms.length > 0);
 }
+
+// Navigate the visible furniture catalogue, preserving the production flow.
+export async function chooseFurnitureRoom(page, id = 'all') {
+  if (!await page.locator('#furnitureRoomList').isVisible()) await page.click('#furnitureRoomBack');
+  await page.locator(`[data-furniture-room="${id}"]`).click();
+}
 // Мебель реагирует на мышь только при масштабе 1:45 и ближе (core/hit-stack.js):
 // приближаем вид и ставим центр мебели в центр холста (x, y предмета — его центр).
 export async function zoomToItems(page, scale = 0.12, ids = null) {

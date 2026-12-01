@@ -1,7 +1,7 @@
 // Перенос из мобильного каталога настоящими касаниями Chromium.
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { openSample, startApp, zoomToItems } from './helpers.mjs';
+import { chooseFurnitureRoom, openSample, startApp, zoomToItems } from './helpers.mjs';
 
 describe('мобильный каталог мебели', () => {
   let app, page, card, count, origin, target, cdp;
@@ -28,6 +28,7 @@ describe('мобильный каталог мебели', () => {
     await openSample(page);
     await page.tap('#mobileBar [data-sheet="rooms"]');
     await page.tap('#mobileCat [data-cat="furniture"]');
+    await chooseFurnitureRoom(page);
     card = page.locator('#furnitureItems .furniture-chip[data-kind="sofa-corner"]');
     await card.scrollIntoViewIfNeeded();
     const b = await card.boundingBox(), canvas = await page.locator('#canvas').boundingBox();
@@ -45,6 +46,7 @@ describe('мобильный каталог мебели', () => {
     assert.equal(placed.count, count + 1); assert.equal(placed.selected.kind, 'sofa-corner');
     assert.equal(await page.locator('#mobileCardTitle').innerText(), 'Угловой диван');
     await page.tap('#mobileCat [data-cat="furniture"]');
+    await chooseFurnitureRoom(page);
     assert.equal(await card.isVisible(), true); assert.equal((await state()).toast, false);
     assert.deepEqual(app.errors, []);
   });
@@ -88,6 +90,7 @@ describe('мобильный каталог мебели', () => {
     await tapPlus('start');
     assert.equal((await state()).selected.comp.modules.length, item.comp.modules.length + 1, 'тап по точке только открывает меню');
     await page.tap('#mobileCat [data-cat="furniture"]');
+    await chooseFurnitureRoom(page);
     assert.equal(await page.locator('#sofaMenu').isVisible(), false);
     assert.equal(await page.evaluate(() => window.__kepler.state._sofaUI), null);
     await page.tap('.library .sheet-grip .sheet-close');
