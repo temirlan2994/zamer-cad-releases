@@ -47,6 +47,7 @@ import {
 import { renderSheetProps, renderSheetsPanel } from './props-sheets.js';
 import { refreshSheetView } from './sheet-view.js';
 import { renderToolstrip, toolContext } from './toolstrip.js';
+import { bindWallAxisField, wallAxisField } from './wall-axis-field.js';
 import {
   addFurniture, autoDockAfterGesture, changeManualWall, changeWallKind, changeWallThickness, commitPlacedRoom, eatOverlapsAfter, overlappingTopRooms,
   reconcileOpenings,
@@ -729,12 +730,7 @@ function renderManualWallProps(panel, wall) {
           <option value="bearing" ${wall.wallType === 'bearing' ? 'selected' : ''}>Несущая (${wallClassThickness(set, 'bearing')})</option>
           <option value="exterior" ${wall.wallType === 'exterior' ? 'selected' : ''}>Наружная (${wallClassThickness(set, 'exterior')})</option>
         </select></label>
-      <label class="prop-field"><span>Ось стены</span>
-        <select id="wallJustify">
-          <option value="center" ${own.justify === 'center' ? 'selected' : ''}>По центру</option>
-          <option value="left" ${own.justify === 'left' ? 'selected' : ''}>По левой грани</option>
-          <option value="right" ${own.justify === 'right' ? 'selected' : ''}>По правой грани</option>
-        </select></label>
+      ${wallAxisField('wallJustify', own.justify, 'Ось стены')}
       <label class="prop-field"><span>Сдвинуть ось на, мм (${shiftDirection})</span>
         <input id="wallShift" type="number" step="10" value="0"></label>
       <label class="prop-field"><span>Высота, мм (пусто — по этажу, ${levelH})</span>
@@ -744,6 +740,7 @@ function renderManualWallProps(panel, wall) {
     ${wallPinBlock(wall)}`;
   bindWallPinBlock(panel, wall);
 
+  bindWallAxisField(panel, 'wallJustify');
   panel.querySelector('#wallT').addEventListener('change', (e) => changeWallThickness(wall, Number(e.target.value) || wall.thickness));
   panel.querySelector('#wallKind').addEventListener('change', (e) => changeWallKind(wall, e.target.value));
   panel.querySelector('#wallJustify').addEventListener('change', (e) => {
@@ -912,12 +909,7 @@ export function renderToolOptions(force = false) {
         </select></label>
       <label class="prop-field"><span>Толщина, мм</span>
         <input id="toWallT" type="number" inputmode="numeric" step="10" min="${WALL_T_MIN}" max="${WALL_T_MAX}" value="${Math.round(t.thickness)}"></label>
-      <label class="prop-field"><span>Ось</span>
-        <select id="toWallJustify">
-          <option value="center" ${t.justify === 'center' ? 'selected' : ''}>По центру</option>
-          <option value="left" ${t.justify === 'left' ? 'selected' : ''}>Левая грань</option>
-          <option value="right" ${t.justify === 'right' ? 'selected' : ''}>Правая грань</option>
-        </select></label>`;
+      ${wallAxisField('toWallJustify', t.justify)}`;
   } else if (t?.kind === 'place-room') {
     html = `<strong class="to-title">Помещение</strong><span class="to-value">${escapeHtml(roomType(t.type)?.title || t.type)}</span>`;
   } else if (t?.kind === 'bound-room' || roomLib) {
@@ -949,6 +941,7 @@ export function renderToolOptions(force = false) {
     requestDraw();
   });
   if (t?.kind === 'wall') {
+    bindWallAxisField(body, 'toWallJustify');
     body.querySelector('#toWallType').addEventListener('change', (e) => {
       t.wallType = e.target.value;
       t.thickness = wallClassThickness(state.project.settings, t.wallType);

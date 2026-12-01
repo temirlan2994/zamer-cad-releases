@@ -138,16 +138,20 @@ describe('тени на плане', () => {
       return Math.max(r, g, b) - Math.min(r, g, b);
     }, [probe.floor.x, probe.floor.y - 1500]);
     const colored = await sat();
+    await page.click('#viewDisplayToggle');
     await page.click('input[name="viewsRooms"][value="gray"] + span');
     assert.ok(await sat() <= 4 && colored > 4, `серые: насыщенность ${colored} → ${await sat()}`);
     assert.equal(await page.evaluate(() => window.__kepler.state.project.viewDisplay['plan:L1'].rooms), 'gray');
+    await page.click('#viewDisplayToggle');
     await page.uncheck('#viewsSunShadow');
     assert.equal(await page.evaluate(() => window.__kepler.state.project.viewDisplay['plan:L1'].sunShadow), false);
     // «Участок» — свой вид: помещения цветные, тень дома по солнцу есть.
     await page.evaluate(() => window.__kepler.setEditorMode('site'));
     await page.click('#propsTabMain');
     await page.evaluate(() => { const d = document.getElementById('viewSection'); if (d) d.open = true; });
+    await page.click('#viewDisplayToggle');
     assert.equal(await page.isChecked('input[name="viewsRooms"][value="color"]'), true);
+    await page.click('#viewDisplayToggle');
     assert.equal(await page.isChecked('#viewsSunShadow'), true);
     await page.evaluate(() => window.__kepler.setEditorMode('plan'));
     assert.deepEqual(app.errors, []);
@@ -201,11 +205,13 @@ describe('свойства вида — разделы по умолчанию',
   before(async () => { app = await startApp({ viewSections: 'default' }); await openSample(app.page); });
   after(async () => { await app?.close(); });
 
-  it('сразу видно отображение, а тени, лист, слои и поворот раскрываются по запросу', async () => {
+  it('отображение доступно сверху, а тени, лист, слои и поворот раскрываются в свойствах', async () => {
     const { page } = app;
     await page.click('#propsTabMain');
     const open = await page.$$eval('#propsBody details.vs-sec', (ns) => Object.fromEntries(ns.map((n) => [n.dataset.sec, n.open])));
-    assert.equal(open.display, true);
+    assert.equal(open.display, undefined);
+    assert.equal(await page.isVisible('#viewDisplayToggle'),true);
+    assert.equal(await page.isVisible('#viewDisplayMenu'),false);
     assert.equal(open.light, false);
     assert.equal(open.sheet, false);
     assert.equal(open.layers, false);

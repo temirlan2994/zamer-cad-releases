@@ -5,11 +5,27 @@
   padding: 5px 6px;
   border-bottom: 1px solid var(--desk-line);
 }
-#objectCatalogTabs[data-section="furniture"] { border-bottom:0; padding:10px 10px 0; }
-#furnitureFilters { display:flex; flex:1; flex-wrap:wrap; gap:5px; }
+#objectCatalogTabs[data-section="furniture"] { flex-direction:column; border-bottom:0; padding:8px 10px 0; }
+.furniture-filter-label { margin-bottom:6px; color:var(--text); font-size:13px; font-weight:600; line-height:1.3; }
+#furnitureFilters {
+  display:flex;
+  flex:1;
+  min-width:0;
+  flex-wrap:nowrap;
+  gap:5px;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scrollbar-width:thin;
+  padding-bottom:3px;
+}
 #furnitureFilters button {
-  min-height:32px;
-  padding:6px 9px;
+  display:flex;
+  flex:none;
+  align-items:center;
+  gap:5px;
+  white-space:nowrap;
+  min-height:28px;
+  padding:4px 8px;
   border:1px solid var(--desk-line);
   border-radius:8px;
   background:var(--surface);
@@ -17,6 +33,7 @@
   font:600 12px/1.2 system-ui,sans-serif;
   cursor:pointer;
 }
+#furnitureFilters .room-dot { flex:none; width:8px; height:8px; }
 #furnitureFilters button[aria-pressed="true"] { background:var(--desk-soft); border-color:var(--desk-accent); color:var(--desk-accent); }
 #furnitureFilters button:hover { background:var(--desk-soft); color:var(--text); }
 #objectSections {
@@ -90,6 +107,22 @@
   font-weight: 700;
 }
 .library .furniture-items { overscroll-behavior: contain; }
+/* Explicit native scrollbars stay visible and can be grabbed with the mouse,
+   including on systems that otherwise hide overlay scrollbars. */
+.library #furnitureBar :is(.catalog-category-list, .furniture-items) {
+  scrollbar-gutter:stable;
+}
+.library #furnitureBar :is(.catalog-category-list, .furniture-items), #furnitureFilters {
+  scrollbar-width:auto;
+}
+.library #furnitureBar :is(.catalog-category-list, .furniture-items)::-webkit-scrollbar,
+#furnitureFilters::-webkit-scrollbar { width:8px; height:6px; }
+.library #furnitureBar :is(.catalog-category-list, .furniture-items)::-webkit-scrollbar-track,
+#furnitureFilters::-webkit-scrollbar-track { background:var(--desk-soft); border-radius:999px; }
+.library #furnitureBar :is(.catalog-category-list, .furniture-items)::-webkit-scrollbar-thumb,
+#furnitureFilters::-webkit-scrollbar-thumb { background:#89938e; border-radius:999px; }
+.library #furnitureBar :is(.catalog-category-list, .furniture-items)::-webkit-scrollbar-thumb:hover,
+#furnitureFilters::-webkit-scrollbar-thumb:hover { background:var(--desk-accent); }
 .opening-menu-label { display:none; }
 .library-openings-chooser { flex:1; min-height:0; padding:12px; overflow-y:auto; }
 .library-openings-chooser .opening-choice, .library-openings-chooser .opening-choice:active { cursor:pointer; }
@@ -127,7 +160,6 @@
   }
 }
 @media (max-width: 640px) {
-  #furnitureFilters { flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; }
   #furnitureFilters button { flex:none; min-height:40px; }
   #objectCatalogTabs[data-section="furniture"] { padding-top:4px; }
   .object-catalog-tabs { padding-top: 0; }

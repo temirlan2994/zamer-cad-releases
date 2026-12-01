@@ -12,6 +12,26 @@ describe('Каталог мебели с фильтрами помещений',
       assert.equal(await page.locator('#furnitureFilters').isVisible(),true);
       assert.equal(await page.locator('#furnitureFilters button').count(),7);
       assert.equal(await page.locator('#furnitureBody').isVisible(),true);
+      const filterLayout = await page.locator('#furnitureFilters').evaluate(row => ({
+        height:row.getBoundingClientRect().height,
+        tops:[...row.children].map(button=>button.offsetTop),
+        colors:[...row.querySelectorAll('.room-dot')].map(dot=>getComputedStyle(dot).backgroundColor),
+      }));
+      assert.equal(new Set(filterLayout.tops).size,1,'filters stay in one row');
+      assert.equal(new Set(filterLayout.colors).size,7,'each group has a distinct color');
+      if(!mobile){
+        assert.ok(filterLayout.height<=38,'compact filter row');
+        const scale=await page.evaluate(()=>window.__kepler.state.view.scale);
+        await page.locator('#furnitureFilters').hover();
+        await page.mouse.wheel(0,220);
+        await page.waitForFunction(()=>document.getElementById('furnitureFilters').scrollLeft>0);
+        await page.mouse.wheel(0,-220);
+        await page.waitForFunction(()=>document.getElementById('furnitureFilters').scrollLeft===0);
+        await page.mouse.wheel(180,0);
+        await page.waitForFunction(()=>document.getElementById('furnitureFilters').scrollLeft>0);
+        assert.equal(await page.evaluate(()=>window.__kepler.state.view.scale),scale,'scrolling filters does not zoom the plan');
+        await page.locator('[data-furniture-filter="all"]').focus();
+      }
       for(const section of ['door','window'])assert.equal(await page.locator(`#objectSections [data-object-section="${section}"]`).isVisible(),false);
       for(const [room,category,kind] of [
         ['bedroom','beds','bed-double'],['bedroom','beds','nightstand'],['bedroom','storage','wardrobe'],

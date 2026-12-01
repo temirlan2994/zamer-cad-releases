@@ -1,6 +1,6 @@
 // Сгенерировано scripts/build-pwa-assets.mjs.
 globalThis.KEPLER_PWA = Object.freeze({
-  "version": "63638ac086a2e44c",
+  "version": "65d4ee7db8487096",
   "assets": [
     "./",
     "./analysis-panels.css",
@@ -346,9 +346,11 @@ globalThis.KEPLER_PWA = Object.freeze({
     "./ui/touch-hints.js",
     "./ui/underlay.js",
     "./ui/view-align.js",
+    "./ui/view-display-menu.js",
     "./ui/view.js",
     "./ui/view3d.js",
     "./ui/walk3d.js",
+    "./ui/wall-axis-field.js",
     "./ui/wall-tool.js",
     "./ui/whole-home-layout.js",
     "./ui/workbench.js",
