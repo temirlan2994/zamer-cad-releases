@@ -13,6 +13,7 @@ import { isPhone, toggleSheet } from './mobile.js';
 import { selectObject } from './tools.js';
 import { escapeHtml } from './dom.js';
 import { bindViewMenu, viewIcon } from './workspace-view-menu.js';
+import { bindViewDisplayMenu } from './view-display-menu.js';
 import {
   activeAnalyticalViewId, closeAnalyticalView, openAnalyticalView,
 } from './project-route.js';
@@ -55,6 +56,7 @@ export function activateWorkspaceView(id) {
 export function bindWorkspaceViews() {
   const nav = document.getElementById('workspaceViews');
   if (!nav) return;
+  bindViewDisplayMenu();
   const plan = document.getElementById('modePlanBtn');
   const defaults = new Map([['3d', 'view3dBtn'], ['site', 'modeSiteBtn'], ['landscape', 'landscapeBtn']]
     .map(([id, button]) => [id, document.getElementById(button)]));

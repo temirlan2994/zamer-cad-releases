@@ -60,6 +60,7 @@ function syncCatalogTabs() {
   toggle.setAttribute('aria-controls', search.id);
   toggle.setAttribute('aria-label', search.getAttribute('aria-label'));
   el('furnitureFilters').hidden = section !== 'furniture';
+  el('furnitureFilterLabel').hidden = section !== 'furniture';
   el('objectSections').hidden = section === 'furniture';
   for (const button of el('objectSections').children) {
     button.hidden = section === 'furniture' ? button.dataset.objectSection !== 'furniture' : button.dataset.objectSection === 'furniture';
@@ -152,10 +153,24 @@ function bindCatalogNavigation() {
   }
   for (const group of [{id:'all',title:'Все'}, ...ROOM_CATEGORIES]) {
     const button = document.createElement('button'); button.type = 'button';
-    button.dataset.furnitureFilter = group.id; button.textContent = group.title;
+    button.dataset.furnitureFilter = group.id;
+    const dot = document.createElement('span'); dot.className = 'room-dot';
+    dot.style.setProperty('--dot', group.id === 'all' ? 'var(--muted)' : group.id === 'living' ? '#e1b52f' : `hsl(${group.hue} ${group.sat}% 55%)`);
+    dot.setAttribute('aria-hidden', 'true');
+    button.append(dot, group.title);
     button.addEventListener('click', () => chooseFurnitureFilter(group.id));
     el('furnitureFilters').append(button);
   }
+  const filters = el('furnitureFilters');
+  filters.addEventListener('wheel', event => {
+    // Keep trackpad horizontal scrolling and browser pinch/zoom native.
+    if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+    if (filters.scrollWidth <= filters.clientWidth) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? filters.clientWidth : 1;
+    const before = filters.scrollLeft;
+    filters.scrollLeft += event.deltaY * unit;
+    if (filters.scrollLeft !== before) event.preventDefault();
+  }, {passive:false});
   const tabs = el('objectCatalogTabs');
   const toggle = el('catalogSearchToggle');
   toggle.addEventListener('click', () => {

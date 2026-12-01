@@ -56,6 +56,23 @@ describe('панель инструментов', () => {
     assert.ok(labels.every((display) => display === 'none'), 'в колонке видны только иконки');
   });
 
+  it('подсказка проёмов видна при наведении и с клавиатуры без открытия каталога', async () => {
+    const {page}=app;
+    await page.hover('#openingsGroupBtn');
+    assert.equal(await page.isVisible('#tbTip-openings'),true);
+    assert.match(await page.textContent('#tbTip-openings'),/Проёмы.*дверь, окно или проём в перекрытии/);
+    assert.equal(await page.isVisible('#openingsChooser'),false);
+    assert.equal(await page.isVisible('#openingsToolFlyout'),false);
+    await page.mouse.move(700,350);
+    assert.equal(await page.isVisible('#tbTip-openings'),false);
+    await page.focus('#boundRoomBtn');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),'openingsGroupBtn');
+    assert.equal(await page.isVisible('#tbTip-openings'),true);
+    assert.equal(await page.isVisible('#openingsChooser'),false);
+    await page.keyboard.press('Tab');
+  });
+
   it('семейства раскрываются справа мышью и клавиатурой, закрываются снаружи', async () => {
     const { page } = app;
     for (const [family, children] of Object.entries(FAMILIES)) {

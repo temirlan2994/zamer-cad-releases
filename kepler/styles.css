@@ -395,8 +395,7 @@ button.issue-go:hover { background: var(--surface-2); }
   align-items: center;
   justify-content: center;
 }
-.tb-family-trigger::after,
-#mobileDraw [data-draw-family]::after {
+#mobileDraw [data-draw-family]:not([data-draw-family="openings"])::after {
   content: '';
   position: absolute;
   right: 3px;
@@ -2478,9 +2477,10 @@ body.mode-roofplan .solar-legend, body.v3-open .solar-legend, body.elevation-ope
 .tb-tip b { font-weight: 650; }
 .tb-tip kbd { font: inherit; color: var(--muted); }
 .tb-btn:hover .tb-tip, .tb-btn:focus-visible .tb-tip { display: block; }
-.tb-family:hover > .tb-family-trigger .tb-tip,
-.tb-family:focus-within > .tb-family-trigger .tb-tip,
-.tb-family.open > .tb-family-trigger .tb-tip { display: none; }
+/* Openings use a sidebar, so their trigger keeps its normal tooltip. */
+.tb-family:not([data-tool-family="openings"]):hover > .tb-family-trigger .tb-tip,
+.tb-family:not([data-tool-family="openings"]):focus-within > .tb-family-trigger .tb-tip,
+.tb-family:not([data-tool-family="openings"]).open > .tb-family-trigger .tb-tip { display: none; }
 /* Подсказка дочернего инструмента появляется после всего ряда иконок, не закрывая соседние. */
 .tb-family-flyout > .tb-btn { position: static; }
 .tb-family-flyout > .tb-btn .tb-tip { left: calc(100% + 10px); }
@@ -2511,6 +2511,30 @@ body.mode-roofplan .solar-legend, body.v3-open .solar-legend, body.elevation-ope
 .to-body .prop-field input, .to-body .prop-field select { height: 28px; padding: 2px 7px; }
 .to-body .prop-field input[type="number"] { width: 84px; }
 .to-body .prop-field select { max-width: 230px; }
+.wall-axis-trigger {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  min-height:32px; padding:3px 7px; border:1px solid var(--border); border-radius:6px;
+  background:var(--surface); color:var(--text); font:inherit; text-align:left; cursor:pointer;
+}
+.wall-axis-current { display:flex; align-items:center; gap:6px; min-width:0; }
+.wall-axis-icon { flex:none; }
+.to-body .wall-axis-trigger { height:28px; min-height:28px; padding-block:1px; }
+.to-body .wall-axis-current > span {
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+  overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0;
+}
+.wall-axis-trigger[aria-expanded="true"] { border-color:var(--accent); }
+.wall-axis-menu {
+  position:fixed; inset:auto; margin:0; padding:4px; width:max-content; max-width:calc(100vw - 16px);
+  border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); box-shadow:var(--shadow);
+}
+.wall-axis-menu button {
+  display:flex; align-items:center; gap:8px; width:100%; min-height:34px; padding:4px 8px;
+  border:0; border-radius:4px; background:transparent; color:inherit; font:500 12px/1.3 system-ui,sans-serif;
+  text-align:left; white-space:nowrap; cursor:pointer;
+}
+.wall-axis-menu button[aria-selected="true"] { background:var(--surface-2); color:var(--accent); }
+.wall-axis-menu button:hover, .wall-axis-menu button:focus-visible { background:var(--surface-2); outline:1px solid var(--accent); outline-offset:-1px; }
 .to-title { font-weight: 650; color: var(--text); }
 .to-value { color: var(--accent); font-weight: 600; }
 .to-note { color: var(--muted); }
