@@ -34,7 +34,7 @@ import { rotateStoredEntity, scaleStoredEntity } from "./core/entity-transform.j
 import { IMPORT_UNIT_FACTORS, scaleImportedProject } from "./core/project-import.js";
 import { MAX_ZAMER_FILE_BYTES, validStoredEntity, validateZamerProject } from "./core/project-format.js";
 import { driveProjectStamp, googleAccountForToken, googleDriveProjects, syncDriveProjects } from "./core/google-drive-projects.js";
-import { DEFAULT_LINE_LAYER, DEFAULT_LINE_TYPE, DEFAULT_LINE_WEIGHT, LINE_TYPE_VALUES, LINE_WEIGHT_VALUES, MAX_CUSTOM_LINE_LAYERS, MAX_LINE_LAYER_NAME_LENGTH, normalizeActiveLineLayer, normalizeLineLayerColor, normalizeLineLayerName, normalizeLineLayerSettings, normalizeLineOverrides, normalizeLineType, normalizeLineWeight, resolveLineStyle } from "./core/line-layers.js";
+import { DEFAULT_LINE_LAYER, DEFAULT_LINE_TYPE, DEFAULT_LINE_WEIGHT, LINE_TYPE_VALUES, LINE_WEIGHT_VALUES, MAX_CUSTOM_LINE_LAYERS, MAX_LINE_LAYER_NAME_LENGTH, normalizeActiveLineLayer, normalizeLineLayerColor, normalizeLineLayerName, normalizeLineLayerSettings, normalizeLineOverrides, lineTypeDash, normalizeLineType, normalizeLineWeight, resolveLineStyle } from "./core/line-layers.js";
 import { projectStorageInfo } from "./core/project-storage.js";
 import { createCadSource, cadSourceBytes } from "./core/cad-source.js";
 import { describeSurveyRecord, measureSurveyContour, normalizeSurvey, normalizeSurveyRecord, surveyMarkers, surveyRoom } from "./core/survey.js";
@@ -887,10 +887,6 @@ function lineWeightLabel(value) {
 
 function lineTypeLabel(value) {
   return { solid: "Сплошная", dashed: "Штриховая", dotted: "Точечная" }[normalizeLineType(value) || DEFAULT_LINE_TYPE];
-}
-
-function lineTypeDash(value) {
-  return { dashed: [10, 7], dotted: [2, 6] }[normalizeLineType(value)] || [];
 }
 
 function setLayerStyle(id, patch) {
@@ -5290,7 +5286,8 @@ function drawPlanScene(entities, c, customLineLayers = state.customLineLayers, l
         const base = Object.hasOwn(layerMeta, id) ? layerMeta[id] : customLayers.get(id);
         const style = resolveLineStyle(entity, { ...base, ...(layerStyles?.[id] || {}) }, id === "furniture" ? c.secondary || c.line : c.line);
         drawEntity(entity, { ...c, line: style.color, revisionCloud: style.color,
-          lineWidth: displayLineWidth(style.lineWeight), lineDash: lineTypeDash(style.lineType) });
+          lineWidth: displayLineWidth(style.lineWeight), lineDash: lineTypeDash(style.lineType, state.view.scale),
+          lineCap: style.lineType === "dashed" ? "butt" : "round" });
       } else {
         drawEntity(entity, paletteForLayer(entity.layer));
       }
@@ -5565,6 +5562,7 @@ function drawPolyline(entity, c, active = false, dashed = false) {
   ctx.save();
   ctx.strokeStyle = entity.revisionCloud ? (entity.layer === TRACE_LAYER ? c.trace : c.revisionCloud) : active ? c.accent : c.line;
   ctx.lineWidth = active ? Math.max(2.2, (c.lineWidth || 1.4) + 0.8) : c.lineWidth || 1.4;
+  ctx.lineCap = c.lineCap || "round";
   if (dashed) ctx.setLineDash([8, 6]);
   else if (!active && c.lineDash?.length) ctx.setLineDash(c.lineDash);
   if (shouldGhostEntityForCommand(entity)) ctx.globalAlpha = 0.28;
@@ -5630,9 +5628,11 @@ function drawLineEntity(entity, c) {
   }
   ctx.strokeStyle = selected ? c.accent : c.line;
   ctx.lineWidth = selected ? Math.max(2, (c.lineWidth || 1.4) + 0.8) : c.lineWidth || 1.4;
-  if (!selected && c.lineDash?.length) ctx.setLineDash(c.lineDash);
+  ctx.lineCap = c.lineCap || "round";
+  if (c.lineDash?.length) ctx.setLineDash(c.lineDash);
   linePath(p1.x, p1.y, p2.x, p2.y);
   if (selected && !state.lineEdit) {
+    ctx.setLineDash([]);
     drawEndpointHandle(p1, state.selectedEndpoint?.entityId === entity.id && state.selectedEndpoint?.point === "start", c);
     drawEndpointHandle(p2, state.selectedEndpoint?.entityId === entity.id && state.selectedEndpoint?.point === "end", c);
   }
@@ -5647,7 +5647,8 @@ function drawCircleEntity(entity, c) {
   if (shouldGhostEntityForCommand(entity)) ctx.globalAlpha = 0.28;
   ctx.strokeStyle = selected ? c.accent : c.line;
   ctx.lineWidth = selected ? Math.max(2, (c.lineWidth || 1.4) + 0.8) : c.lineWidth || 1.4;
-  if (!selected && c.lineDash?.length) ctx.setLineDash(c.lineDash);
+  ctx.lineCap = c.lineCap || "round";
+  if (c.lineDash?.length) ctx.setLineDash(c.lineDash);
   ctx.beginPath();
   ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
   ctx.stroke();
@@ -5661,12 +5662,14 @@ function drawRectangleEntity(entity, c) {
   if (shouldGhostEntityForCommand(entity)) ctx.globalAlpha = 0.28;
   ctx.strokeStyle = selected ? c.accent : c.line;
   ctx.lineWidth = selected ? Math.max(2, (c.lineWidth || 1.4) + 0.8) : c.lineWidth || 1.4;
-  if (!selected && c.lineDash?.length) ctx.setLineDash(c.lineDash);
+  ctx.lineCap = c.lineCap || "round";
+  if (c.lineDash?.length) ctx.setLineDash(c.lineDash);
   ctx.beginPath();
   corners.forEach((corner, index) => { const pt = worldToScreen(corner); if (index === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
   ctx.closePath();
   ctx.stroke();
   if (selected && !state.lineEdit && !selectedRectangleForMetrics()) {
+    ctx.setLineDash([]);
     const center = worldToScreen({ x: (entity.x1 + entity.x2) / 2, y: (entity.y1 + entity.y2) / 2 });
     drawBadge(`${Math.round(Math.abs(entity.x2 - entity.x1))} × ${Math.round(Math.abs(entity.y2 - entity.y1))}`, center.x, center.y - 18, c);
   }
@@ -5682,7 +5685,8 @@ function drawArcEntity(entity, c) {
   if (shouldGhostEntityForCommand(entity)) ctx.globalAlpha = 0.28;
   ctx.strokeStyle = selected ? c.accent : c.line;
   ctx.lineWidth = selected ? Math.max(2, (c.lineWidth || 1.4) + 0.8) : c.lineWidth || 1.4;
-  if (!selected && c.lineDash?.length) ctx.setLineDash(c.lineDash);
+  ctx.lineCap = c.lineCap || "round";
+  if (c.lineDash?.length) ctx.setLineDash(c.lineDash);
   ctx.beginPath();
   ctx.arc(center.x, center.y, arc.radius * state.view.scale, arc.startAngle, arc.endAngle, !arc.counterClockwise);
   ctx.stroke();
@@ -6173,8 +6177,11 @@ function drawBlock(entity, c, preview = false) {
     if (preview || shouldGhostEntityForCommand(entity)) ctx.globalAlpha = preview ? 0.65 : 0.28;
     for (const part of expandReusableBlock(entity) ?? []) {
       if (!printRendering && !isLayerVisible(part.layer)) continue;
-      const color = state.customLineLayers.find(layer => layer.id === part.layer)?.color;
-      drawEntity(part, color ? { ...c, line: color } : c);
+      const id = part.layer || DEFAULT_LINE_LAYER;
+      const base = layerMeta[id] || state.customLineLayers.find(layer => layer.id === id);
+      const style = resolveLineStyle(part, { ...base, ...state.layerStyles[id] }, c.line);
+      drawEntity(part, { ...c, line: style.color, lineWidth: displayLineWidth(style.lineWeight),
+        lineDash: lineTypeDash(style.lineType, state.view.scale), lineCap: style.lineType === "dashed" ? "butt" : "round" });
     }
     ctx.restore();
     return;
@@ -15971,7 +15978,8 @@ function updateLineSample(sample, style) {
   sample.dataset.type = style.lineType;
   path.setAttribute("stroke", style.color === "mixed" ? "currentColor" : style.color);
   path.setAttribute("stroke-width", style.lineWeight === "mixed" ? "2" : String(Math.max(1, Math.min(6, style.lineWeight * 5))));
-  path.setAttribute("stroke-dasharray", style.lineType === "mixed" ? "8 4 1 4" : lineTypeDash(style.lineType).join(" ") || "none");
+  path.setAttribute("stroke-linecap", style.lineType === "dashed" ? "butt" : "round");
+  path.setAttribute("stroke-dasharray", style.lineType === "mixed" ? "8 4 1 4" : lineTypeDash(style.lineType, DEFAULT_VIEW_SCALE).join(" ") || "none");
 }
 
 function createLineSample(layer) {
@@ -16084,11 +16092,33 @@ function showQuickLineProperties(property, opener) {
     },
   });
   choices.append(editor);
-  const top = document.querySelector(".topbar-actions").getBoundingClientRect().bottom + 6;
+  const top = document.getElementById("lineStyleButton").getBoundingClientRect().bottom + 10;
   dialog.style.setProperty("--quick-line-top", `${top}px`);
+  document.getElementById("lineStyleButton").setAttribute("data-property-open", property);
   dialog.showModal();
+  positionLineAppearanceMenus();
   (choices.querySelector('[aria-pressed="true"]') || choices.querySelector("button"))?.focus({ preventScroll: true });
 }
+
+function positionLineAppearanceMenus() {
+  const source = document.getElementById("lineStyleButton").getBoundingClientRect();
+  document.getElementById("lineStyleMenu").style.setProperty("--line-menu-anchor", `${Math.max(8, source.width / 2 - 5)}px`);
+  const dialog = document.getElementById("quickLineDialog");
+  if (!dialog.open) return;
+  dialog.style.setProperty("--quick-line-top", `${source.bottom + 10}px`);
+  const bounds = dialog.getBoundingClientRect();
+  dialog.style.setProperty("--quick-line-pointer", `${Math.max(14, Math.min(bounds.width - 14, source.x + source.width / 2 - bounds.x))}px`);
+}
+
+document.getElementById("lineStyleMenu").addEventListener("toggle", event => {
+  if (event.currentTarget.open) positionLineAppearanceMenus();
+});
+document.getElementById("quickLineDialog").addEventListener("close", () => {
+  document.getElementById("lineStyleButton").removeAttribute("data-property-open");
+});
+window.addEventListener("resize", () => {
+  if (document.getElementById("lineStyleMenu").open || document.getElementById("quickLineDialog").open) positionLineAppearanceMenus();
+});
 
 for (const button of document.querySelectorAll("[data-quick-line-property]")) {
   button.addEventListener("click", () => showQuickLineProperties(button.dataset.quickLineProperty, button));
@@ -16096,6 +16126,7 @@ for (const button of document.querySelectorAll("[data-quick-line-property]")) {
 document.getElementById("lineStyleButton").addEventListener("click", event => {
   if (!quickLineTarget().editable) event.preventDefault();
   else {
+    positionLineAppearanceMenus();
     snapMore.open = false;
     hideSheet(layersSheet, { restoreFocus: false });
     hideSheet(exportSheet, { restoreFocus: false });

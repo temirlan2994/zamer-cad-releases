@@ -909,15 +909,23 @@ button.project-card-open:active { background: var(--surface-2); }
 .current-layer-label { display: grid; gap: 2px; min-width: 0; }
 .current-layer-label small { color: var(--muted); font-size: 8px; }
 .current-layer-label strong { font-size: 10px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.line-style-dropdown { border-inline-start: 1px solid var(--border); flex: 1 1 40%; min-width: 0; }
-.line-style-dropdown > summary { align-content: center; border-radius: 0 7px 7px 0; cursor: pointer; display: grid; gap: 2px; height: 100%; list-style: none; padding: 3px 8px; touch-action: manipulation; }
+.line-style-dropdown { border-inline-start: 2px solid color-mix(in srgb, var(--text) 40%, var(--border)); flex: 1 1 40%; min-width: 0; position: relative; }
+.line-style-dropdown > summary { align-content: center; background: color-mix(in srgb, var(--text) 4%, var(--surface-2)); border-radius: 0 7px 7px 0; cursor: pointer; display: grid; gap: 1px; height: 100%; list-style: none; padding: 3px 8px; touch-action: manipulation; }
 .line-style-dropdown > summary::-webkit-details-marker { display: none; }
 .line-style-dropdown > summary small { color: var(--muted); font-size: 8px; line-height: 1; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .line-style-dropdown > summary[aria-disabled="true"] { cursor: default; opacity: .45; }
-.line-style-dropdown[open] > summary { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.line-style-dropdown[open] > summary, #lineStyleButton[data-property-open], .layer-switch-button[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 17%, var(--surface)); box-shadow: inset 0 0 0 1px var(--accent); }
+.line-style-heading { align-items: center; color: var(--muted); display: flex; font-size: 8px; justify-content: space-between; line-height: 1; }
+.line-style-chevron { border-bottom: 1px solid currentColor; border-right: 1px solid currentColor; height: 4px; margin: 0 1px 2px 4px; transform: rotate(45deg); width: 4px; }
+.line-style-dropdown[open] .line-style-chevron, #lineStyleButton[data-property-open] .line-style-chevron { transform: rotate(225deg); }
+.line-style-dropdown[open] .line-style-heading, #lineStyleButton[data-property-open] .line-style-heading { color: var(--readable-accent); }
+#currentLineSample { height: 12px; }
 .line-style-sample { display: block; height: 16px; min-width: 0; width: 100%; }
-.line-style-sample path { fill: none; stroke-linecap: round; }
-.line-style-actions { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 5px 18px #0002; display: flex; gap: 4px; padding: 5px; position: absolute; left: 0; top: calc(100% + 5px); width: max(100%, 160px); z-index: 15; }
+.line-style-sample path { fill: none; }
+.line-style-actions { background: var(--surface); border: 1px solid var(--accent); border-radius: 9px; box-shadow: 0 5px 18px #0003; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 6px; position: absolute; right: -1px; top: calc(100% + 10px); width: max(100%, 180px); z-index: 15; }
+.line-style-actions::before, .quick-line-dialog::before { background: var(--surface); border-left: 1px solid var(--accent); border-top: 1px solid var(--accent); content: ""; height: 10px; position: absolute; top: -6px; transform: rotate(45deg); width: 10px; }
+.line-style-actions::before { right: var(--line-menu-anchor, 28px); }
+.line-style-menu-title { color: var(--readable-accent); font-size: 10px; font-weight: 650; grid-column: 1 / -1; padding: 1px 3px 3px; }
 .line-style-dropdown:not([open]) .line-style-actions { display: none; }
 .line-style-actions button { align-items: center; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); display: flex; flex: 1; flex-direction: column; gap: 2px; justify-content: center; min-height: 44px; min-width: 0; padding: 4px; touch-action: manipulation; }
 .line-style-actions small { font-size: 9px; }
@@ -2918,12 +2926,15 @@ button.project-card-open:active { background: var(--surface-2); }
   max-height: calc(var(--app-height, 100dvh) - var(--quick-line-top, 150px) - 12px);
   border-radius: 12px;
   padding: 10px 12px 12px;
+  border-color: var(--accent);
+  overflow: visible;
 }
+.quick-line-dialog::before { left: var(--quick-line-pointer, 50%); margin-left: -5px; }
 .quick-line-dialog::backdrop { background: rgb(13 24 36 / 18%); }
 #quickLineContext { color: var(--muted); font-size: .75rem; margin: 2px 0 10px; }
 .quick-line-dialog .layer-appearance-editor { padding: 0; gap: 0; }
 .quick-line-dialog .layer-appearance-editor h3 { display: none; }
-#quickLineChoices { display: grid; gap: 6px; }
+#quickLineChoices { display: grid; gap: 6px; max-height: calc(var(--app-height, 100dvh) - var(--quick-line-top, 150px) - 110px); overflow: auto; }
 .layer-appearance-editor h3 { font-size: .85rem; font-weight: 600; margin: 0 0 8px; }
 .layer-style-choices { display: flex; flex-wrap: wrap; gap: 7px; }
 .layer-style-choices button { min-height: 44px; min-width: 52px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); font-size: .8rem; }

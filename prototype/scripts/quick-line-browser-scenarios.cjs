@@ -79,8 +79,16 @@ module.exports = async function ({ page, home, backup, penTap, artifacts }) {
       assert.ok(await page.locator('#lineWeightButton').isHidden());
       await openStyleMenu();
       assert.equal(await page.locator('.line-style-actions button').count(), 3);
+      const sourceBox = await page.locator('#lineStyleButton').boundingBox();
+      const menuBox = await page.locator('.line-style-actions').boundingBox();
+      assert.ok(menuBox.x >= 0 && menuBox.x + menuBox.width <= width + 1);
+      assert.ok(menuBox.y > sourceBox.y + sourceBox.height);
+      const marker = await page.locator('.line-style-actions').evaluate(node => parseFloat(getComputedStyle(node, '::before').right));
+      assert.ok(Math.abs(menuBox.x + menuBox.width - marker - 6 - (sourceBox.x + sourceBox.width / 2)) < 3, `menu pointer stays aligned at ${width}: source=${JSON.stringify(sourceBox)}, menu=${JSON.stringify(menuBox)}, marker=${marker}`);
+      assert.notEqual(await page.locator('#lineStyleButton').evaluate(node => getComputedStyle(node).boxShadow), 'none');
       if (width === 360) await page.screenshot({ path: path.join(artifacts, `combined-line-menu-${theme}.png`) });
       await page.locator('#lineWeightButton').click();
+      assert.equal(await page.locator('#lineStyleButton').getAttribute('data-property-open'), 'weight');
       const box = await page.locator('#quickLineDialog').boundingBox();
       assert.ok(box.x >= 0 && box.x + box.width <= width + 1 && box.height < 250);
       if (width === 360) await page.screenshot({ path: path.join(artifacts, `quick-line-weight-${theme}.png`) });

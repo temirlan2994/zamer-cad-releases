@@ -37,6 +37,13 @@ export function normalizeLineType(value) {
   return typeof value === "string" && LINE_TYPE_VALUES.includes(value) ? value : null;
 }
 
+// Model millimetres: camera zoom changes the drawing, not the dash positions.
+export function lineTypeDash(value, scale = 1) {
+  if (!Number.isFinite(scale) || scale <= 0) return [];
+  const pattern = { dashed: [120, 80], dotted: [0, 80] }[normalizeLineType(value)] || [];
+  return pattern.map(length => length * scale);
+}
+
 export function normalizeLineOverrides(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const result = {};
