@@ -16126,6 +16126,7 @@ for (const button of document.querySelectorAll("[data-quick-line-property]")) {
 document.getElementById("lineStyleButton").addEventListener("click", event => {
   if (!quickLineTarget().editable) event.preventDefault();
   else {
+    positionLineAppearanceMenus();
     snapMore.open = false;
     hideSheet(layersSheet, { restoreFocus: false });
     hideSheet(exportSheet, { restoreFocus: false });
