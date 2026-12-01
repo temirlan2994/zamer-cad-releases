@@ -1,5 +1,5 @@
 import { bindWorkflowUi } from "./core/workflow-ui.js";
-import { normalizeDimensionStyle, dimensionStyleFor, dimensionMeasurementSettings, isStyledDimension } from "./core/dimension-style.js";
+import { normalizeDimensionStyle, dimensionStyleFor, dimensionArtworkStyleFor, dimensionMeasurementSettings, isStyledDimension } from "./core/dimension-style.js";
 import { createCadImportReport, normalizeCadImportReport } from "./core/cad-import-report.js";
 import { showCadImportReport } from "./core/cad-import-report-ui.js";
 import { bindProjectToolkit } from "./core/project-toolkit-ui.js";
@@ -39,7 +39,7 @@ import { createSurveyLaser } from "./core/survey-laser.js";
 import { buildZip } from "./core/zip.js";
 import { formatProjectAngle, formatProjectArea, formatProjectElevation, formatProjectLength,
   fromProjectLength, normalizeMeasurementSettings, projectUnit, toProjectLength } from "./core/project-settings.js";
-import { createPlanAnnotation, normalizePlanAnnotation, planAnnotationAnchors, planAnnotationGeometry, planAnnotationPointsFromEntity, planAnnotationSnapGeometry, planZoneLabelHeight, planZoneLabelLines, tessellatePolyline, totalPlanAreaM2, MAX_PLAN_ANNOTATION_POINTS, PLAN_AREA_COLOR, PLAN_ELEVATION_STYLES } from "./core/plan-annotations.js";
+import { createPlanAnnotation, normalizePlanAnnotation, planAnnotationAnchors, planAnnotationGeometry, planAnnotationPointsFromEntity, planAnnotationSnapGeometry, planZoneLabelHeight, planZoneLabelLines, tessellatePolyline, totalPlanAreaM2, MAX_PLAN_ANNOTATION_POINTS, PLAN_ELEVATION_STYLES } from "./core/plan-annotations.js";
 import { planRegionAtPoint } from "./core/plan-region.js";
 import { isSpenPointer, nativeSpenClientPoint, normalizeSpenSettings, shouldRejectSpenPalmTouch, spenBarrelButtonPressed, spenInputScreen, spenModeActive } from "./core/spen.js?v=2";
 import { ANNOTATION_LINE_SPACING, ANNOTATION_SCALE_PRESETS, annotationScaleFactor, annotationTextLines, annotationTextWidth, annotationWorldSize, auxiliaryAnnotationSize, leaderAppearance, leaderElbowPoint, leaderFrameSize, leaderPlanPath, leaderTextHeight, textBlockLayout } from "./core/annotation-text.js";
@@ -835,12 +835,12 @@ function createAnnotationToolMenu() {
 }
 
 const layerMeta = {
-  walls: { name: "Стены", color: "#26313d" },
-  dimensions: { name: "Размеры", color: "#1f75ff" },
-  text: { name: "Текст и выноски", color: "#754997" },
-  areas: { name: "Площади", color: PLAN_AREA_COLOR },
+  walls: { name: "Стены" },
+  dimensions: { name: "Размеры" },
+  text: { name: "Текст и выноски" },
+  areas: { name: "Площади" },
   elevations: { name: "Высоты Z", color: "#167d5c" },
-  furniture: { name: "Мебель", color: "#1db4a8" },
+  furniture: { name: "Мебель" },
   [DEFAULT_LINE_LAYER]: { name: "Черновые" },
 };
 const defaultPlanLayers = [DEFAULT_LINE_LAYER, "dimensions", "text", "areas", "elevations"];
@@ -861,8 +861,8 @@ function drawingLayerInfo(id = DEFAULT_LINE_LAYER) {
   const layer = Object.hasOwn(layerMeta, id) ? layerMeta[id] : state.customLineLayers.find((item) => item.id === id);
   if (!layer) return null;
   const result = { ...layer, ...(state.layerStyles[id] || {}) };
-  if (id === DEFAULT_LINE_LAYER && !normalizeLineLayerColor(result.color)) {
-    result.color = state.theme === "dark" ? "#d9e4f2" : "#26313d";
+  if (!normalizeLineLayerColor(result.color)) {
+    result.color = css(id === "dimensions" ? "--dimension-line" : id === "text" ? "--annotation-line" : id === "furniture" ? "--secondary-line" : "--line");
   }
   return result;
 }
@@ -4031,12 +4031,15 @@ function colors() {
   const dark = state.theme === "dark";
   return {
     bg: css("--canvas"),
-    grid: dark ? "#202a37" : "#e5ebf2",
-    majorGrid: dark ? "#2a3645" : "#d2dbe8",
+    grid: css("--grid"),
+    majorGrid: css("--major-grid"),
     wall: css("--line"),
     line: css("--line"),
-    dimension: "#1f75ff",
-    dimensionText: css("--readable-accent"),
+    dimension: css("--dimension-line"),
+    dimensionText: css("--dimension-text"),
+    annotation: css("--annotation-line"),
+    secondary: css("--secondary-line"),
+    wallHatch: css("--wall-hatch"),
     accent: css("--accent"),
     accent2: css("--accent-2"),
     revisionCloud: dark ? "#ff9da2" : "#b62e3b",
@@ -5019,7 +5022,7 @@ function applyTapSelection(hitId) {
 function drawGrid(rect, c) {
   const step = visibleGridStep();
   const snapStatus = snapEnabled("grid") ? `Шаг привязки ${state.gridStep} мм.` : "Привязка к сетке выключена.";
-  const text = `Линии сетки через ${step} мм. ${snapStatus}`;
+  const text = `Точки сетки через ${step} мм. ${snapStatus}`;
   if (gridVisibleReadout && gridVisibleReadout.textContent !== text) gridVisibleReadout.textContent = text;
   const minor = step * state.view.scale;
   const majorEvery = 5;
@@ -5028,14 +5031,13 @@ function drawGrid(rect, c) {
   const firstColumn = Math.round((startX - state.view.panX) / minor) % majorEvery;
   const firstRow = Math.round((startY - state.view.panY) / minor) % majorEvery;
 
-  ctx.lineWidth = 1;
   for (let x = startX, column = firstColumn; x < rect.width; x += minor, column += 1) {
-    ctx.strokeStyle = column % majorEvery === 0 ? c.majorGrid : c.grid;
-    linePath(x, 0, x, rect.height);
-  }
-  for (let y = startY, row = firstRow; y < rect.height; y += minor, row += 1) {
-    ctx.strokeStyle = row % majorEvery === 0 ? c.majorGrid : c.grid;
-    linePath(0, y, rect.width, y);
+    for (let y = startY, row = firstRow; y < rect.height; y += minor, row += 1) {
+      const major = column % majorEvery === 0 && row % majorEvery === 0;
+      const size = major ? 1.2 : .7;
+      ctx.fillStyle = major ? c.majorGrid : c.grid;
+      ctx.fillRect(x - size / 2, y - size / 2, size, size);
+    }
   }
 }
 
@@ -5165,13 +5167,14 @@ function drawEntity(entity, c) {
 }
 
 function displayLineWidth(weight = DEFAULT_LINE_WEIGHT) {
-  return Math.max(0.8, Math.min(6, 1.4 * weight / DEFAULT_LINE_WEIGHT));
+  return Math.max(0.65, Math.min(6, 1.2 * weight / DEFAULT_LINE_WEIGHT));
 }
 
 function drawPlanScene(entities, c, customLineLayers = state.customLineLayers, layerStyles = state.layerStyles) {
   const paletteForLayer = (id) => {
     const color = normalizeLineLayerColor(layerStyles?.[id]?.color);
-    return color ? { ...c, line: color, wall: color, dimension: color, layerColor: color } : c;
+    if (color) return { ...c, line: color, wall: color, dimension: color, dimensionText: color, layerColor: color };
+    return id === "furniture" ? { ...c, line: c.secondary || c.line } : c;
   };
   const zones = entities.filter(isPlanAnnotationZone);
   if (!printRendering) zoneLabelRects.clear();
@@ -5190,7 +5193,7 @@ function drawPlanScene(entities, c, customLineLayers = state.customLineLayers, l
       if (canAssignEntityToLineLayer(entity)) {
         const id = entity.layer || DEFAULT_LINE_LAYER;
         const base = Object.hasOwn(layerMeta, id) ? layerMeta[id] : customLayers.get(id);
-        const style = resolveLineStyle(entity, { ...base, ...(layerStyles?.[id] || {}) }, c.line);
+        const style = resolveLineStyle(entity, { ...base, ...(layerStyles?.[id] || {}) }, id === "furniture" ? c.secondary || c.line : c.line);
         drawEntity(entity, { ...c, line: style.color, revisionCloud: style.color,
           lineWidth: displayLineWidth(style.lineWeight), lineDash: lineTypeDash(style.lineType) });
       } else {
@@ -5208,7 +5211,7 @@ function drawPlanScene(entities, c, customLineLayers = state.customLineLayers, l
 
 function planZoneColor(entity, c) {
   if (c.layerColor) return c.layerColor;
-  if (entity.type === "area") return state.theme === "dark" ? "#95c6ff" : layerMeta.areas.color;
+  if (entity.type === "area") return c.line;
   const style = PLAN_ELEVATION_STYLES[entity.zoneStyle] || PLAN_ELEVATION_STYLES.ceiling;
   if (state.theme !== "dark") return style.color;
   return { ceiling: "#6fe1b2", beam: "#ffc78a", drop: "#d2b7ff" }[entity.zoneStyle] || "#6fe1b2";
@@ -5228,12 +5231,12 @@ function drawPlanAnnotationZone(entity, c, options = {}) {
       ctx.closePath();
     }
     ctx.fillStyle = color;
-    ctx.globalAlpha = 0.09;
+    ctx.globalAlpha = entity.type === "area" ? 0.025 : 0.09;
     ctx.fill();
     ctx.globalAlpha = shouldGhostEntityForCommand(entity) ? 0.28 : 1;
     ctx.strokeStyle = color;
-    ctx.lineWidth = annotationPx(1.25);
-    if (entity.type === "area") ctx.setLineDash([5, 4]);
+    ctx.lineWidth = annotationPx(entity.type === "area" ? .65 : 1.25);
+    if (entity.type === "area") ctx.globalAlpha *= .35;
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -5241,20 +5244,24 @@ function drawPlanAnnotationZone(entity, c, options = {}) {
     const anchor = worldToScreen(options.anchor || geometry.anchor);
     const lines = planZoneLabelLines(entity, geometry, state.measurementSettings);
     const size = planZoneLabelHeight(state.annotationScale) * state.view.scale;
-    ctx.font = `700 ${size}px Inter, Arial, sans-serif`;
+    ctx.font = `400 ${size}px Inter, Arial, sans-serif`;
     const width = Math.max(...lines.map((text) => ctx.measureText(text).width)) + size * 1.2;
     const lineHeight = size * ANNOTATION_LINE_SPACING;
     const height = size * 1.7 + lineHeight * (lines.length - 1);
     const rect = { x: anchor.x - width / 2, y: anchor.y - height / 2, width, height };
     if (!printRendering && options.label) zoneLabelRects.set(entity.id, rect);
-    ctx.fillStyle = c.surface;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = size * 0.065;
-    roundedRect(rect.x, rect.y, width, height, size / 3);
+    if (entity.type !== "area") {
+      ctx.fillStyle = c.bg;
+      ctx.fillRect(rect.x, rect.y, width, height);
+    }
     ctx.fillStyle = color;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    lines.forEach((text, index) => ctx.fillText(text, anchor.x, anchor.y + (index - (lines.length - 1) / 2) * lineHeight));
+    lines.forEach((text, index) => {
+      ctx.font = `${index === 0 && lines.length > 1 ? 600 : 400} ${size}px Inter, Arial, sans-serif`;
+      ctx.fillStyle = c.layerColor || (index === 0 && lines.length > 1 ? c.text || color : c.muted || color);
+      ctx.fillText(text, anchor.x, anchor.y + (index - (lines.length - 1) / 2) * lineHeight);
+    });
   }
   ctx.restore();
 }
@@ -5323,10 +5330,11 @@ function drawWallSet(walls, c) {
   }
 
   for (const group of wallGroups) {
-    strokeWallGroup(group, wallCoreColor(), Math.max(1, group.width * state.view.scale - 8));
+    strokeWallGroup(group, wallCoreColor(), Math.max(1, group.width * state.view.scale - 3));
   }
 
   drawWallJoinNodes(walls, c);
+  for (const wall of walls) drawWallHatch(wall, c);
   ctx.restore();
 }
 
@@ -5369,7 +5377,7 @@ function drawWallJoinNodes(walls, c) {
   ctx.fillStyle = wallCoreColor();
   for (const joint of joints) {
     const outerRadius = Math.max(3, (joint.width * state.view.scale) / 2);
-    const innerRadius = Math.max(1, outerRadius - 4);
+    const innerRadius = Math.max(1, outerRadius - 1.5);
     ctx.fillRect(joint.x - innerRadius, joint.y - innerRadius, innerRadius * 2, innerRadius * 2);
   }
 }
@@ -5400,7 +5408,46 @@ function connectedWallJoints(walls) {
 }
 
 function wallCoreColor() {
-  return state.theme === "dark" ? "#111722" : "#ffffff";
+  return printRendering ? "#efefea" : css("--wall-core");
+}
+
+function drawWallHatch(entity, c) {
+  const halfWidth = ((entity.width || 180) * state.view.scale - 3) / 2;
+  if (halfWidth < 1) return;
+  const start = worldToScreen({ x: entity.x1, y: entity.y1 });
+  const end = worldToScreen({ x: entity.x2, y: entity.y2 });
+  const length = Math.hypot(end.x - start.x, end.y - start.y);
+  if (length < 1) return;
+  const nx = -(end.y - start.y) / length * halfWidth;
+  const ny = (end.x - start.x) / length * halfWidth;
+  const corners = [
+    { x: start.x + nx, y: start.y + ny }, { x: end.x + nx, y: end.y + ny },
+    { x: end.x - nx, y: end.y - ny }, { x: start.x - nx, y: start.y - ny },
+  ];
+  const width = printRendering ? ctx.canvas.width : canvas.clientWidth;
+  const height = printRendering ? ctx.canvas.height : canvas.clientHeight;
+  const left = Math.max(0, Math.min(...corners.map(point => point.x)));
+  const right = Math.min(width, Math.max(...corners.map(point => point.x)));
+  const top = Math.max(0, Math.min(...corners.map(point => point.y)));
+  const bottom = Math.min(height, Math.max(...corners.map(point => point.y)));
+  if (left >= right || top >= bottom) return;
+  const step = Math.max(7, 100 * state.view.scale, (right - left + bottom - top) / 600);
+  const phase = (state.view.panX + state.view.panY) % step;
+  const first = Math.ceil((left + top - phase) / step) * step + phase;
+  ctx.save();
+  ctx.beginPath();
+  corners.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+  ctx.closePath();
+  ctx.clip();
+  ctx.strokeStyle = c.wallHatch;
+  ctx.lineWidth = .5;
+  ctx.beginPath();
+  for (let diagonal = first; diagonal <= right + bottom; diagonal += step) {
+    ctx.moveTo(diagonal - top, top);
+    ctx.lineTo(diagonal - bottom, bottom);
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawWall(entity, c) {
@@ -5411,9 +5458,10 @@ function drawWall(entity, c) {
   ctx.lineCap = "square";
   linePath(p1.x, p1.y, p2.x, p2.y);
   ctx.strokeStyle = wallCoreColor();
-  ctx.lineWidth = Math.max(1, entity.width * state.view.scale - 8);
+  ctx.lineWidth = Math.max(1, entity.width * state.view.scale - 3);
   linePath(p1.x, p1.y, p2.x, p2.y);
   ctx.lineCap = "butt";
+  drawWallHatch(entity, c);
 }
 
 function drawPolyline(entity, c, active = false, dashed = false) {
@@ -5590,8 +5638,7 @@ function drawTextEntity(entity, c) {
 
 function annotationTextColor(entity, c) {
   if (c.layerColor) return c.layerColor;
-  if (entity.layer !== "text") return c.dimension;
-  return state.theme === "dark" ? "#ddbcff" : layerMeta.text.color;
+  return c.annotation || c.dimension;
 }
 
 function drawEndpointHandle(point, active, c) {
@@ -5712,7 +5759,7 @@ function drawAdditionalDimension(entity, c, preview = false) {
   const color = preview || (canShowEntitySelection() && state.selectedId === entity.id) ? c.accent : c.dimension;
   ctx.save();
   ctx.strokeStyle = ctx.fillStyle = color;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = annotationPx(preview ? 1.5 : .85);
   for (const path of art.paths) {
     ctx.beginPath();
     for (const [index, point] of path.entries()) {
@@ -5732,14 +5779,14 @@ function drawAdditionalDimension(entity, c, preview = false) {
   for (const { point, ux, uy } of art.arrows) {
     drawDimensionArrow(worldToScreen(point), ux, uy, art.arrowSize * state.view.scale, { dimension: color, dimensionStyle: dimensionArtworkStyle(entity) });
   }
-  drawDimensionCaption(art.label, art.textHeight, art.prefix + dimensionLength(entity, art.measurement), c.dimensionText ?? color, c.bg);
+  drawDimensionCaption(art.label, art.textHeight, art.prefix + dimensionLength(entity, art.measurement), preview ? color : c.dimensionText ?? color, c.bg);
   ctx.restore();
 }
 
 function drawDimensionCaption(point, height, text, color, background) {
   const label = worldToScreen(point);
   const textSize = dimensionLabelSize(height);
-  ctx.font = `700 ${textSize}px Inter, Arial, sans-serif`;
+  ctx.font = `400 ${textSize}px Inter, Arial, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = background;
@@ -5807,7 +5854,7 @@ function drawRadialDimension(entity, c, preview = false) {
   const text = `${art.diameter ? "⌀" : "R"} ${dimensionLength(entity, art.measurement)}`;
   ctx.save();
   ctx.strokeStyle = color;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = annotationPx(preview || selected ? 1.5 : .85);
   linePath(start.x, start.y, end.x, end.y);
   if (art.landing) {
     const from = worldToScreen(art.rim);
@@ -5817,14 +5864,15 @@ function drawRadialDimension(entity, c, preview = false) {
   const sign = art.inside ? -1 : 1;
   drawDimensionArrow(worldToScreen(art.rim), art.ux * sign, art.uy * sign, arrowSize, { dimension: color, dimensionStyle: dimensionArtworkStyle(entity) });
   if (art.diameter) drawDimensionArrow(worldToScreen(art.opposite), art.ux, art.uy, arrowSize, { dimension: color, dimensionStyle: dimensionArtworkStyle(entity) });
-  drawDimensionCaption(art.label, art.textHeight, text, c.dimensionText ?? color, c.bg);
+  drawDimensionCaption(art.label, art.textHeight, text, preview || selected ? color : c.dimensionText ?? color, c.bg);
   ctx.restore();
 }
 
-function dimensionArtworkStyle(entity) { return dimensionStyleFor(entity, state.dimensionStyle); }
-function dimensionLength(entity, value) { return formatProjectLength(value, dimensionMeasurementSettings(state.measurementSettings, dimensionArtworkStyle(entity))); }
+function dimensionArtworkStyle(entity) { return dimensionArtworkStyleFor(entity, state.dimensionStyle); }
+function dimensionLength(entity, value) { return formatProjectLength(value, dimensionMeasurementSettings(state.measurementSettings, dimensionArtworkStyle(entity)), { suffix: false }); }
 function drawDimensionEntity(entity, c, options = {}) {
   c = { ...c, dimensionStyle: dimensionArtworkStyle(entity) };
+  if (options.active) c = { ...c, dimension: c.accent, dimensionText: c.accent };
   if (additionalDimensionKinds.includes(entity.dimensionKind)) {
     drawAdditionalDimension(entity, c, options.active);
     return;
@@ -5854,7 +5902,7 @@ function drawLeaderEntity(entity, c, options = {}) {
   const dx = (direction?.x ?? arrow.x) - arrow.x;
   const dy = (direction?.y ?? arrow.y) - arrow.y;
   const length = Math.hypot(dx, dy);
-  const color = annotationTextColor(entity, c);
+  const color = options.active ? c.accent : annotationTextColor(entity, c);
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineWidth = size * (options.active ? 0.09 : 0.07);
@@ -5893,7 +5941,7 @@ function leaderScreenGeometry(entity) {
   const center = worldToScreen({ x: entity.x2, y: entity.y2 });
   const lines = annotationTextLines(decodeMojibakeText(entity.text));
   const size = leaderTextHeight(entity) * state.view.scale;
-  const font = `600 ${size}px Inter, Arial, sans-serif`;
+  const font = `400 ${size}px Inter, Arial, sans-serif`;
   const spacing = size * ANNOTATION_LINE_SPACING;
   ctx.save();
   ctx.font = font;
@@ -5959,7 +6007,7 @@ function drawDimensionGeometry(geometry, c, options = {}) {
   ctx.save();
   ctx.strokeStyle = c.dimension;
   ctx.fillStyle = c.dimension;
-  ctx.lineWidth = annotationPx(options.active ? 1.8 : 1.45);
+  ctx.lineWidth = annotationPx(options.active ? 1.5 : .85);
   ctx.setLineDash(options.active ? [annotationPx(7), annotationPx(5)] : []);
   linePath(start.x, start.y, extensionStart.x, extensionStart.y);
   linePath(end.x, end.y, extensionEnd.x, extensionEnd.y);
@@ -5981,7 +6029,7 @@ function drawDimensionLabel(text, label, height, rotation, c) {
   ctx.save();
   ctx.translate(point.x, point.y);
   ctx.rotate(rotation);
-  ctx.font = `700 ${size}px Inter, Arial, sans-serif`;
+  ctx.font = `400 ${size}px Inter, Arial, sans-serif`;
   ctx.lineWidth = size / 4;
   ctx.strokeStyle = c.bg;
   ctx.lineJoin = "round";
@@ -6045,7 +6093,7 @@ function drawBlock(entity, c, preview = false) {
   ctx.rotate(((entity.rotation || 0) * Math.PI) / 180);
   ctx.scale((entity.flipX ? -1 : 1) * state.view.scale, state.view.scale);
   ctx.strokeStyle = selected ? c.accent : c.line;
-  ctx.fillStyle = state.theme === "dark" ? "#162434" : "#eef5ff";
+  ctx.fillStyle = printRendering ? "#f0f0ed" : css("--surface-2");
   ctx.lineWidth = 16;
 
   if (drawLibraryBlockSymbol(entity.kind, w, h)) {
@@ -6209,7 +6257,7 @@ function drawDimensions(c) {
     ctx.translate(p.x, p.y);
     ctx.rotate(((label.rotate || 0) * Math.PI) / 180);
     ctx.fillStyle = label.text.includes("м²") ? c.muted : c.dimension;
-    ctx.font = annotationFont(600, 12);
+    ctx.font = annotationFont(400, 12);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(label.text, 0, 0);
@@ -6372,6 +6420,7 @@ function angularDimensionPreview(entity) {
 }
 
 function drawAngularDimensionEntity(entity, c, options = {}) {
+  if (options.active) c = { ...c, dimension: c.accent, dimensionText: c.accent };
   const shown = angularDimensionPreview(entity);
   const geometry = angularDimensionGeometry(shown);
   const artwork = angularDimensionArtwork(geometry, state.annotationScale, shown.arcRadius, dimensionArtworkStyle(entity));
@@ -6384,7 +6433,7 @@ function drawAngularDimensionEntity(entity, c, options = {}) {
   ctx.save();
   ctx.strokeStyle = c.dimension;
   ctx.fillStyle = c.dimension;
-  ctx.lineWidth = annotationPx(options.active ? 1.8 : 1.45);
+  ctx.lineWidth = annotationPx(options.active ? 1.5 : .85);
   linePath(v.x, v.y, p1.x, p1.y);
   linePath(v.x, v.y, p2.x, p2.y);
   ctx.beginPath();
@@ -6825,7 +6874,7 @@ function drawActiveSegment(c, viewport) {
     if (state.dimensionTool === "chain" || state.drawing.phase === "offset") {
       provisional.offset = draftDimensionOffset(initialGeometry, state.drawing.phase === "offset" ? cursorWorld() : end);
     }
-    drawDimensionEntity(provisional, c);
+    drawDimensionEntity(provisional, c, { active: true });
     drawHandle(p1.x, p1.y, c);
     drawHandle(p2.x, p2.y, c);
     hideInlineEditors();
@@ -9436,7 +9485,7 @@ function snapEnabled(mode) {
 }
 
 function visibleGridStep() {
-  const minimum = 6 / state.view.scale;
+  const minimum = 16 / state.view.scale;
   let decade = state.gridStep;
   while (decade * 10 < minimum) decade *= 10;
   return decade * [1, 2, 5, 10].find((factor) => decade * factor >= minimum);
@@ -15745,7 +15794,7 @@ function renderExportPlan(context, view, entities, scaleFactor, measurementSetti
   const editorAnnotationScale = state.annotationScale;
   const editorMeasurementSettings = state.measurementSettings;
   const editorDimensionStyle = state.dimensionStyle;
-  const palette = { bg: "#ffffff", wall: "#203245", line: "#203245", dimension: "#183d72", accent: "#183d72", surface: "#ffffff", revisionCloud: "#b62e3b" };
+  const palette = { bg: "#ffffff", wall: "#282c30", line: "#282c30", dimension: "#42464a", dimensionText: "#282c30", annotation: "#34383c", secondary: "#7b8082", wallHatch: "#a6a7a1", text: "#20252a", muted: "#62696d", accent: "#1f75ff", surface: "#ffffff", revisionCloud: "#b62e3b" };
   // Only the synchronous paint uses the print camera. Browser events and
   // attachment decoding run after the editor context has been restored.
   ctx = context;

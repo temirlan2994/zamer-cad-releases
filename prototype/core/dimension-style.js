@@ -35,6 +35,14 @@ export function dimensionStyleFor(entity, projectStyle) {
     ...normalizeDimensionStyle(entity?.dimensionStyle),
   };
 }
+// Automatic appearance must not become a stored override or a change to an
+// original DWG. Explicit native and user styles keep precedence.
+export function dimensionArtworkStyleFor(entity, projectStyle) {
+  const style = dimensionStyleFor(entity, projectStyle);
+  const linear = isStyledDimension(entity) &&
+    !["angular", "radius", "diameter", "arc-length", "jogged-radius"].includes(entity.dimensionKind);
+  return linear ? { arrowType: "tick", ...style } : style;
+}
 export function dimensionMeasurementSettings(settings, style) {
   return {
     ...settings,
@@ -51,6 +59,6 @@ export function dimensionStyleDefaults(scale) {
     extensionGap: 0,
     extensionBeyond: annotationWorldSize(12, scale),
     textGap: annotationWorldSize(15, scale),
-    arrowType: "arrow",
+    arrowType: "tick",
   };
 }
