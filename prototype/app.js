@@ -49,6 +49,8 @@ import { isSpenPointer, nativeSpenClientPoint, normalizeSpenSettings, shouldReje
 import { ANNOTATION_LINE_SPACING, ANNOTATION_SCALE_PRESETS, annotationScaleFactor, annotationTextLines, annotationTextWidth, annotationWorldSize, auxiliaryAnnotationSize, leaderAppearance, leaderElbowPoint, leaderFrameSize, leaderPlanPath, leaderTextHeight, textBlockLayout } from "./core/annotation-text.js";
 
 
+let pdfWindowPicker = null;
+
 // Local vector icons share a 24px grid and never depend on platform emoji fonts.
 function cadIcon(name) {
   const paths = {
@@ -1564,6 +1566,7 @@ function closeHomeMenu() {
 
 function setProjectHomeVisible(visible) {
   if (!projectHome) return;
+  if (visible) clearPdfWindowPicker();
   if (!visible) {
     closeProjectActions();
     closeHomeMenu();
@@ -3298,6 +3301,7 @@ function cloneProjectEntity(entity) {
 
 function restoreProject(project) {
   if (!project || !Array.isArray(project.entities)) return false;
+  clearPdfWindowPicker();
   if (project.projectId && !persistence.projectId) persistence.projectId = project.projectId;
   if (project.name) persistence.projectName = project.name;
   if (project.createdAt) persistence.projectCreatedAt = project.createdAt;
@@ -15801,7 +15805,6 @@ const exportSheetTitle = document.getElementById("exportSheetTitle");
 const confirmPdfExport = document.getElementById("confirmPdfExport");
 let pdfExportType = null;
 let pdfComposer = null;
-let pdfWindowPicker = null;
 
 function showExportStage(type = null) {
   pdfExportType = type;
@@ -17703,6 +17706,11 @@ function pdfComposerData() {
   entities=entities.map(entity=>isStyledDimension(entity)?{...entity,dimensionStyle:dimensionStyleFor(entity,project.dimensionStyle)}:entity);
   return {project,entities:expandDrawingBlocks(entities),details,options:{...normalizePlotSettings(state.plotSettings),photos:exportPhotos.checked,layerLabel:exportScope.value==="all"?"все слои":"видимые слои"},
     renderPlot:(...args)=>renderExportPlan(...args,project.customLineLayers||[],project.layerStyles||{},project.dimensionStyle)};
+}
+function clearPdfWindowPicker() {
+  const picker=pdfWindowPicker;pdfWindowPicker=null;
+  if(picker)for(const id of picker.pointers.keys())if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+  const controls=document.getElementById("pdfWindowControls");if(controls)controls.hidden=true;
 }
 function beginPdfWindowPick() {
   if(exportInProgress)return;

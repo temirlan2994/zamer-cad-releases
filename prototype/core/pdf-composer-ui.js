@@ -163,8 +163,8 @@ export function bindPdfComposer({
       const result = await buildPdfPreview({
         ...data,
         pageIndex,
-        width: size.width * requestedZoom,
-        height: (size.height - 38) * requestedZoom,
+        width: 24 + Math.max(1, size.width - 24) * requestedZoom,
+        height: 24 + Math.max(1, size.height - 62) * requestedZoom,
         signal: controller.signal,
       });
       if (id !== generation || stage.hidden || sheet.hidden) return;
@@ -187,6 +187,7 @@ export function bindPdfComposer({
       status.textContent = error.message || "Не удалось построить предпросмотр";
       status.dataset.error = "true";
       canvas.dataset.ready = "false";
+      lastPreview = null;
       canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
     }
   }
@@ -585,6 +586,9 @@ export function bindPdfComposer({
     } else {
       controller?.abort();
       generation++;
+      lastPreview = null;
+      canvas.dataset.ready = "false";
+      canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
     }
   };
   new MutationObserver(onVisibility).observe(stage, {
