@@ -1,13 +1,18 @@
 // Display settings belong to the active view and remain available while an
 // object is selected. The existing controls and storage handlers are reused.
-import { bindViewSettings, viewDisplaySettingsHtml } from './props-views.js';
+import { bindViewSettings, viewAppearanceSettingsHtml, viewDisplaySettingsHtml } from './props-views.js';
 
 export function bindViewDisplayMenu() {
-  const trigger = document.getElementById('viewDisplayToggle');
+  bindSettingsMenu('viewDisplay', viewDisplaySettingsHtml);
+  bindSettingsMenu('viewAppearance', viewAppearanceSettingsHtml);
+}
+
+function bindSettingsMenu(id, settingsHtml) {
+  const trigger = document.getElementById(`${id}Toggle`);
   if (!trigger || trigger.dataset.bound) return;
   trigger.dataset.bound = 'true';
-  const menu = document.getElementById('viewDisplayMenu');
-  const body = document.getElementById('viewDisplayBody');
+  const menu = document.getElementById(`${id}Menu`);
+  const body = document.getElementById(`${id}Body`);
   const isOpen = () => menu.matches(':popover-open');
   const close = (focus = false) => {
     if(isOpen()) menu.hidePopover();
@@ -25,7 +30,7 @@ export function bindViewDisplayMenu() {
     const focusId = focused?.id;
     const name = focused?.name;
     const value = focused?.value;
-    body.innerHTML = viewDisplaySettingsHtml();
+    body.innerHTML = settingsHtml();
     bindViewSettings(body,render);
     const replacement = focusId ? body.querySelector(`#${CSS.escape(focusId)}`)
       : name ? [...body.querySelectorAll('input')].find(input=>input.name===name&&input.value===value) : null;
@@ -33,7 +38,7 @@ export function bindViewDisplayMenu() {
     if(isOpen()) position();
   }
   function sync() {
-    trigger.hidden = !viewDisplaySettingsHtml();
+    trigger.hidden = !settingsHtml();
     if(trigger.hidden)close();
   }
   trigger.addEventListener('click',()=>{
@@ -46,7 +51,7 @@ export function bindViewDisplayMenu() {
   menu.addEventListener('keydown',event=>{
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(true);}
   });
-  document.getElementById('viewDisplayClose').addEventListener('click',()=>close(true));
+  document.getElementById(`${id}Close`).addEventListener('click',()=>close(true));
   document.addEventListener('kepler:view',()=>{close();sync();});
   document.addEventListener('kepler:project-change',()=>{sync();if(isOpen())render();});
   document.addEventListener('kepler:project-replaced',()=>{close();sync();});

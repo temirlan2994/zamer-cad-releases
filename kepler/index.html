@@ -34,7 +34,7 @@
     <div class="app" inert>
       <!-- Файлы и общие действия проекта. -->
       <header class="topbar">
-        <div class="brand"><svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#d4ee6f"/><g stroke="#1e302c" stroke-width="1.9" fill="none" stroke-linejoin="round"><path d="M5.5 17.5V9l8.5-4 8.5 4v9l-8.5 5-8.5-5.5Z"/><path d="m6 9 8 4.3 8-4.3m-8 4.3v9m-4.1-11.2 8.2-4.3"/></g></svg>kep•ler <span>3D</span><span class="app-version" aria-label="Версия 0.5.8">v0.5.8</span></div>
+        <div class="brand"><svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#d4ee6f"/><g stroke="#1e302c" stroke-width="1.9" fill="none" stroke-linejoin="round"><path d="M5.5 17.5V9l8.5-4 8.5 4v9l-8.5 5-8.5-5.5Z"/><path d="m6 9 8 4.3 8-4.3m-8 4.3v9m-4.1-11.2 8.2-4.3"/></g></svg>kep•ler <span>3D</span><span class="app-version" aria-label="Версия 0.5.9">v0.5.9</span></div>
         <button type="button" id="menuBtn" class="project-home" title="Открыть список проектов"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5h7l2 2h8v12H3z"/><path d="M3 10h17"/></svg><span>Проекты</span></button>
         <span class="project-divider" aria-hidden="true">/</span>
         <input id="projectName" class="project-name" value="Новый дом" maxlength="200" aria-label="Название проекта" />
@@ -122,13 +122,24 @@
             <button type="button" id="landscapeBtn" role="tab">Ландшафт</button>
           </div>
           <button type="button" class="wv-close" aria-label="Закрыть вкладку" hidden>×</button>
-          <button type="button" id="viewDisplayToggle" class="wv-display" aria-label="Размеры" aria-haspopup="dialog" aria-controls="viewDisplayMenu" aria-expanded="false" hidden>
+          <div class="wv-view-settings">
+          <button type="button" id="viewAppearanceToggle" class="wv-display" aria-label="Отображение" aria-haspopup="dialog" aria-controls="viewAppearanceMenu" aria-expanded="false" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Отображение</span>
+            <svg class="wv-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>
+          </button>
+          <button type="button" id="viewDisplayToggle" class="wv-display" aria-label="Размеры" aria-haspopup="dialog" aria-controls="viewDisplayMenu" aria-expanded="false" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5v14M20 5v14M4 12h16m-12-3-3 3 3 3m8-6 3 3-3 3"/></svg>
             <span>Размеры</span>
             <svg class="wv-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>
           </button>
+          </div>
+          <div id="viewAppearanceMenu" class="view-display-menu" popover="auto" role="dialog" aria-labelledby="viewAppearanceHeading">
+            <header><strong id="viewAppearanceHeading">Отображение</strong><button type="button" id="viewAppearanceClose" class="view-display-close" aria-label="Закрыть отображение">×</button></header>
+            <div id="viewAppearanceBody"></div>
+          </div>
           <div id="viewDisplayMenu" class="view-display-menu" popover="auto" role="dialog" aria-labelledby="viewDisplayHeading">
-            <header><strong id="viewDisplayHeading">Размеры</strong><button type="button" id="viewDisplayClose" aria-label="Закрыть размеры">×</button></header>
+            <header><strong id="viewDisplayHeading">Размеры</strong><button type="button" id="viewDisplayClose" class="view-display-close" aria-label="Закрыть размеры">×</button></header>
             <div id="viewDisplayBody"></div>
           </div>
         </nav>
@@ -508,7 +519,7 @@
     <div class="start-screen" id="startScreen" hidden>
       <div class="start-card startup-card" role="dialog" aria-modal="true" aria-labelledby="startupTitle">
         <section class="startup-view startup-auth" id="startAuthView" hidden>
-          <div class="brand"><svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#d4ee6f"/><g stroke="#1e302c" stroke-width="1.9" fill="none" stroke-linejoin="round"><path d="M5.5 17.5V9l8.5-4 8.5 4v9l-8.5 5-8.5-5.5Z"/><path d="m6 9 8 4.3 8-4.3m-8 4.3v9m-4.1-11.2 8.2-4.3"/></g></svg>kep•ler <span>3D</span><span class="app-version" aria-label="Версия 0.5.8">v0.5.8</span></div>
+          <div class="brand"><svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#d4ee6f"/><g stroke="#1e302c" stroke-width="1.9" fill="none" stroke-linejoin="round"><path d="M5.5 17.5V9l8.5-4 8.5 4v9l-8.5 5-8.5-5.5Z"/><path d="m6 9 8 4.3 8-4.3m-8 4.3v9m-4.1-11.2 8.2-4.3"/></g></svg>kep•ler <span>3D</span><span class="app-version" aria-label="Версия 0.5.9">v0.5.9</span></div>
           <div class="startup-auth-copy">
             <div>
               <h1 id="startupTitle">Ваши проекты</h1>
@@ -529,7 +540,7 @@
         <section class="startup-view startup-projects" id="startProjectsView" hidden>
           <div class="start-head startup-projects-head">
             <div>
-              <div class="brand"><svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#d4ee6f"/><g stroke="#1e302c" stroke-width="1.9" fill="none" stroke-linejoin="round"><path d="M5.5 17.5V9l8.5-4 8.5 4v9l-8.5 5-8.5-5.5Z"/><path d="m6 9 8 4.3 8-4.3m-8 4.3v9m-4.1-11.2 8.2-4.3"/></g></svg>kep•ler <span>3D</span><span class="app-version" aria-label="Версия 0.5.8">v0.5.8</span></div>
+              <div class="brand"><svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#d4ee6f"/><g stroke="#1e302c" stroke-width="1.9" fill="none" stroke-linejoin="round"><path d="M5.5 17.5V9l8.5-4 8.5 4v9l-8.5 5-8.5-5.5Z"/><path d="m6 9 8 4.3 8-4.3m-8 4.3v9m-4.1-11.2 8.2-4.3"/></g></svg>kep•ler <span>3D</span><span class="app-version" aria-label="Версия 0.5.9">v0.5.9</span></div>
               <h1 id="startupProjectsTitle">Ваши проекты</h1>
             </div>
             <div class="startup-head-actions">
