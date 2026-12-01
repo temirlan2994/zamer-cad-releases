@@ -40,7 +40,7 @@ export function applyTempDim(edit, raw) {
   if (String(raw).trim() === '') return { ok: false, reason: 'Введите расстояние в мм' };
   const item = edit.itemIds ? items : items[0];
   const center = edit.itemIds ? groupCenter(groupBounds(items)) : items[0];
-  const plan = planTempDimMove(state.project, item, edit.dir, Number(raw));
+  const plan = planTempDimMove(state.project, item, edit.dir, Number(raw), { walls: state.walls });
   if (!plan.ok) return plan;
   const x = Math.round(plan.x * 10) / 10;
   const y = Math.round(plan.y * 10) / 10;

@@ -34,6 +34,51 @@ const dims = (page) => page.evaluate(() => {
 });
 const tableX = (page, id) => page.evaluate((tid) => window.__kepler.state.project.items.find((i) => i.id === tid).x, id);
 
+it('стена, нарисованная через W, останавливает размер до мебели за ней; ввод и Undo', async () => {
+  const app = await startApp({width:1400,height:900}); const {page} = app;
+  try {
+    await openNew(page);
+    const id = await page.evaluate(async () => {
+      const {createRoom,createItem} = await import('./core/model.js');
+      const {mutate} = await import('./ui/store.js');
+      const s = window.__kepler.state;
+      const table = createItem('table',3000,2500,1200,800);
+      mutate(() => {
+        s.project.settings.partition = 200;
+        s.project.rooms.push(createRoom('living',0,0,6000,5000));
+        s.project.items.push(table,createItem('chair',800,2500,400,400));
+      });
+      window.__kepler.fitView();
+      return table.id;
+    });
+    await page.keyboard.press('w');
+    await page.waitForFunction(() => window.__kepler.state.tool?.kind === 'wall');
+    for (const y of [800,4200]) {
+      const at = await planToClient(page,1500,y); await page.mouse.click(at.x,at.y);
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.__kepler.state.project.walls.length === 1);
+    await zoomToItems(page,0.12,[id]);
+    const at = await planToClient(page,3000,2500); await page.mouse.click(at.x,at.y);
+    await page.waitForFunction(() => window.__kepler.state._tempDimsUI?.dims.some(d=>d.dir==='left' && Math.round(d.value)===800));
+    const d = await dims(page), box = await canvasBox(page);
+    await page.mouse.click(box.x+d.left.x,box.y+d.left.y);
+    assert.equal(await page.inputValue('#dimInputField'),'800');
+    await page.fill('#dimInputField','500'); await page.press('#dimInputField','Enter');
+    await page.waitForFunction((id) => window.__kepler.state.project.items.find(i=>i.id===id).x===2700,id);
+    assert.equal((await dims(page)).left.value,500);
+    await page.keyboard.press('Control+z');
+    assert.equal(await tableX(page,id),3000);
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => window.__kepler.state.project.walls.length===0);
+    const empty = await planToClient(page,5500,4500); await page.mouse.click(empty.x,empty.y);
+    const again = await planToClient(page,3000,2500); await page.mouse.click(again.x,again.y);
+    await page.waitForFunction(() => window.__kepler.state._tempDimsUI?.dims.some(d=>d.dir==='left' && Math.round(d.value)===1400));
+    assert.equal(await page.evaluate(() => window.__kepler.state.project.walls.length),0);
+    assert.deepEqual(app.errors,[]);
+  } finally { await app.close(); }
+});
+
 describe('временные размеры мебели (мышь)', () => {
   let app; let ids;
   before(async () => {
