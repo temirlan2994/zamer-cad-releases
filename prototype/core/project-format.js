@@ -4,7 +4,7 @@ import { arcGeometry } from "./geometry.js";
 import { isLinePoint, isValidLine, MAX_LINE_COORDINATE } from "./line-edits.js";
 import { validPolylinePoints } from "./polyline.js";
 import { normalizePlanAnnotation } from "./plan-annotations.js";
-import { CUSTOM_LINE_LAYER_PREFIX, DEFAULT_LINE_LAYER, normalizeLineLayerColor, normalizeLineLayerSettings, normalizeLineType, normalizeLineWeight } from "./line-layers.js";
+import { CUSTOM_LINE_LAYER_PREFIX, DEFAULT_LINE_LAYER, normalizeLineLayerColor, normalizeLineLayerSettings, normalizeLineOverrides, normalizeLineType, normalizeLineWeight } from "./line-layers.js";
 import { expandReusableBlock, isReusableBlock, normalizeReusableBlocks } from "./reusable-blocks.js";
 import { validateCadSource } from "./cad-source.js";
 
@@ -140,6 +140,13 @@ export function validateZamerProject(project) {
     throw new Error("Повреждено оформление слоёв");
   }
   const customLayerIds = new Set(customLineLayers.map(({ id }) => id));
+  if (project.lineDefaults !== undefined) {
+    const defaults = normalizeLineOverrides(project.lineDefaults);
+    if (!plainObject(project.lineDefaults) || Object.keys(defaults).length !== Object.keys(project.lineDefaults).length ||
+        Object.entries(project.lineDefaults).some(([key, value]) => defaults[key] !== value)) {
+      throw new Error("Повреждено оформление новых линий");
+    }
+  }
   if (project.reusableBlocks !== undefined) {
     const blocks = normalizeReusableBlocks(project.reusableBlocks);
     if (!Array.isArray(project.reusableBlocks) || project.reusableBlocks.length !== blocks.length) throw new Error("Повреждена библиотека блоков");

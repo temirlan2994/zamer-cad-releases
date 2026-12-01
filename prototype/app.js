@@ -34,7 +34,7 @@ import { rotateStoredEntity, scaleStoredEntity } from "./core/entity-transform.j
 import { IMPORT_UNIT_FACTORS, scaleImportedProject } from "./core/project-import.js";
 import { MAX_ZAMER_FILE_BYTES, validStoredEntity, validateZamerProject } from "./core/project-format.js";
 import { driveProjectStamp, googleAccountForToken, googleDriveProjects, syncDriveProjects } from "./core/google-drive-projects.js";
-import { DEFAULT_LINE_LAYER, DEFAULT_LINE_TYPE, DEFAULT_LINE_WEIGHT, LINE_TYPE_VALUES, LINE_WEIGHT_VALUES, MAX_CUSTOM_LINE_LAYERS, MAX_LINE_LAYER_NAME_LENGTH, normalizeActiveLineLayer, normalizeLineLayerColor, normalizeLineLayerName, normalizeLineLayerSettings, normalizeLineType, normalizeLineWeight, resolveLineStyle } from "./core/line-layers.js";
+import { DEFAULT_LINE_LAYER, DEFAULT_LINE_TYPE, DEFAULT_LINE_WEIGHT, LINE_TYPE_VALUES, LINE_WEIGHT_VALUES, MAX_CUSTOM_LINE_LAYERS, MAX_LINE_LAYER_NAME_LENGTH, normalizeActiveLineLayer, normalizeLineLayerColor, normalizeLineLayerName, normalizeLineLayerSettings, normalizeLineOverrides, normalizeLineType, normalizeLineWeight, resolveLineStyle } from "./core/line-layers.js";
 import { projectStorageInfo } from "./core/project-storage.js";
 import { createCadSource, cadSourceBytes } from "./core/cad-source.js";
 import { describeSurveyRecord, measureSurveyContour, normalizeSurvey, normalizeSurveyRecord, surveyMarkers, surveyRoom } from "./core/survey.js";
@@ -371,6 +371,7 @@ function apkCreateProject(body = {}, owner) {
     numericStep: normalizeNumericStep(source.numericStep),
     visibleLayers: Array.isArray(source.visibleLayers) ? source.visibleLayers : projectDefaultLayers(source, lineLayers.customLineLayers),
     ...lineLayers,
+    lineDefaults: normalizeLineOverrides(source.lineDefaults),
     annotationLayers: source.annotationLayers === 1 ? 1 : undefined,
     annotationScale: Number.isFinite(source.annotationScale) ? source.annotationScale : 1,
     measurementSettings: normalizeMeasurementSettings(source.measurementSettings),
@@ -1020,6 +1021,7 @@ const state = {
   visibleLayers: new Set(defaultPlanLayers),
   customLineLayers: [],
   layerStyles: {},
+  lineDefaults: {},
   reusableBlocks: [],
   blockPlacement: null,
   lockedLayers: [],
@@ -3224,6 +3226,7 @@ function serializableProjectContent() {
     visibleLayers: [...state.visibleLayers],
     ...(state.customLineLayers.length ? { customLineLayers: state.customLineLayers, activeLineLayer: state.activeLineLayer } : {}),
     ...(Object.keys(state.layerStyles).length ? { layerStyles: state.layerStyles } : {}),
+    ...(Object.keys(state.lineDefaults).length ? { lineDefaults: state.lineDefaults } : {}),
     ...(state.lockedLayers.length ? { lockedLayers: state.lockedLayers } : {}),
     annotationLayers: 1,
     annotationScale: state.annotationScale,
@@ -3337,6 +3340,7 @@ function restoreProject(project) {
     state.polarStep = POLAR_STEPS.includes(project.polarStep) ? project.polarStep : 5;
     state.numericStep = normalizeNumericStep(project.numericStep);
     Object.assign(state, normalizeLineLayerSettings(project));
+    state.lineDefaults = normalizeLineOverrides(project.lineDefaults);
     const availableLayers = new Set(projectDefaultLayers(project, state.customLineLayers));
     if ((Array.isArray(project.visibleLayers) && project.visibleLayers.includes(TRACE_LAYER)) ||
         restoredEntities.some((entity) => entity.layer === TRACE_LAYER)) {
@@ -4594,6 +4598,7 @@ function drawRotatePreview(entity, command, end, c) {
 }
 
 function syncSelectionActions() {
+  syncQuickLineControls();
   const anotherMenuOpen = [drawToolMenu, dimensionToolMenu, annotationToolMenu, selectModeMenu, copyToolMenu, copyControls].some((menu) => !menu.hidden);
   const framing = state.selectionDrag || ["window", "lasso"].includes(state.selectTool);
   const show = editableSelectionEntity() && !framing && !anotherMenuOpen && !state.actionPicking && !state.traceOptions && !snapMore.open && syncSelectToolMenu();
@@ -10962,6 +10967,11 @@ function pushEntity(entity, { select = true } = {}) {
     statusChip.textContent = layerLockMessage(entity.layer || DEFAULT_LINE_LAYER);
     return false;
   }
+  if (canAssignEntityToLineLayer(entity) && entity.type !== "hatch") {
+    for (const [key, value] of Object.entries(state.lineDefaults)) {
+      if (entity[key] == null) entity[key] = value;
+    }
+  }
   state.entities.push(entity);
   state.undo.push({ type: "add", entity });
   state.redo.length = 0;
@@ -15924,8 +15934,164 @@ document.getElementById("shareExportFile").addEventListener("click", () => {
 });
 
 document.getElementById("layersButton").addEventListener("click", (event) => {
+  if (state.tool === "select" && selectedEntities().length) {
+    showQuickLineProperties("layer", event.currentTarget);
+    return;
+  }
   renderLayerList();
   showSheet(layersSheet, event.currentTarget);
+});
+
+function quickLineTarget() {
+  const selection = state.tool === "select" ? selectedEntities() : [];
+  const layer = state.drawing?.layer || state.activeLineLayer;
+  return {
+    selection,
+    layer,
+    editable: !state.traceEditing && (selection.length
+      ? selection.every(canAssignEntityToLineLayer)
+      : !isLayerLocked(layer)),
+  };
+}
+
+function commonLineValue(values) {
+  return values.every(value => value === values[0]) ? values[0] : "mixed";
+}
+
+function syncQuickLineControls() {
+  const target = quickLineTarget();
+  const styles = target.selection.length
+    ? target.selection.map(entity => resolveLineStyle(entity, drawingLayerInfo(entity.layer), css("--line")))
+    : [resolveLineStyle(state.lineDefaults, drawingLayerInfo(target.layer), css("--line"))];
+  const context = target.selection.length ? `Выбрано: ${target.selection.length}` : "Новые линии";
+  const values = {
+    weight: commonLineValue(styles.map(style => style.lineWeight)),
+    type: commonLineValue(styles.map(style => style.lineType)),
+    color: commonLineValue(styles.map(style => style.color)),
+  };
+  for (const button of document.querySelectorAll("[data-quick-line-property]")) {
+    const property = button.dataset.quickLineProperty;
+    const value = values[property];
+    const description = value === "mixed" ? "Разные значения" : property === "weight"
+      ? lineWeightLabel(value) : property === "type" ? lineTypeLabel(value) : value;
+    button.disabled = !target.editable;
+    button.dataset.value = value;
+    button.title = `${{ weight: "Вес линии", type: "Тип линии", color: "Цвет линии" }[property]} · ${description} · ${context}`;
+    button.setAttribute("aria-label", button.title);
+    if (property === "color") button.style.setProperty("--quick-line-color", value === "mixed" ? "currentColor" : value);
+    if (property === "type") {
+      const sample = button.querySelector("path");
+      if (sample) {
+        sample.setAttribute("d", "M3 12h18");
+        sample.setAttribute("stroke-dasharray", value === "dashed" ? "4 3" : value === "dotted" ? "1 3" : "none");
+      }
+    }
+  }
+  const layersButton = document.getElementById("layersButton");
+  const layer = commonLineValue(target.selection.length ? target.selection.map(entity => entity.layer || DEFAULT_LINE_LAYER) : [target.layer]);
+  layersButton.title = `Слои · ${layer === "mixed" ? "Разные слои" : drawingLayerInfo(layer)?.name || layer} · ${context}`;
+  layersButton.setAttribute("aria-label", layersButton.title);
+}
+
+function showQuickLineProperties(property, opener) {
+  const target = quickLineTarget();
+  const dialog = document.getElementById("quickLineDialog");
+  if (dialog.open || (property !== "layer" && !target.editable)) return;
+  const identity = projectIdentity();
+  const selectionIds = target.selection.map(entity => entity.id);
+  const choices = document.getElementById("quickLineChoices");
+  const titles = { layer: "Слой линии", weight: "Вес линии", type: "Тип линии", color: "Цвет линии" };
+  document.getElementById("quickLineTitle").textContent = titles[property];
+  document.getElementById("quickLineContext").textContent = target.selection.length
+    ? `Выбрано: ${target.selection.length}` : `Новые линии · ${drawingLayerInfo(target.layer)?.name || "Линии"}`;
+  choices.replaceChildren();
+  dialog.dataset.property = property;
+  const close = () => {
+    dialog.close();
+    canvas.focus({ preventScroll: true });
+  };
+  if (property === "layer") {
+    const current = commonLineValue(target.selection.map(entity => entity.layer || DEFAULT_LINE_LAYER));
+    if (target.editable) for (const id of availableLineLayerIds()) {
+      const layer = drawingLayerInfo(id);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "quick-layer-choice";
+      button.dataset.quickLayer = id;
+      button.setAttribute("aria-pressed", String(current === id));
+      const swatch = document.createElement("i");
+      swatch.className = "layer-color";
+      swatch.style.backgroundColor = layer.color;
+      swatch.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.textContent = layer.name;
+      button.append(swatch, label);
+      button.addEventListener("click", () => {
+        if (!isActiveProject(identity)) return close();
+        setSelection(selectionIds);
+        assignSelectionToLayer(id);
+        close();
+      });
+      choices.append(button);
+    }
+    const manage = document.createElement("button");
+    manage.type = "button";
+    manage.className = "quick-layer-manage";
+    manage.textContent = "Управление слоями";
+    manage.addEventListener("click", () => {
+      close();
+      renderLayerList();
+      showSheet(layersSheet, opener);
+    });
+    choices.append(manage);
+  } else {
+    const sources = target.selection.length ? target.selection : [state.lineDefaults];
+    const raw = Object.fromEntries(["color", "lineWeight", "lineType"].map(key =>
+      [key, commonLineValue(sources.map(source => source[key] ?? null))]));
+    const first = sources[0];
+    const editor = layerAppearanceEditor({
+      info: () => resolveLineStyle(first, drawingLayerInfo(target.selection[0]?.layer || target.layer), css("--line")),
+      rawStyle: () => raw, automaticColor: () => !raw.color,
+      selectedColor: () => raw.color || "auto",
+      editableLines: true, locked: false, sections: [property], automaticLabel: "По слою",
+      onChange: patch => {
+        if (!isActiveProject(identity)) return close();
+        if (target.selection.length) {
+          const edits = target.selection.flatMap(original => {
+            const entity = entityLookup().get(original.id);
+            if (!entity || isLayerLocked(entity.layer)) return [];
+            const before = cloneProjectEntity(entity), after = { ...before };
+            for (const [key, value] of Object.entries(patch)) {
+              if (value === "auto" || value == null) delete after[key];
+              else after[key] = value;
+            }
+            return JSON.stringify(before) === JSON.stringify(after) ? [] : [{ entityId: entity.id, before, after }];
+          });
+          commitEntityBatch(edits, selectionIds, "line-appearance");
+        } else {
+          state.lineDefaults = normalizeLineOverrides({ ...state.lineDefaults, ...patch });
+          markProjectDirty("line-defaults");
+          draw();
+        }
+        close();
+      },
+    });
+    choices.append(editor);
+  }
+  const top = document.querySelector(".topbar-actions").getBoundingClientRect().bottom + 6;
+  dialog.style.setProperty("--quick-line-top", `${top}px`);
+  dialog.showModal();
+  (choices.querySelector('[aria-pressed="true"]') || choices.querySelector("button"))?.focus({ preventScroll: true });
+}
+
+for (const button of document.querySelectorAll("[data-quick-line-property]")) {
+  button.addEventListener("click", () => showQuickLineProperties(button.dataset.quickLineProperty, button));
+}
+document.querySelector("#quickLineDialog header button").addEventListener("click", () => document.getElementById("quickLineDialog").close());
+document.getElementById("quickLineDialog").addEventListener("click", event => {
+  if (event.target !== event.currentTarget) return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) event.currentTarget.close();
 });
 
 document.getElementById("closeLayersButton").addEventListener("click", () => hideSheet(layersSheet));

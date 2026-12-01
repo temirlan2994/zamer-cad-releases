@@ -19,6 +19,9 @@ export function layerAppearanceEditor({
   editableLines,
   locked,
   onChange,
+  sections = ["color", "weight", "type"],
+  automaticLabel = "Авто",
+  selectedColor,
 }) {
   const root = document.createElement("div");
   root.className = "layer-appearance-editor";
@@ -44,7 +47,7 @@ export function layerAppearanceEditor({
     return choices;
   };
   const colors = section("color", "Цвет линии");
-  const auto = button("Авто", "styleColor", "auto");
+  const auto = button(automaticLabel, "styleColor", "auto");
   auto.className = "layer-auto-color";
   auto.title = "Цвет по теме чертежа";
   colors.append(auto);
@@ -71,7 +74,7 @@ export function layerAppearanceEditor({
   });
   if (editableLines) {
     const weights = section("weight", "Толщина, мм");
-    weights.append(button("Авто", "styleWeight", "auto"));
+    weights.append(button(automaticLabel, "styleWeight", "auto"));
     for (const weight of LINE_WEIGHT_VALUES) {
       const choice = button(
         String(weight).replace(".", ","),
@@ -87,7 +90,7 @@ export function layerAppearanceEditor({
     }
     const types = section("type", "Тип линии");
     for (const [value, label] of [
-      ["auto", "Авто"],
+      ["auto", automaticLabel],
       ["solid", "Сплошная"],
       ["dashed", "Штриховая"],
       ["dotted", "Точечная"],
@@ -126,7 +129,7 @@ export function layerAppearanceEditor({
   function refresh() {
     const style = rawStyle(),
       layer = info();
-    const color = automaticColor() ? "auto" : layer.color;
+    const color = selectedColor ? selectedColor() : automaticColor() ? "auto" : layer.color;
     for (const choice of root.querySelectorAll("[data-style-color]"))
       choice.setAttribute(
         "aria-pressed",
@@ -145,6 +148,9 @@ export function layerAppearanceEditor({
         String(choice.dataset.styleType === (style.lineType ?? "auto")),
       );
     colorInput.value = layer.color;
+  }
+  for (const group of root.querySelectorAll("[data-style-section]")) {
+    if (!sections.includes(group.dataset.styleSection)) group.remove();
   }
   refresh();
   return root;
