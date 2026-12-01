@@ -74,3 +74,9 @@ test("palm rejection allows a fingertip to pan beside a hovering pen and rejects
   assert.equal(shouldRejectSpenPalmTouch(settings, { active: true, hovering: false, lastHover: 3000 }, 5000, palm), false);
   assert.equal(shouldRejectSpenPalmTouch({ ...settings, palmRejection: false }, { active: true, hovering: true }, 5000, palm), false);
 });
+
+test('docking the stylus returns to finger input even with manual pen preference', () => {
+  const pen = normalizeSpenSettings({ inputMode: 'pen' });
+  assert.equal(spenModeActive(pen, { active: false, hovering: true, docked: true }), false);
+  assert.equal(spenModeActive(pen, { active: true, docked: false }), true);
+});

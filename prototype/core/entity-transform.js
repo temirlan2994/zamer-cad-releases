@@ -22,7 +22,7 @@ function normalizeDegrees(value) {
 
 const pointKeys = [
   "start", "through", "end", "vertex", "arm1", "arm2", "arcStart", "arcThrough", "arcEnd",
-  "jogCenter", "jogRim", "measureEnd", "radialRim", "leaderElbow",
+  "origin", "seedPoint", "jogCenter", "jogRim", "measureEnd", "radialRim", "leaderElbow",
 ];
 
 const coordinatePairs = [
@@ -53,9 +53,18 @@ export function scaleStoredEntity(entity, base, factor) {
   if (Array.isArray(copy.points)) copy.points = copy.points.map((point) => scalePoint(point, base, factor));
   if (Array.isArray(copy.contours)) {
     copy.contours = copy.contours.map((ring) => ring.map((point) => scalePoint(point, base, factor)));
-    copy.points = copy.contours[0];
+    if (copy.type !== "hatch") copy.points = copy.contours[0];
   }
 
+  if (copy.type === "hatch") {
+    copy.spacing *= factor;
+    copy.associative = false; copy.boundaryIds = [];
+    if (copy.patternLines) for (const line of copy.patternLines) {
+      line.base = scalePoint(line.base, { x: 0, y: 0 }, factor);
+      line.offset = scalePoint(line.offset, { x: 0, y: 0 }, factor);
+      line.dashes = line.dashes.map(d => d * factor);
+    }
+  }
   if (copy.type === "circle") copy.radius *= factor;
   if (copy.type === "wall" && Number.isFinite(copy.width)) copy.width *= factor;
   if (copy.type === "block") {
@@ -109,7 +118,16 @@ export function rotateStoredEntity(entity, base, radians) {
   if (Array.isArray(copy.points)) copy.points = copy.points.map((point) => rotatePoint(point, base, radians));
   if (Array.isArray(copy.contours)) {
     copy.contours = copy.contours.map((ring) => ring.map((point) => rotatePoint(point, base, radians)));
-    copy.points = copy.contours[0];
+    if (copy.type !== "hatch") copy.points = copy.contours[0];
+  }
+  if (copy.type === "hatch") {
+    copy.angle = normalizeDegrees(copy.angle + radians * 180 / Math.PI);
+    copy.associative = false; copy.boundaryIds = [];
+    if (copy.patternLines) for (const line of copy.patternLines) {
+      line.angle = normalizeDegrees(line.angle + radians * 180 / Math.PI);
+      line.base = rotatePoint(line.base, { x: 0, y: 0 }, radians);
+      line.offset = rotatePoint(line.offset, { x: 0, y: 0 }, radians);
+    }
   }
   if (["block", "text"].includes(copy.type)) {
     copy.rotation = normalizeDegrees((copy.rotation || 0) + radians * 180 / Math.PI);

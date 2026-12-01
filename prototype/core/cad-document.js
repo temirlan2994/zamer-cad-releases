@@ -1,7 +1,7 @@
 import { dimensionStyleFor, isStyledDimension } from "./dimension-style.js";
 import {
   DwgReader, DwgReaderConfiguration, DwgWriterConfiguration, DxfReader, DxfWriter, DxfWriterConfiguration,
-  Dimension, Leader, Insert, MText, TextEntity, LwPolyline, Polyline2D, XYZ, Transform, Layer, Color,
+  Dimension, Leader, Insert, Hatch, MText, TextEntity, LwPolyline, Polyline2D, XYZ, Transform, Layer, Color,
 } from "./vendor/acad-ts-3.9.0/index.js";
 import { writeDwgDocument } from "./dwg-compat.js";
 import { buildDxf } from "./dxf.js";
@@ -182,7 +182,19 @@ function patchObject(target, before, entity, drawing, scale, changed) {
     return;
   }
   if (target.constructor !== candidate.constructor) throw unsafe();
-  if (target instanceof LwPolyline) {
+  if (target instanceof Hatch) {
+    target.isAssociative = false;
+    target.paths = candidate.paths.map(path => path.clone());
+    target.patternAngle = candidate.patternAngle;
+    target.patternScale = candidate.patternScale;
+    target.pattern = candidate.pattern.clone();
+    target.seedPoints = candidate.seedPoints;
+    target.patternType = candidate.patternType;
+    target.isDouble = candidate.isDouble;
+    target.isSolid = candidate.isSolid;
+    target.style = candidate.style;
+    target.transparency = candidate.transparency;
+  } else if (target instanceof LwPolyline) {
     target.vertices = candidate.vertices.map((vertex, index) => {
       const original = target.vertices[index];
       if (original) for (const key of ["id", "startWidth", "endWidth", "flags"]) vertex[key] = original[key];

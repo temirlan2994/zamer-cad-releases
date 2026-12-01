@@ -1,3 +1,4 @@
+import { importNativeHatch } from "./dxf-hatch.js";
 import { normalizeDimensionStyle } from "./dimension-style.js";
 import { normalizeAnglePositive } from "./geometry.js";
 import { DEFAULT_LINE_LAYER, MAX_CUSTOM_LINE_LAYERS, MAX_LINE_LAYER_NAME_LENGTH } from "./line-layers.js";
@@ -285,6 +286,13 @@ function importEntity(record, scale, vertices) {
       return { type: "circle", cx: x, cy: y, radius };
     }
     case "ARC": return importArc(record, scale);
+    case "HATCH": {
+      const hatch = importNativeHatch(record, scale);
+      if (hatch && (Number.isFinite(numberOf(record,420)) || ![0,7,256].includes(numberOf(record,62,256)))) hatch.color = dxfColor(record);
+      const weight = numberOf(record,370)/100;
+      if (hatch && weight >= .05 && weight <= 2) hatch.lineWeight = weight;
+      return hatch;
+    }
     case "TEXT":
     case "MTEXT": return importText(record, scale);
     case "DIMENSION": return importDimension(record, scale);
@@ -325,7 +333,7 @@ function blockRecords(records, scale, getLayer) {
     } else if (current) {
       if (record.type === "INSERT") { current.entries.push(record); continue; }
       const entity = importEntity(record, scale, vertices);
-      if (!entity || !["line", "polyline", "circle", "arc"].includes(entity.type) || record.type === "DIMENSION") {
+      if (!entity || !["line", "polyline", "circle", "arc", "hatch"].includes(entity.type) || record.type === "DIMENSION") {
         current.unsupported += 1;
         continue;
       }

@@ -1,3 +1,4 @@
+import { validHatch } from "./hatching.js";
 import { additionalDimensionKinds, additionalDimensionArtwork } from "./dimension-artwork.js";
 import { arcGeometry } from "./geometry.js";
 import { isLinePoint, isValidLine, MAX_LINE_COORDINATE } from "./line-edits.js";
@@ -65,6 +66,7 @@ export function validStoredEntity(entity) {
     case "wall": return isValidLine(entity) && (entity.width == null || (Number.isFinite(entity.width) && entity.width > 0));
     case "polyline": return validPolylinePoints(entity.points, entity.closed, entity.bulges) && entity.points.every(isLinePoint);
     case "rectangle": return hasXY(entity, "x1", "y1") && hasXY(entity, "x2", "y2") && entity.x1 !== entity.x2 && entity.y1 !== entity.y2;
+    case "hatch": return validHatch(entity);
     case "circle": return hasXY(entity, "cx", "cy") && Number.isFinite(entity.radius) && entity.radius > 0;
     case "area":
     case "elevation": return Boolean(normalizePlanAnnotation(entity));

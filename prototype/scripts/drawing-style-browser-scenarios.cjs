@@ -59,7 +59,7 @@ module.exports = async function drawingStyle({ page, home, backup, download, art
   for (const [theme, expected] of [['light', [247, 246, 242]], ['dark', [23, 27, 31]]]) {
     if (await page.locator('.app-shell').getAttribute('data-theme') !== theme) await page.locator('#themeButton').click();
     await page.waitForFunction(expected => {
-      const pixel = [...document.getElementById('cadCanvas').getContext('2d').getImageData(10, 10, 1, 1).data];
+      const pixel = [...document.getElementById('cadCanvas').getContext('2d').getImageData(1, 1, 1, 1).data];
       return expected.every((channel, index) => Math.abs(pixel[index] - channel) <= 1);
     }, expected);
     const after = await backup('architectural-' + theme);
