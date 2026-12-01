@@ -32,6 +32,9 @@
   padding:12px; overflow-y:auto; border:1px solid var(--border); border-radius:12px;
   background:var(--surface); color:var(--text); box-shadow:var(--shadow); font-size:13px;
 }
+#viewDisplayMenu { width:150px; padding:10px; }
+#viewDisplayMenu .prop-block { padding:8px; }
+#viewDisplayMenu .check-row { align-items:flex-start; padding:4px 0; }
 .view-display-menu > header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
 .view-display-close { display:grid; place-items:center; width:28px; height:28px; padding:0; border:0; background:transparent; color:var(--muted); font-size:20px; }
 .view-display-menu .prop-block { margin:0; }

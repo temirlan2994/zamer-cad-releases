@@ -27,6 +27,8 @@ function bindSettingsMenu(id, settingsHtml) {
   }
   function render() {
     const focused = body.contains(document.activeElement) ? document.activeElement : null;
+    // Live range updates must keep the same input under the mouse/thumb.
+    if (focused?.type === 'range') return;
     const focusId = focused?.id;
     const name = focused?.name;
     const value = focused?.value;

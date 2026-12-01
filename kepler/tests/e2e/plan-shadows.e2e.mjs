@@ -119,10 +119,10 @@ describe('тени на плане', () => {
     const off = await lum(page, probe.floor.x, probe.floor.y);
     assert.ok(off - on >= 10, `выключили — пол светлее: ${on.toFixed(1)} → ${off.toFixed(1)}`);
     assert.deepEqual(await page.evaluate(() => window.__kepler.state.project.viewDisplay), { 'plan:L1': { shadows: false } });
-    assert.equal(await page.isVisible('input[name="viewsLength"]'), false, 'без теней — свет и длина скрыты');
+    assert.equal(await page.isVisible('#viewsShadowLength'), false, 'без теней — свет и длина скрыты');
     await page.check('#viewsShadows');
     await page.click('input[name="viewsLight"][value="fixed"] + span');
-    await page.click('input[name="viewsLength"][value="long"] + span');
+    await page.locator('#viewsShadowLength').focus();await page.keyboard.press('End');
     assert.deepEqual(await page.evaluate(() => window.__kepler.state.project.viewDisplay), { 'plan:L1': { light: 'fixed', length: 'long' } });
     await page.click('#viewAppearanceToggle');
     assert.deepEqual(app.errors, []);

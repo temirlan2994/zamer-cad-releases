@@ -1428,6 +1428,10 @@ body:is(.v3-walking, .v3-walk-choosing) :is(#selectionToolbar, #projectRoute, .l
 /* Строка «подпись — сегментный выбор» */
 .views-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin: 6px 0; }
 .views-row > span { font-size: 12.5px; color: var(--muted); }
+.views-shadow-length { flex-wrap:nowrap; }
+.views-shadow-length > label { color:var(--muted); font-size:12.5px; }
+.views-shadow-length input[type="range"] { flex:1; width:0; min-width:64px; height:24px; padding:0; margin:0; cursor:pointer; }
+.views-shadow-length output { min-width:52px; color:var(--text); font-size:12px; text-align:right; }
 .views-seg { margin: 0 0 0 auto; flex: none; max-width: 100%; } /* не влезает рядом с подписью — под ней */
 .views-seg .seg-opt { padding: 5px 10px; }
 .views-seg .seg-opt:has(input:disabled) { opacity: 0.5; cursor: default; }

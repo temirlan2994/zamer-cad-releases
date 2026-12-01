@@ -44,6 +44,7 @@ import { close3d, is3dOpen, open3d, view3dScopeLabel } from './view3d.js';
 import { applyViewAngle, axesToViewCmd, resetViewAngleCmd, startAlignView } from './view-align.js';
 
 const fmtAngle = (deg) => String(Math.round(deg * 10) / 10);
+const SHADOW_LENGTHS = [['short', 'Короткие'], ['medium', 'Средние'], ['long', 'Длинные']];
 const openGroups = {
   plans: true, analytics: true, roof: true, site: true, landscape: true, '3d': true, sections: true, facades: true,
 };
@@ -395,7 +396,12 @@ function lightBlock(mode) {
       <label class="check-row"><input type="checkbox" id="viewsShadows" ${vd.shadows ? 'checked' : ''}><span>Тени от стен и мебели</span></label>
       ${vd.shadows ? `
       <div class="views-row"><span>Свет</span>${seg('viewsLight', [['sun', 'По солнцу'], ['fixed', 'Условный']], vd.light)}</div>
-      <div class="views-row"><span>Длина</span>${seg('viewsLength', [['short', 'Короткие'], ['medium', 'Средние'], ['long', 'Длинные']], vd.length)}</div>` : ''}` : ''}
+      ${state.workbench ? `<div class="views-row"><span>Длина</span>${seg('viewsLength', SHADOW_LENGTHS, vd.length)}</div>` : `
+      <div class="views-row views-shadow-length">
+        <label for="viewsShadowLength">Длина</label>
+        <input id="viewsShadowLength" type="range" min="0" max="2" step="1" value="${SHADOW_LENGTHS.findIndex(([value])=>value===vd.length)}" aria-valuetext="${SHADOW_LENGTHS.find(([value])=>value===vd.length)[1]}">
+        <output id="viewsShadowLengthValue" for="viewsShadowLength">${SHADOW_LENGTHS.find(([value])=>value===vd.length)[1]}</output>
+      </div>`}` : ''}` : ''}
       ${sunRow}
     </div>`;
 }
@@ -465,6 +471,12 @@ export function bindViewSettings(panel, rerender) {
   panel.querySelector('#viewsAnnotations')?.addEventListener('change', (e) => display({ annotations: e.target.value }));
   panel.querySelector('#viewsShadows')?.addEventListener('change', (e) => display({ shadows: e.target.checked }));
   panel.querySelector('#viewsSunShadow')?.addEventListener('change', (e) => display({ sunShadow: e.target.checked }));
+  panel.querySelector('#viewsShadowLength')?.addEventListener('input', (event) => {
+    const [length, label] = SHADOW_LENGTHS[Number(event.currentTarget.value)];
+    event.currentTarget.setAttribute('aria-valuetext', label);
+    panel.querySelector('#viewsShadowLengthValue').textContent = label;
+    tweak(() => setViewDisplay(state.project, currentViewId(), { length }));
+  });
   for (const [name, key] of [['viewsRooms', 'rooms'], ['viewsLight', 'light'], ['viewsLength', 'length']]) {
     panel.querySelectorAll(`input[name="${name}"]`).forEach((r) => r.addEventListener('change', () => { if (r.checked) display({ [key]: r.value }); }));
   }
