@@ -54,102 +54,87 @@ function historyDownloadWarning({ partial }) {
   if (partial) toast('Файл сохранён. Часть истории недоступна или превышает лимит файла (50 МиБ).', true);
 }
 
-export function handleExport(kind) {
+export async function handleExport(kind) {
   refs.exportDropdown.hidden = true;
   document.getElementById('exportBtn').setAttribute('aria-expanded', 'false');
-  if (['project', 'json'].includes(kind) && !state.project.concept?.projectId) mutate(() => ensureConcept(state.project));
-  if (kind === 'project') {
-    const filename = `${safeFileName()}.kepler.json`;
-    if (state.pid || state.project.fileHistoryId) toast('Собираем файл проекта с историей…');
-    return portableProject(state.project, state.pid).then(async (result) => {
-      if (!await download(filename, result.text, 'application/json')) return;
-      if (result.partial) historyDownloadWarning(result);
-      else toast(result.count ? `Файл проекта сохранён с историей · версий: ${result.count}` : 'Файл проекта сохраняется (.kepler.json)');
-    }).catch((error) => toast(`Не удалось скачать файл: ${error.message}`, true));
-  } else if (kind === 'json') {
-    const project = state.project, filename = `${safeFileName()}.export.json`;
-    return import('../core/concept-handoff.js').then(async ({ buildConceptJson }) => {
-      const data = await buildConceptJson(project);
-      await download(filename, JSON.stringify(data, null, 2), 'application/json');
-      toast('JSON для Revit: модель, дополнительная геометрия и контрольная сумма');
-    }).catch((error) => toast(`Не удалось подготовить JSON: ${error.message}`, true));
-  } else if (kind === 'dxf') {
-    download(`${safeFileName()}.dxf`, buildProjectDxf(state.project), 'application/dxf');
-    toast('DXF сохраняется');
-  } else if (kind === 'fbx') {
-    const project = state.project, filename = `${safeFileName()}.fbx`;
-    toast('Подготовка 3D-модели FBX…');
-    return import('../core/fbx.js').then(async ({ buildFbx }) => {
+  const done = async (filename, data, mime, message) => {
+    const saved = await download(filename, data, mime);
+    const result = { status: saved ? 'saved' : 'not-saved', filename, message: saved ? message || `Файл готов: ${filename}` : 'Файл не сохранён. Повторите скачивание или сохраните файл проекта.' };
+    toast(result.message, !saved);
+    return result;
+  };
+  try {
+    if (['project', 'json'].includes(kind) && !state.project.concept?.projectId) mutate(() => ensureConcept(state.project));
+    const project = state.project, name = safeFileName();
+    if (kind === 'project') {
+      const result = await portableProject(project, state.pid);
+      const saved = await done(`${name}.kepler.json`, result.text, 'application/json', result.count ? `Файл проекта сохранён с историей · версий: ${result.count}` : 'Файл проекта сохранён (.kepler.json)');
+      if (saved.status === 'saved' && result.partial) historyDownloadWarning(result);
+      return saved;
+    }
+    if (kind === 'json') {
+      const { buildConceptJson } = await import('../core/concept-handoff.js');
+      return done(`${name}.export.json`, JSON.stringify(await buildConceptJson(project), null, 2), 'application/json', 'JSON для Revit: модель, дополнительная геометрия и контрольная сумма');
+    }
+    if (kind === 'dxf' || kind === 'dxf-revit') return done(`${name}${kind === 'dxf-revit' ? '-revit' : ''}.dxf`, buildProjectDxf(project, kind === 'dxf-revit' ? { profile: 'revit' } : {}), 'application/dxf', 'Планы DXF готовы');
+    if (kind === 'fbx') {
+      toast('Подготовка 3D-модели FBX…');
+      const { buildFbx } = await import('../core/fbx.js');
       const { data, counts } = buildFbx(project);
-      if (await download(filename, data, 'application/octet-stream')) {
-        toast(`FBX готов: объектов ${counts.meshes} · все этажи, мебель и участок`);
-      }
-    }).catch((error) => toast(`Не удалось подготовить FBX: ${error.message}`, true));
-  } else if (kind === 'sheet-pdf') {
-    const name = safeFileName();
-    buildSheetsPdf(state.project).then((pdf) => {
-      if (!pdf) { toast('Нечего печатать: добавьте комнаты или границу участка', true); return; }
-      download(`${name}-листы.pdf`, pdf, 'application/pdf');
-      toast('PDF всего альбома готов');
-    });
-  } else if (kind === 'sheet-png') {
-    const png = buildCurrentSheetPng(state.project, state.modeName === 'landscape' ? 'site' : state.modeName, {
-      sheetId: state.sheetOpen,
-      sectionId: state.modeName === 'landscape' ? state.lsSectionId : null,
-    });
-    if (!png) { toast(state.modeName !== 'plan' ? 'Для генплана нужна граница участка' : 'На этом этаже нет комнат', true); return; }
-    png.then((blob) => download(`${safeFileName()}-лист.png`, blob, 'image/png'));
-    toast('Подготовка листа PNG');
-  } else if (kind === 'schedule-csv') {
-    download(`${safeFileName()}-экспликация.csv`, buildRoomScheduleCsv(state.project), 'text/csv;charset=utf-8');
-    toast('Экспликация помещений (CSV) — откроется в Excel');
-  } else if (kind === 'solar-report') {
-    openSolarReport();
-  } else if (kind === 'solar-report-csv') {
-    exportSolarReport('csv');
-  } else if (kind === 'solar-report-json') {
-    exportSolarReport('json');
-  } else if (kind === 'landscape-csv') {
-    if (!state.project.site?.landscape?.objects?.length) { toast('Ландшафт пуст — добавьте объекты в режиме «Ландшафт»', true); return; }
-    download(`${safeFileName()}-ландшафт.csv`, buildLandscapeCsv(state.project), 'text/csv;charset=utf-8');
-    toast('Ведомость озеленения и малых форм (CSV)');
-  } else if (kind === 'ifc') {
-    const { text, counts } = buildIfc(state.project);
-    download(`${safeFileName()}.ifc`, text, 'application/x-step');
-    toast(`IFC4: стен ${counts.walls}, дверей ${counts.doors}, окон ${counts.windows}, помещений ${counts.spaces}, мебели ${counts.furniture}`, true);
-  } else if (kind === 'dxf-site') {
-    if (!state.project.site?.boundary) { toast('Для генплана нужна граница участка (режим «Участок»)', true); return; }
-    download(`${safeFileName()}-genplan.dxf`, buildSitePlanDxf(state.project), 'application/dxf');
-    toast('Генплан DXF: дом на участке в координатах съёмки');
-  } else if (kind === 'dxf-revit') {
-    download(`${safeFileName()}-revit.dxf`, buildProjectDxf(state.project, { profile: 'revit' }), 'application/dxf');
-    toast('DXF с Revit-слоями (ZAMER_*) сохраняется');
-  } else if (kind === 'zip') {
-    const project = state.project;
-    const { text } = buildIfc(project);
-    const name = safeFileName();
-    return portableProject(project, state.pid).then(async (result) => {
+      return done(`${name}.fbx`, data, 'application/octet-stream', `FBX готов: объектов ${counts.meshes} · все этажи, мебель и участок`);
+    }
+    if (kind === 'sheet-pdf') {
+      const pdf = await buildSheetsPdf(project);
+      if (!pdf) throw new Error('Нечего печатать: добавьте комнаты или границу участка');
+      return done(`${name}-листы.pdf`, pdf, 'application/pdf', 'PDF всего альбома готов');
+    }
+    if (kind === 'sheet-png') {
+      const png = buildCurrentSheetPng(project, state.modeName === 'landscape' ? 'site' : state.modeName, {
+        sheetId: state.sheetOpen, sectionId: state.modeName === 'landscape' ? state.lsSectionId : null,
+      });
+      if (!png) throw new Error(state.modeName !== 'plan' ? 'Для генплана нужна граница участка' : 'На этом этаже нет комнат');
+      return done(`${name}-лист.png`, await png, 'image/png', 'Лист PNG готов');
+    }
+    if (kind === 'schedule-csv') return done(`${name}-экспликация.csv`, buildRoomScheduleCsv(project), 'text/csv;charset=utf-8', 'Экспликация помещений CSV готова');
+    if (kind === 'landscape-csv') {
+      if (!project.site?.landscape?.objects?.length) throw new Error('Ландшафт пуст — добавьте объекты на участке');
+      return done(`${name}-ландшафт.csv`, buildLandscapeCsv(project), 'text/csv;charset=utf-8', 'Ведомость ландшафта CSV готова');
+    }
+    if (kind === 'ifc') {
+      const { text, counts } = buildIfc(project);
+      return done(`${name}.ifc`, text, 'application/x-step', `IFC4: стен ${counts.walls}, дверей ${counts.doors}, окон ${counts.windows}, помещений ${counts.spaces}, мебели ${counts.furniture}`);
+    }
+    if (kind === 'dxf-site') {
+      if (!project.site?.boundary) throw new Error('Для генплана нужна граница участка');
+      return done(`${name}-genplan.dxf`, buildSitePlanDxf(project), 'application/dxf', 'Генплан DXF готов: дом в координатах съёмки');
+    }
+    if (kind === 'zip') {
+      const result = await portableProject(project, state.pid);
       const saved = await saveZip(`${name}.zip`, [
         { name: `${name}.kepler.json`, data: result.text },
         { name: `${name}.dxf`, data: buildProjectDxf(project) },
         { name: `${name}-revit.dxf`, data: buildProjectDxf(project, { profile: 'revit' }) },
-        { name: `${name}.ifc`, data: text },
+        { name: `${name}.ifc`, data: buildIfc(project).text },
         { name: `${name}-экспликация.csv`, data: buildRoomScheduleCsv(project) },
         ...(project.site?.landscape?.objects?.length ? [{ name: `${name}-ландшафт.csv`, data: buildLandscapeCsv(project) }] : []),
       ]);
-      if (!saved) return;
-      if (result.partial) historyDownloadWarning(result);
-      else toast('Архив: проект, DXF, DXF для Revit, IFC, экспликация');
-    }).catch((error) => toast(`Не удалось скачать архив: ${error.message}`, true));
-  } else if (kind === 'copy') {
-    const text = serializeProject(state.project);
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text)
-        .then(() => toast('Проект скопирован в буфер обмена'))
-        .catch(() => toast('Не удалось скопировать — сохраните файлом', true));
-    } else {
-      toast('Буфер обмена недоступен', true);
+      const message = saved ? 'Архив: проект, DXF, DXF для Revit, IFC, экспликация' : 'Архив не сохранён';
+      if (saved && result.partial) historyDownloadWarning(result); else toast(message, !saved);
+      return { status: saved ? 'saved' : 'not-saved', filename: `${name}.zip`, message };
     }
+    if (kind === 'solar-report') { openSolarReport(); return { status: 'opened', message: 'Открыт световой отчёт. Выберите состав и формат в его окне.' }; }
+    if (kind === 'solar-report-csv' || kind === 'solar-report-json') { await exportSolarReport(kind.endsWith('csv') ? 'csv' : 'json'); return { status: 'requested', message: 'Выгрузка светового отчёта запрошена' }; }
+    if (kind === 'copy') {
+      if (!navigator.clipboard?.writeText) throw new Error('Буфер обмена недоступен — сохраните файл проекта');
+      await navigator.clipboard.writeText(serializeProject(project));
+      toast('Проект скопирован в буфер обмена');
+      return { status: 'copied', message: 'Проект скопирован' };
+    }
+    throw new Error('Неизвестный формат экспорта');
+  } catch (error) {
+    const message = `Не удалось подготовить файл: ${error.message}`;
+    toast(message, true);
+    return { status: 'error', message };
   }
 }
 

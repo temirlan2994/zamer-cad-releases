@@ -50,6 +50,7 @@ import { syncProjectNameUi } from './ui/project-name.js';
 import { bindPwa } from './ui/pwa.js';
 import { bindProjectRoute, renderProjectRoute } from './ui/project-route.js';
 import { bindConceptWorkspace } from './ui/concept-workspace.js';
+import { bindWorkbench } from './ui/workbench.js';
 
 // Firebase восстанавливает Google-сессию асинхронно. До чтения локального
 // черновика узнаём UID, чтобы на общем компьютере один человек не увидел
@@ -163,6 +164,7 @@ import { bindConceptWorkspace } from './ui/concept-workspace.js';
     start(createProject());
   }
   bindWorkspaceViews();
+  bindWorkbench();
   refs.statusScale.textContent = scaleLabel();
   requestAnimationFrame(fitView);
   requestDraw();

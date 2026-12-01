@@ -3,7 +3,8 @@
 // размеры к проёмам нижних этажей.
 
 import { CORNER_PRESET, cornerWindowGeometry, cornerWindowHandles } from '../core/corner-windows.js';
-import { boxFaces, wallZRange } from '../core/mesh3d.js';
+import { boxFaces, polySlabFaces, wallZRange } from '../core/mesh3d.js';
+import { localAngledWall, wallWorldPoint } from '../core/wall-frame.js';
 import { levelProject } from '../core/model.js';
 import { clearWindowSpan, levelWindowOpenings, nextWindowSpan, setWindowSpan, windowSpanTop } from '../core/spanning-windows.js';
 import { fitOpeningOffset, resizeCornerWing } from '../core/opening-spacing.js';
@@ -101,7 +102,7 @@ function buildCandidate(event) {
   const wings = opening.corner && cornerWindowGeometry(project, opening, walls);
   const returnRect = wings && openingRect(project, wings[1].opening, walls)?.rect;
   return {
-    returnRect,
+    returnRect, poly: placed.poly,
     valid: true, opening, wall, hit, snap, targets,
     sill: effectiveSill,
     box: { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h, z0, z1 },
@@ -156,14 +157,15 @@ function selectedInfo() {
   if (!placed || !level) return null;
   const wall = placed.wall;
   const wallRange = wallZRange(state.project, wall, level.height);
-  const cross = wall.orient === 'h' ? wall.band.y + wall.band.h / 2 : wall.band.x + wall.band.w / 2;
+  const local = wall.orient === 'a' ? localAngledWall(wall) : null;
+  const cross = local ? local.band.y+local.band.h/2 : wall.orient === 'h' ? wall.band.y + wall.band.h / 2 : wall.band.x + wall.band.w / 2;
   const along = placed.absCenter;
   const half = opening.width / 2;
   const effectiveSill = openingSill(opening, level);
   const z0 = level.elevation + effectiveSill;
   const spanTop = windowSpanTop(state.project, level.id, opening);
   const z1 = level.elevation + (spanTop ?? Math.min(wallRange.z1, effectiveSill + openingHeight(opening, level)));
-  const point = (a, z) => (wall.orient === 'h' ? { x: a, y: cross, z } : { x: cross, y: a, z });
+  const point = (a, z) => ({ ...wallWorldPoint(wall,a,cross), z });
   const handles = [
     { id: 'from', point: point(along - half, (z0 + z1) / 2) },
     { id: 'to', point: point(along + half, (z0 + z1) / 2) },
@@ -230,6 +232,7 @@ export function openingOverlay() {
       edges: [[a, b]], edgeRgba: [0.05, 0.8, 0.73, 1], color: '#18c6af', kind: 'overlay', alpha: 0, flat: true, onTop: true, twoSided: true });
   }
   if (!openingToolOn() || !ghost?.valid) return out;
+  if (ghost.poly) return out.concat(polySlabFaces(ghost.poly,ghost.box.z0,ghost.box.z1,'#28a8d8','overlay').map(face=>({...face,alpha:.42,flat:true,twoSided:true})));
   const b = ghost.box; const e = 7;
   const r = ghost.returnRect;
   const boxes = r ? [b, { ...b, x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h }] : [b];
@@ -330,7 +333,7 @@ export function moveOpeningResize(event) {
   resize.guideId = null;
   resize.headGuide = null;
   if (resize.part === 'main' || resize.part === 'return') {
-    const axis = resize.wall.orient === 'h' ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
+    const axis = resize.wall.orient === 'a' ? { ...resize.wall.tangent, z:0 } : resize.wall.orient === 'h' ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
     const delta = env.axisDelta(axis, event.clientX - resize.x0, event.clientY - resize.y0);
     const start = resize.part === 'return' ? resize.start.corner.returnWidth : resize.start.width;
     const step = free ? 1 : 50;
@@ -342,7 +345,7 @@ export function moveOpeningResize(event) {
     }
     label = `Крыло · ${width} мм`;
   } else if (resize.part === 'from' || resize.part === 'to') {
-    const axis = resize.wall.orient === 'h' ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
+    const axis = resize.wall.orient === 'a' ? { ...resize.wall.tangent, z:0 } : resize.wall.orient === 'h' ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
     const delta = env.axisDelta(axis, event.clientX - resize.x0, event.clientY - resize.y0);
     const startHalf = resize.start.width / 2;
     const fixed = resize.part === 'from' ? resize.center + startHalf : resize.center - startHalf;

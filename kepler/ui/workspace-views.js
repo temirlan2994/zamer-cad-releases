@@ -17,7 +17,7 @@ import {
   activeAnalyticalViewId, closeAnalyticalView, openAnalyticalView,
 } from './project-route.js';
 
-function modelViews() {
+export function modelViews() {
   const project = state.project;
   return [
     ['plans', sortedLevels(project).map((l) => [`plan:${l.id}`, l.name, 'plan']).concat([[ROOF_PLAN_VIEW, 'План крыши', 'roof']])],
@@ -37,12 +37,12 @@ function analyticalViews() {
     .map((view) => [view.id, view.title, view.icon]);
 }
 
-function currentViewId() {
+export function currentViewId() {
   return activeAnalyticalViewId()
     || (state.sheetOpen ? `sheet:${state.sheetOpen}` : activeViewId());
 }
 
-function activate(id) {
+export function activateWorkspaceView(id) {
   if (id.startsWith('analysis:')) {
     openAnalyticalView(id, { showProperties: true });
     return;
@@ -90,7 +90,7 @@ export function bindWorkspaceViews() {
     } else if (target) {
       closed.delete(target);
       if (!order.includes(target)) order.push(target);
-      activate(target);
+      activateWorkspaceView(target);
     }
   });
 
@@ -121,7 +121,7 @@ export function bindWorkspaceViews() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.setAttribute('role', 'tab');
-      btn.addEventListener('click', () => activate(active));
+      btn.addEventListener('click', () => activateWorkspaceView(active));
       extra.set(active, btn);
     }
     for (const [key, btn] of extra) {
@@ -184,7 +184,7 @@ export function bindWorkspaceViews() {
       const index = order.indexOf(key);
       const fallback = recent.at(-1) || [...order.slice(0, index).reverse(), ...order.slice(index + 1)]
         .find((id) => !closed.has(id));
-      if (fallback) activate(fallback);
+      if (fallback) activateWorkspaceView(fallback);
     }
     schedule();
     requestAnimationFrame(() => tabs.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true }));

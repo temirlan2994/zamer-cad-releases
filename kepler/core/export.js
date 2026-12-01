@@ -20,6 +20,7 @@ import { exportRoofBodies } from './roof-export.js';
 import { buildDxf } from './zamer/dxf.js';
 import { openingHeight, openingSill } from './opening-preset.js';
 import { deriveWalls, doorLeaves, doorLink, openingRect, wallOutline } from './walls.js';
+import { localAngledWall, wallWorldPoint } from './wall-frame.js';
 import { analyzeConnectivity, roomNetAreaM2 } from './rooms.js';
 import { itemTitle } from './furnish.js';
 import { isOpenRoom, isRoundItem, isShaft, isStructural, isSummerRoom, roomType } from './catalog.js';
@@ -82,12 +83,15 @@ function buildLevelExport(project, level) {
   const wallsOut = walls.filter((w) => !w.hidden && w.kind !== 'joint' && w.kind !== 'chamfer').map((wall) => {
     const index = wallOrdinals.get(wall.key) || 0; wallOrdinals.set(wall.key, index+1);
     const z = wallZRange(project, wall, level.height);
+    const band = wall.orient === 'a' ? localAngledWall(wall).band : null;
+    const from = band ? wallWorldPoint(wall,wall.from,band.y+band.h/2) : {x:wall.center.x1,y:wall.center.y1};
+    const to = band ? wallWorldPoint(wall,wall.to,band.y+band.h/2) : {x:wall.center.x2,y:wall.center.y2};
     return {
     id: `${wall.key}#${index}`,
     key: wall.key,
     shared: wall.kind === 'shared',
-    from: { x: wall.center.x1, y: wall.center.y1 },
-    to: { x: wall.center.x2, y: wall.center.y2 },
+    from,
+    to,
     thickness: wall.thickness,
     type: wall.wallType,
     height: z.z1-z.z0,
@@ -412,11 +416,12 @@ export function planEntities(project, { dims = true } = {}) {
   // Движок v2 (у записей есть rects): стены — единый контур области W
   // (наружные циклы и дыры: дворы, помещения по стенам), без швов между
   // кусками; оси ручных стен — на слой осей.
-  const v2 = walls.some((w) => w.rects);
+  const v2 = walls.some((w) => w.rects || w.orient === 'a');
   if (v2) {
     for (const c of wallOutline(walls)) entities.push(...polyLines(c.pts, 'walls', true));
     for (const w of walls) {
       if (w.hidden || w.kind !== 'manual' || !Number.isFinite(w.edge)) continue;
+      if (w.orient === 'a') { entities.push({type:'line',layer:'axes',x1:w.center.x1,y1:w.center.y1,x2:w.center.x2,y2:w.center.y2}); continue; }
       // Ось ручной стены: edge — линия оси (с учётом привязки к грани), from…to — длина.
       entities.push(w.orient === 'h'
         ? { type: 'line', layer: 'axes', x1: w.from, y1: w.edge, x2: w.to, y2: w.edge }
@@ -444,6 +449,14 @@ export function planEntities(project, { dims = true } = {}) {
         const placed = openingRect(project, opening, walls);
         if (!placed) continue;
         const { rect, wall } = placed;
+        if (placed.localRect) {
+          const r=placed.localRect;
+          for (const [from,to,at] of [[0,.6,.35],[.4,1,.65]]) {
+            const a=wallWorldPoint(wall,r.x+r.w*from,r.y+r.h*at), b=wallWorldPoint(wall,r.x+r.w*to,r.y+r.h*at);
+            entities.push({type:'line',layer:'walls',x1:a.x,y1:a.y,x2:b.x,y2:b.y});
+          }
+          continue;
+        }
         const horiz = wall.orient === 'h';
         const len = horiz ? rect.w : rect.h;
         const t = horiz ? rect.h : rect.w;
@@ -462,6 +475,11 @@ export function planEntities(project, { dims = true } = {}) {
       const placed = openingRect(project, opening, walls);
       if (!placed) continue;
       const { rect } = placed;
+      if (placed.localRect) {
+        entities.push(...polyLines(placed.poly,'walls',true));
+        const r=placed.localRect, a=wallWorldPoint(placed.wall,r.x,r.y+r.h/2), b=wallWorldPoint(placed.wall,r.x+r.w,r.y+r.h/2);
+        entities.push({type:'line',layer:'walls',x1:a.x,y1:a.y,x2:b.x,y2:b.y}); continue;
+      }
       if (rect.w >= rect.h) {
         const midY = rect.y + rect.h / 2;
         entities.push({ type: 'rectangle', layer: 'walls', x1: rect.x, y1: rect.y, x2: rect.x + rect.w, y2: rect.y + rect.h });

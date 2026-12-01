@@ -7,6 +7,7 @@ import { isFixedSizeComp, pointInComposite } from './composite.js';
 import { itemRect } from './furnish.js';
 import { roomContainsPoint } from './room-shape.js';
 import { openingRect, wallContains } from './walls.js';
+import { openingContainsPoint } from './wall-frame.js';
 import { railingHit } from './railings.js';
 
 // Мебель реагирует на мышь только при крупном плане (знаменатель масштаба ≤ 80,
@@ -27,9 +28,7 @@ function openingContains(project, walls, opening, point, scale) {
   const placed = openingRect(project, opening, walls);
   if (!placed) return false;
   const pad = 8 / scale + 40;
-  const rect = placed.rect;
-  return point.x >= rect.x - pad && point.x <= rect.x + rect.w + pad &&
-    point.y >= rect.y - pad && point.y <= rect.y + rect.h + pad;
+  return openingContainsPoint(placed,point,pad);
 }
 
 export function planHitStack(project, walls, scale, point) {

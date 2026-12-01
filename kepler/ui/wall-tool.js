@@ -24,9 +24,10 @@ const HINT_NEXT = 'Стена: укажите конец · F8/Ctrl — орто
 
 export function startWallTool() {
   if (state.modeName !== 'plan') return;
+  const wallType = state.workbench && !state.walls.length ? 'exterior' : 'partition';
   setTool({
     kind: 'wall', start: null, cursor: null,
-    thickness: wallClassThickness(state.project.settings, 'partition'), wallType: 'partition', justify: 'center',
+    thickness: wallClassThickness(state.project.settings, wallType), wallType, justify: 'center',
     count: 0,
   }, HINT_START);
   state.selection = null;

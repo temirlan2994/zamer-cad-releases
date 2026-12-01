@@ -708,7 +708,14 @@ function setActiveMission(root, key, { focus = false } = {}) {
     }
   }
   if (focus) {
-    requestAnimationFrame(() => selected.querySelector('summary')?.focus({ preventScroll: true }));
+    const source = document.activeElement;
+    requestAnimationFrame(() => {
+      // Navigation must not steal focus from a field chosen before this frame
+      // or from a replacement panel rendered by an intervening edit.
+      if (selected.isConnected && !selected.hidden && document.activeElement === source) {
+        selected.querySelector('summary')?.focus({ preventScroll: true });
+      }
+    });
   }
 }
 
@@ -2220,6 +2227,7 @@ function focusableInPanel() {
 }
 
 function handleDocumentKeydown(event) {
+  if (document.querySelector('dialog:modal')) return;
   if (event.key === 'Escape' && routeMenuPinnedView) {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -2260,7 +2268,7 @@ function handleDocumentKeydown(event) {
     switchHomeView(tabs[next]);
     return;
   }
-  if (event.key !== 'Tab' || !isPhone()) return;
+  if (event.key !== 'Tab' || !isPhone() || state.workbench) return;
   const focusable = focusableInPanel();
   if (!focusable.length) return;
   const first = focusable[0];

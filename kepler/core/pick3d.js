@@ -12,6 +12,10 @@
 import { levelProject, sortedLevels } from './model.js';
 import { levelWallSolids } from './mesh3d.js';
 import { deriveWalls } from './walls.js';
+import { levelWindowOpenings } from './spanning-windows.js';
+import { openingRect } from './walls.js';
+import { wallLocalPoint } from './wall-frame.js';
+import { openingHeight, openingSill } from './opening-preset.js';
 
 const W = (p) => ({ x: p.x, y: -p.y, z: p.z }); // оси дома ↔ правая система (сама себе обратна)
 const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
@@ -137,6 +141,13 @@ export function pickBoxes(project, levelIds = null) {
     if (only && !only.has(level.id)) continue;
     const lp = levelProject(project, level.id);
     const derived = deriveWalls(lp);
+    for (const opening of levelWindowOpenings(lp,derived)) {
+      const placed=openingRect(lp,opening,derived);
+      if (!placed?.localRect || placed.wall.hidden) continue;
+      const r=placed.localRect, sill=openingSill(opening,level);
+      openings.push({x0:r.x,y0:r.y,x1:r.x+r.w,y1:r.y+r.h,z0:level.elevation+sill,z1:level.elevation+sill+openingHeight(opening,level),
+        frame:placed.wall,type:'opening',id:opening.id,kind:opening.kind,levelId:level.id,wallKey:placed.wall.key,wallFrom:placed.wall.from,wallLevelId:level.id});
+    }
     const { recs, voids } = levelWallSolids(lp, derived, level.height);
     const elev = Number(level.elevation) || 0;
     const outsideRooms = new Set(lp.rooms.filter((r) => !r.parentId).map((r) => r.id));
@@ -177,6 +188,10 @@ export function wallBoxes(project, levelIds = null) {
 // Пересечение луча с коробкой (slab-тест): { t, axis, sign } входа или null.
 // sign — знак нормали грани входа по оси axis.
 export function rayBox(ray, b) {
+  if (b.frame) {
+    const o=wallLocalPoint(b.frame,ray.o), t=b.frame.tangent, n=b.frame.normal;
+    return rayBox({o:{...o,z:ray.o.z},d:{x:ray.d.x*t.x+ray.d.y*t.y,y:ray.d.x*n.x+ray.d.y*n.y,z:ray.d.z}}, {...b,frame:null});
+  }
   let tmin = -Infinity;
   let tmax = Infinity;
   let axis = null;
@@ -252,7 +267,8 @@ export function pickFaces(faces) {
   const out = [];
   for (const f of faces) {
     let pick = null;
-    if (f.kind === 'floor' && f.roomId) pick = { type: 'room', id: f.roomId, levelId: f.level };
+    if (f.angledWall && f.kind === 'wall') pick = { type:'wall',...f.angledWall };
+    else if (f.kind === 'floor' && f.roomId) pick = { type: 'room', id: f.roomId, levelId: f.level };
     else if (f.itemId && (f.kind === 'furniture' || f.kind === 'stairs' || f.kind === 'wall')) pick = { type: 'item', id: f.itemId, levelId: f.level };
     else if (f.slabOpeningId) pick = { type: 'slab', id: f.slabOpeningId, levelId: f.level };
     else if (f.kind === 'railing' && f.railing) pick = { type: 'railing', roomId: f.railing.roomId, id: f.railing.id, levelId: f.level };
@@ -330,6 +346,7 @@ export function pickObject(sets, ray) {
   // Пол и грань предмета чуть «уступают» стенам и проёмам при равенстве (5 мм).
   if (face && (!best || face.t < best.t - 5)) {
     best = face.f.pick ? { ...face.f.pick, t: face.t } : null;
+    if (best?.type === 'wall') Object.assign(best,{normal:face.f.n,point:{x:ray.o.x+ray.d.x*face.t,y:ray.o.y+ray.d.y*face.t,z:ray.o.z+ray.d.z*face.t}});
   }
   return best;
 }

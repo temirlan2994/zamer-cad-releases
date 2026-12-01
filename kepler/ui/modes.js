@@ -9,7 +9,7 @@ import { renderLevelBar } from './levels.js';
 import { applyLibraryTab, renderFurnitureBar } from './library.js';
 import { renderProps } from './props.js';
 import { state } from './state.js';
-import { cancelTool } from './tools.js';
+import { cancelTool, selectObject } from './tools.js';
 import { fitViewOnce, requestDraw, rotateViewTo, scaleLabel } from './view.js';
 import { renderViewPanel } from './view-align.js';
 import { closeSheet } from './sheet-view.js';
@@ -62,7 +62,7 @@ export function setEditorMode(mode) {
   }
   applyModeRotation(); // если поворот дома/север поменялся — докрутить вокруг центра
   cancelTool();
-  state.selection = null;
+  selectObject(null);
   state.hover = null;
   state.ghostLandscape = null;
   refs.modePlan.classList.toggle('active', mode === 'plan');

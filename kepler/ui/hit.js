@@ -9,6 +9,7 @@ import { roomById } from '../core/model.js';
 import { distanceToPolyline, polylineMidpoints } from '../core/site.js';
 import { entrySpan, siteEntries } from '../core/site-entries.js';
 import { openingRect, wallContains, wallDistance } from '../core/walls.js';
+import { openingContainsPoint } from '../core/wall-frame.js';
 import { roomContainsPoint } from '../core/room-shape.js';
 import { RAILING_INSET, roomRailings } from '../core/railings.js';
 import {
@@ -252,8 +253,7 @@ function openingContains(opening, p) {
   const placed = openingRect(state.project, opening, state.walls);
   if (!placed) return false;
   const pad = 8 / state.view.scale + 40;
-  const rect = placed.rect;
-  return p.x >= rect.x - pad && p.x <= rect.x + rect.w + pad && p.y >= rect.y - pad && p.y <= rect.y + rect.h + pad;
+  return openingContainsPoint(placed,p,pad);
 }
 
 // Все объекты под одной точкой — от верхнего к нижнему. Используется для

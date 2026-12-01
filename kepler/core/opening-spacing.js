@@ -18,6 +18,7 @@ export const EDGE_MARGIN = 50; // отступ проёма от торца ст
 // Полосы двух стен лежат на одной линии (перекрываются поперёк).
 function sameLine(a, b) {
   if (!a || !b || a.orient !== b.orient) return false;
+  if (a.orient === 'a') return a.wallId === b.wallId;
   const p = a.band;
   const q = b.band;
   return a.orient === 'h'

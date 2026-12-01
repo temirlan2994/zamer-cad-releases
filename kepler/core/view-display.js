@@ -12,11 +12,12 @@
 //   sunShadow — тень дома по солнцу (инсоляция), когда на участке включено солнце.
 
 export const VIEW_DISPLAY_DEFAULT = Object.freeze({
-  rooms: 'color', shadows: true, light: 'sun', length: 'medium', sunShadow: true,
+  rooms: 'color', shadows: true, light: 'sun', length: 'medium', sunShadow: true, annotations: 'auto',
 });
 
 const CHOICES = {
   rooms: ['color', 'gray'],
+  annotations: ['auto', 'all', 'none'],
   light: ['sun', 'fixed'],
   length: ['short', 'medium', 'long'],
 };
@@ -56,4 +57,17 @@ export function setViewDisplay(project, viewId, patch) {
   if (Object.keys(all).length) project.viewDisplay = all;
   else delete project.viewDisplay;
   return next;
+}
+
+export const VIEW_PRESETS = Object.freeze({
+  editing: { title: 'Редактирование', rooms: 'color', shadows: false, annotations: 'auto' },
+  presentation: { title: 'Презентация', rooms: 'color', shadows: true, annotations: 'none' },
+  drawing: { title: 'Чертёж', rooms: 'gray', shadows: false, annotations: 'all' },
+});
+export function applyViewPreset(project, id, preset) {
+  const value = VIEW_PRESETS[preset];
+  if (!value) return false;
+  const { title: _title, ...patch } = value;
+  setViewDisplay(project, id, patch);
+  return true;
 }

@@ -361,6 +361,7 @@ function displayBlock(mode) {
   return `
     <h3>Отображение</h3>
     <div class="prop-block" id="viewsDisplay">
+      <label class="prop-field"><span>Подписи и размеры</span><select id="viewsAnnotations"><option value="auto" ${vd.annotations === 'auto' ? 'selected' : ''}>Автоматически · меньше подписей</option><option value="all" ${vd.annotations === 'all' ? 'selected' : ''}>Все доступные</option><option value="none" ${vd.annotations === 'none' ? 'selected' : ''}>Скрыть</option></select></label>
       ${mode !== 'landscape' ? `<div class="views-row"><span>Помещения</span>${seg('viewsRooms', [['color', 'Цветные'], ['gray', 'Серые']], vd.rooms)}</div>` : ''}
       ${project.site?.underlay ? `<label class="check-row"><input type="checkbox" id="viewsUnderlay" ${state.underlayHidden ? '' : 'checked'}><span>Подложка (съёмка)</span></label>` : ''}
       ${mode !== 'landscape' ? `<label class="check-row"><input type="checkbox" id="viewsDimOuter" ${outer ? 'checked' : ''}><span>Наружные размеры — по внешней грани стен</span></label>` : ''}
@@ -450,6 +451,7 @@ export function bindViewSettings(panel, rerender) {
     tweak(() => setViewDisplay(state.project, currentViewId(), patch));
     rerender();
   };
+  panel.querySelector('#viewsAnnotations')?.addEventListener('change', (e) => display({ annotations: e.target.value }));
   panel.querySelector('#viewsShadows')?.addEventListener('change', (e) => display({ shadows: e.target.checked }));
   panel.querySelector('#viewsSunShadow')?.addEventListener('change', (e) => display({ sunShadow: e.target.checked }));
   for (const [name, key] of [['viewsRooms', 'rooms'], ['viewsLight', 'light'], ['viewsLength', 'length']]) {

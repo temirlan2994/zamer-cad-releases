@@ -22,6 +22,7 @@ import { roomContainsPoint, roomRects } from './room-shape.js';
 import { cutWallsInsideShafts, wallRects, wallSegments } from './walls.js';
 import { gridAxis, mergeCells, rectsCycles, snapHalf } from './ortho-grid.js';
 import { wallBodies } from './v7/wall-body.js';
+import { wallZRange } from './wall-z-range.js';
 
 const TYPE_RANK = { exterior: 3, bearing: 2, partition: 1 };
 
@@ -126,14 +127,7 @@ function manualWallZ(project, wall) {
   const levels = project.levels || [];
   const level = levels.find((l) => l.id === project.activeLevel) || levels[0] || null;
   const levelH = Number(level?.height) > 0 ? Number(level.height) : 3000;
-  const elev = Number(level?.elevation) || 0;
-  const z0 = Number(wall.base?.offset) || 0;
-  let z1;
-  const topLevel = wall.top?.level ? levels.find((l) => l.id === wall.top.level) : null;
-  if (topLevel) z1 = (Number(topLevel.elevation) || 0) - elev + (Number(wall.top.offset) || 0);
-  else if (Number(wall.top?.height) > 0) z1 = z0 + Number(wall.top.height);
-  else z1 = levelH - 300; // как roomCeiling: высота этажа − плита
-  return { z0, z1: Math.max(z0 + 1, z1) };
+  return wallZRange(project,{kind:'manual',wallId:wall.id},levelH);
 }
 
 // Запись-сегмент ручной стены (до атрибуции клеток).

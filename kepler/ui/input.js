@@ -14,6 +14,7 @@ import { determineParent, snapRoomPosition, validateRoomPlacement } from '../cor
 import { ensureSiteEntries, entryById, entryOverlaps, entryTitle, syncPrimaryEntry } from '../core/site-entries.js';
 import { resizeSiteEntry, toggleEntryOpening } from '../core/site-entry-handles.js';
 import { pointInBuilding, setBuildingOrigin } from '../core/site-check.js';
+import { wallLocalPoint } from '../core/wall-frame.js';
 import {
   openingFrame, openingPos, openingPosAt, openingRect, setOpeningPos, wallRects,
 } from '../core/walls.js';
@@ -485,7 +486,7 @@ function updateHoverAndGhost(world, plan, event) {
         state.ghostDoor = res.opening; // превью двери со створкой и направлением
       } else {
         const placed = openingRect(state.project, res.opening, state.walls);
-        if (placed) state.ghostOpening = { rect: placed.rect };
+        if (placed) state.ghostOpening = { rect: placed.rect, poly: placed.poly };
         state.ghostOpeningFull = res.opening; // для размеров до соседей
       }
     }
@@ -1202,7 +1203,7 @@ export function bindCanvasInput() {
       if (isGlazedAssembly(stored)) {
         const placed = openingRect(state.project, stored, state.walls);
         if (placed) drag.grabOffset = openingPosAt(state.project, stored, state.walls,
-          placed.wall.orient === 'h' ? plan.x : plan.y) - openingPos(stored);
+          wallLocalPoint(placed.wall,plan).x) - openingPos(stored);
       }
       return;
     }
@@ -1697,7 +1698,7 @@ export function bindCanvasInput() {
       const placedNow = openingRect(state.project, opening, state.walls);
       if (!placedNow) return;
       drag.moved = true;
-      const desired = openingPosAt(state.project, opening, state.walls, placedNow.wall.orient === 'h' ? plan.x : plan.y) - (drag.grabOffset || 0);
+      const desired = openingPosAt(state.project, opening, state.walls, wallLocalPoint(placedNow.wall,plan).x) - (drag.grabOffset || 0);
       // Сначала шаг сетки, потом поиск свободного места: округление не должно
       // загонять проём на соседний (зазор ≥ OPENING_GAP).
       state.openingFree = event.shiftKey; // Shift — без шага и без привязки к центру
@@ -1790,7 +1791,7 @@ export function bindCanvasInput() {
       drag.moved = true;
       // В координатах плана вдоль стены: start — нижний по оси торец проёма.
       const base = frame.base;
-      const along = placedNow.wall.orient === 'h' ? plan.x : plan.y;
+      const along = wallLocalPoint(placedNow.wall,plan).x;
       const startEdge = placedNow.absCenter - opening.width / 2;
       const endEdge = placedNow.absCenter + opening.width / 2;
       const fixed = drag.end === 'start' ? endEdge : startEdge;

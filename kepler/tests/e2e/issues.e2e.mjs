@@ -90,7 +90,7 @@ describe('замечания: кнопка «⚠» и панель', () => {
     assert.equal(await app.page.evaluate(() => window.__kepler.state.modeName), 'plan');
   });
 
-  it('список обновляется при правке; клик вне и Esc закрывают', async () => {
+  it('список обновляется при правке; клик вне сохраняет журнал, Esc закрывает', async () => {
     const entry = await firstTarget(app.page);
     if (entry.target.type === 'room') await app.page.evaluate((id) => window.__kepler.selectRoom(id), entry.target.id);
     const before = await issuesState(app.page);
@@ -103,9 +103,7 @@ describe('замечания: кнопка «⚠» и панель', () => {
     assert.equal(await app.page.isVisible('#issuesCount'), after.count > 0);
     assert.equal(await app.page.isVisible('#issuesPanel'), true, 'правка не закрывает панель');
     await app.page.keyboard.press('Control+z');
-    await app.page.click('.brand'); // клик вне
-    assert.equal(await app.page.isVisible('#issuesPanel'), false);
-    await app.page.click('#issuesBtn');
+    await app.page.click('.brand'); // закреплённый журнал остаётся открытым
     assert.equal(await app.page.isVisible('#issuesPanel'), true);
     await app.page.keyboard.press('Escape');
     assert.equal(await app.page.isVisible('#issuesPanel'), false);
@@ -229,7 +227,8 @@ describe('замечания: группы и «Скрыть»', () => {
     }
     assert.equal((await k(app.page)).count, 0);
     assert.equal(await app.page.isVisible('#issuesCount'), false);
-    assert.match(await app.page.getAttribute('#issuesBtn', 'class'), /\bok\b/);
+    assert.doesNotMatch(await app.page.getAttribute('#issuesBtn', 'class'), /\bok\b/, 'выключенные проверки не дают зелёного результата');
+    assert.match(await app.page.textContent('.issues-coverage'), /Проверяется групп: 0 из 7/);
     assert.match(await app.page.textContent('#issuesPanel'), /Замечаний нет \(включено групп: 0 из 7\)/);
     assert.match(await app.page.getAttribute('#issuesBtn', 'aria-label'), /включено групп: 0 из 7/);
   });

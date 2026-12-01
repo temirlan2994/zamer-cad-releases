@@ -45,14 +45,14 @@ export function renderSheetsPanel(panel) {
       <button type="button" id="sheetsAddBtn" title="Новый лист A3, альбомный">+ Лист</button>
     </div>
     ${specs.length ? `
-    <ol class="sheets-list" id="sheetsList" role="listbox" aria-label="Листы">
+    <ol class="sheets-list" id="sheetsList" role="${state.workbench ? 'list' : 'listbox'}" aria-label="Листы">
       ${specs.map((s, i) => {
     const key = sheetKey(s);
     const open = key === state.sheetOpen;
     const user = s.kind === 'user';
-    return `<li class="sheets-item${key === selected ? ' active' : ''}${open ? ' current' : ''}${user ? ' user' : ''}" role="option" tabindex="0"
-        data-sheet="${escapeHtml(key)}" aria-selected="${key === selected}">
-        <span class="sheets-no">${escapeHtml(sheetNumber(s, i))}</span><span class="sheets-name">${escapeHtml(sheetTitle(project, s))}${user ? ` <small>${escapeHtml(s.sheet.format)} · видов ${s.sheet.viewports.length}</small>` : ''}</span>
+    return `<li class="sheets-item${key === selected ? ' active' : ''}${open ? ' current' : ''}${user ? ' user' : ''}" ${state.workbench ? '' : `role="option" tabindex="0" aria-selected="${key === selected}"`}
+        data-sheet="${escapeHtml(key)}">
+        <span class="sheets-no">${escapeHtml(sheetNumber(s, i))}</span>${state.workbench ? `<button type="button" class="sheets-name sheets-select" data-sheet-select="${escapeHtml(key)}" aria-pressed="${key === selected}">` : '<span class="sheets-name">'}${escapeHtml(sheetTitle(project, s))}${user ? ` <small>${escapeHtml(s.sheet.format)} · видов ${s.sheet.viewports.length}</small>` : ''}${state.workbench ? '</button>' : '</span>'}
         <button type="button" class="link" data-sheet-open="${escapeHtml(key)}">${open ? 'Закрыть' : 'Открыть'}</button>
         ${user ? `<button type="button" class="link sheets-del" data-sheet-del="${escapeHtml(s.id)}" title="Удалить лист (Ctrl+Z — вернуть)" aria-label="Удалить лист">✕</button>` : ''}</li>`;
   }).join('')}
@@ -78,7 +78,8 @@ export function renderSheetsPanel(panel) {
       panel.querySelectorAll('[data-sheet]').forEach((n) => {
         const on = n === li;
         n.classList.toggle('active', on);
-        n.setAttribute('aria-selected', String(on));
+        if(state.workbench) n.querySelector('[data-sheet-select]')?.setAttribute('aria-pressed',String(on));
+        else n.setAttribute('aria-selected', String(on));
       });
       const png = panel.querySelector('#sheetsPngBtn');
       if (png) png.textContent = 'PNG — выбранный лист';
@@ -97,7 +98,7 @@ export function renderSheetsPanel(panel) {
     else openSheet(b.dataset.sheetOpen);
   }));
   panel.querySelectorAll('[data-sheet-del]').forEach((b) => b.addEventListener('click', () => deleteUserSheet(b.dataset.sheetDel)));
-  panel.querySelector('#sheetsAddBtn').addEventListener('click', () => addUserSheet());
+  panel.querySelector('#sheetsAddBtn').addEventListener('click', () => { const sheet = addUserSheet(); if (state.workbench && sheet) openSheet(`user:${sheet.id}`); });
   panel.querySelector('#sheetsPdfBtn')?.addEventListener('click', () => handleExport('sheet-pdf'));
   panel.querySelector('#sheetsPdfSelected').addEventListener('click', () => downloadSheetPdf(state.sheetSel));
   panel.querySelector('#sheetsPngBtn')?.addEventListener('click', () => {

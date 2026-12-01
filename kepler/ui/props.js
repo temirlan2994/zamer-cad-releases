@@ -1,5 +1,7 @@
 // Правая панель свойств: проект, комната, стена, проём, мебель, группа.
 
+import { openingTypeGroups } from '../core/opening-type-groups.js';
+import { organizeObjectInspector } from './inspector-layout.js';
 import { elevationView, isElevationOpen, refreshElevationView } from './elevation-view.js';
 import { findView } from '../core/views.js';
 import { floorAnalyticalViewById } from '../core/analytical-views.js';
@@ -86,6 +88,29 @@ import { bindEnvelopeSettings, envelopeSettingsHtml } from './envelope-settings.
 // ui/props-views.js), «Листы» (список листов, ui/props-sheets.js), «ТЭП»
 // (экспликация и показатели, ui/props-tep.js). Выбор нового объекта
 // возвращает вкладку «Свойства».
+function openingTypeOptions(isDoor, selected) {
+  let groups = isDoor ? [{ title: '', entries: Object.entries(DOOR_TYPES).map(([id, title]) => ({ id, title })) }] : openingTypeGroups(WINDOW_TYPES);
+  if (!isDoor && state.workbench) groups = groups.filter((group) => group.entries.some((entry) => entry.id === selected));
+  return groups.map((group) => `${group.title ? `<optgroup label="${escapeHtml(group.title)}">` : ''}${group.entries.map(({ id, title }) => `<option value="${id}" ${id === selected ? 'selected' : ''}>${escapeHtml(title)}</option>`).join('')}${group.title ? '</optgroup>' : ''}`).join('');
+}
+
+function openingPurposeFields(isDoor, selected, prefix) {
+  if (isDoor || !state.workbench) return '';
+  const groups = openingTypeGroups(WINDOW_TYPES);
+  return `<label class="prop-field"><span>Назначение</span><select id="${prefix}Purpose">${groups.map((group) => `<option value="${group.id}" ${group.entries.some((entry) => entry.id === selected) ? 'selected' : ''}>${escapeHtml(group.title)}</option>`).join('')}</select></label>`;
+}
+function bindOpeningPurpose(panel, prefix) {
+  panel.querySelector(`#${prefix}Purpose`)?.addEventListener('change', (event) => {
+    const group = openingTypeGroups(WINDOW_TYPES).find((entry) => entry.id === event.target.value);
+    const select = panel.querySelector(`#${prefix}Type`);
+    if (!group || !select) return;
+    const id = group.entries[0].id;
+    select.innerHTML = openingTypeOptions(false, id);
+    select.value = id;
+    select.dispatchEvent(new Event('change'));
+  });
+}
+
 const PROPS_TABS = ['props', 'views', 'sheets', 'tep'];
 let lastSelKey = null;
 let projectOpen = false; // секция «Проект» раскрыта
@@ -107,6 +132,14 @@ function propsBody() {
       if (btn.dataset.propsTab === state.propsTab && !wasIssues) return;
       state.propsTab = btn.dataset.propsTab;
       renderProps();
+    });
+    tabs.addEventListener('keydown', (event) => {
+      if (!state.workbench || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      const buttons=[...tabs.querySelectorAll('[role="tab"]')].filter(b=>!b.disabled);
+      const index=buttons.indexOf(event.target); if(index<0) return;
+      event.preventDefault();event.stopPropagation();
+      const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
+      buttons[next].click();buttons[next].focus();
     });
     // Сменился активный вид или лист (дерево видов, 3D, разрез, лист на холсте).
     // Поле, в котором печатают, не перерисовываем. Несколько событий подряд —
@@ -130,11 +163,17 @@ function propsBody() {
     const on = !issues && btn.dataset.propsTab === state.propsTab;
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-selected', String(on));
+    if (state.workbench) btn.tabIndex = on ? 0 : -1;
   }
   return body;
 }
 
 export function renderProps() {
+  renderPropsContent();
+  organizeObjectInspector(refs.props.querySelector(':scope > .props-body'), state);
+}
+
+function renderPropsContent() {
   syncMobileBar();
   renderToolstrip(); // «Массив», «Выноска» ландшафта зависят от выделения
   const sel = state.selection;
@@ -775,9 +814,9 @@ function renderPlaceOpeningProps(panel, compact = false) {
     <p class="subtitle">Задайте размеры и кликайте по стенам: можно ставить несколько. Esc — выход.</p>
     <div class="elev-wrap">${elevationSVG(sample)}</div>`}
     <div class="prop-block">
-      <label class="prop-field"><span>Тип</span>
-        <select id="presetType">${Object.entries(isDoor ? DOOR_TYPES : WINDOW_TYPES).map(([id, title]) => `
-          <option value="${id}" ${preset.type === id ? 'selected' : ''}>${title}</option>`).join('')}
+      ${openingPurposeFields(isDoor, preset.type, 'preset')}
+      <label class="prop-field"><span>${!isDoor && state.workbench ? 'Исполнение и открывание' : 'Тип'}</span>
+        <select id="presetType">${openingTypeOptions(isDoor, preset.type)}
         </select></label>
       <div class="prop-grid">
         <label class="prop-field"><span>${assembly ? 'Ширина блока' : 'Ширина'}, мм</span>
@@ -799,6 +838,7 @@ function renderPlaceOpeningProps(panel, compact = false) {
     document.dispatchEvent(new CustomEvent('kepler:opening-tool'));
     requestDraw();
   };
+  bindOpeningPurpose(panel, 'preset');
   panel.querySelector('#presetType').addEventListener('change', (e) => {
     save(presetWithType(tool.openKind, preset, e.target.value, activeLevel(state.project).height));
   });
@@ -1020,7 +1060,7 @@ function renderOpeningProps(panel, opening) {
   let wall = null;
   if (placed) {
     wall = placed.wall;
-    const centerAlong = wall.orient === 'h' ? placed.rect.x + placed.rect.w / 2 : placed.rect.y + placed.rect.h / 2;
+    const centerAlong = placed.absCenter;
     leftGap = Math.round((centerAlong - opening.width / 2) - wall.from);
     rightGap = Math.round(wall.to - (centerAlong + opening.width / 2));
   }
@@ -1030,9 +1070,9 @@ function renderOpeningProps(panel, opening) {
     <p class="subtitle">${opening.host ? 'Ручная стена' : room ? `Стена «${escapeHtml(room.name)}»` : 'Стена'}</p>
     <div class="elev-wrap">${elevationSVG({ ...opening, height: effectiveHeight, sill: effectiveSill })}</div>
     <div class="prop-block">
-      <label class="prop-field"><span>Тип</span>
-        <select id="openType">${Object.entries(isDoor ? DOOR_TYPES : WINDOW_TYPES).map(([id, title]) => `
-          <option value="${id}" ${(opening.type || (isDoor ? 'single' : 'standard')) === id ? 'selected' : ''}>${title}</option>`).join('')}
+      ${openingPurposeFields(isDoor, opening.type || 'standard', 'open')}
+      <label class="prop-field"><span>${!isDoor && state.workbench ? 'Исполнение и открывание' : 'Тип'}</span>
+        <select id="openType">${openingTypeOptions(isDoor, opening.type || (isDoor ? 'single' : 'standard'))}
         </select></label>
       ${isDoor || (!hasUpperFloor && !opening.span) ? '' : `<label class="prop-field"><span>Верх окна</span>
         <select id="openTopLevel" ${!upper && !opening.span ? 'disabled' : ''}>
@@ -1126,6 +1166,7 @@ function renderOpeningProps(panel, opening) {
       else { opening.width = oldWidth; toast('Проём шире свободного участка стены — уменьшите ширину', true); }
     });
   });
+  bindOpeningPurpose(panel, 'open');
   panel.querySelector('#openType').addEventListener('change', (e) => {
     const type = e.target.value;
     commitOpening(() => {

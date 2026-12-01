@@ -97,6 +97,7 @@ function placeIssues() {
     if (btn.parentElement !== wrap) wrap.insertBefore(btn, wrap.children[1] || null);
     if (panel.parentElement !== wrap) btn.after(panel);
     btn.removeAttribute('role');
+    btn.removeAttribute('aria-selected');
   } else {
     if (btn.parentElement !== tabs) tabs.appendChild(btn);
     if (panel.parentElement !== props) props.appendChild(panel);
@@ -114,7 +115,8 @@ function syncPropsTabs() {
     b.setAttribute('aria-selected', String(on));
   }
   const btn = el('issuesBtn');
-  if (btn?.closest('.props-tabs')) btn.setAttribute('aria-selected', String(open));
+  if (btn?.closest('.props-tabs')) { btn.setAttribute('aria-selected', String(open)); if(state.workbench) btn.tabIndex=open?0:-1; }
+  else if(btn) { btn.removeAttribute('aria-selected'); btn.tabIndex=0; }
 }
 
 const entryById = (id) => (state.issues?.groups || []).flatMap((g) => g.items).find((it) => it.id === id) || null;
@@ -175,7 +177,7 @@ export function renderIssues() {
   const onCount = summary.filter((g) => g.enabled).length;
   const quiet = `Замечаний нет (включено групп: ${onCount} из ${summary.length})`;
   btn.classList.toggle('warn', issues.count > 0);
-  btn.classList.toggle('ok', !issues.count);
+  btn.classList.toggle('ok', !issues.count && onCount === summary.length);
   const count = el('issuesCount');
   if (count) { count.textContent = String(issues.count); count.hidden = !issues.count; }
   // Без title: подсказка — своя (.ptab-tip), сразу при наведении.
@@ -201,8 +203,9 @@ export function renderIssues() {
       </div>` : '';
   panel.innerHTML = `
     <div class="issues-head"><strong>Замечания</strong>
-      <span class="badge ${issues.count ? 'warn' : 'ok'}">${issues.count ? `замечаний: ${issues.count}` : 'в порядке'}</span>
+      <span class="badge ${issues.count ? 'warn' : onCount === summary.length ? 'ok' : ''}">${issues.count ? `замечаний: ${issues.count}` : 'Замечаний: 0'}</span>
       <button type="button" class="icon-btn issues-close" data-issues-close title="Закрыть (Esc)" aria-label="Закрыть">✕</button></div>
+    <p class="issues-coverage">Проверяется групп: ${onCount} из ${summary.length}${onCount < summary.length ? ` · не проверяются: ${summary.length - onCount}` : ''}${state.analytics?.dirty ? ' · результаты обновляются' : ''}</p>
     <div class="issues-chips" role="group" aria-label="Группы замечаний">${chips}</div>
     <div class="issues-body">${groups}${issues.count ? '' : `<p class="empty-hint issues-quiet">${quiet}.</p>`}${hiddenHtml}
       <p class="empty-hint">Ориентир: СанПиН 1.2.3685-21 (инсоляция), СП 55.13330 (дома одноквартирные). Подсказка для концепции, не экспертиза.</p>
@@ -317,10 +320,13 @@ export function bindIssues() {
     if (go) goToIssue(entryById(go.dataset.goto));
   });
   document.addEventListener('click', (event) => {
-    if (!panel.hidden && !panel.contains(event.target) && !btn.contains(event.target)) setIssuesOpen(false);
+    // На компьютере это закреплённая задача инспектора, а не popover.
+    // Открытие меню и выбор геометрии не должны закрывать журнал.
+    if (narrow() && !panel.hidden && !panel.contains(event.target) && !btn.contains(event.target)
+      && !event.target.closest('#workspaceViews, #workbenchNav, #workbenchPanel')) setIssuesOpen(false);
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !panel.hidden) {
+    if (event.key === 'Escape' && !panel.hidden && !document.querySelector('dialog:modal')) {
       event.stopPropagation();
       setIssuesOpen(false);
     }

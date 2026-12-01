@@ -3,6 +3,9 @@
 // поворот: в режиме «Участок» север всегда вверх), подписи — в экранных.
 
 import { drawEntrancePlan, visibleEntranceParts } from './ui/render-entrance.js';
+import { AnnotationLayout, dimensionLabelOffsets, textBounds } from './core/annotation-layout.js';
+import { localAngledWall, wallWorldPoint } from './core/wall-frame.js';
+import { calloutLayout } from './core/landscape-callout.js';
 import { cornerWindowHandles, cornerWindowProjections } from './core/corner-windows.js';
 import { levelWindowOpenings } from './core/spanning-windows.js';
 import { entryOpeningSymbol, entryParts, entrySpan, entryTitle, siteEntries } from './core/site-entries.js';
@@ -60,7 +63,7 @@ import { labelObstacles, planTextScale, roomLabelAnchor } from './core/label-anc
 import { landscapeWarnings } from './core/landscape.js';
 import {
   drawHouseShadow, drawLandscapeArrayPreview, drawLandscapeDraft, drawLandscapeGhost, drawLandscapeGround, drawLandscapeOverlay, drawLandscapeRaised,
-  drawLandscapeSiteBase, drawSunGrid, drawSunShadows, landscapeShadow, lsPalette, visibleLandscape,
+  drawLandscapeSiteBase, drawSunGrid, drawSunShadows, landscapeShadow, lsPalette, measureLandscapeCallout, visibleLandscape,
 } from './ui/render-landscape.js';
 import { landscapeSunFrame, landscapeSunGrid, landscapeSunTime } from './ui/landscape-sun.js';
 import { formatSunLabel, sunForSite } from './core/landscape-shadow.js';
@@ -455,9 +458,15 @@ export function createRenderer(canvas) {
     const lsObjects = !site ? []
       : planLs ? planLandscapeObjects(site.landscape?.objects || [], planLs)
         : state.modeName !== 'plan' ? visibleLandscape(site.landscape?.objects || [], lsVis) : [];
+    const lsStyle = opts.lsStyle || state.lsStyle || 'sketch';
+    state._annotationLayout = state.workbench && !print && !thumbnail && vd.annotations === 'auto' ? new AnnotationLayout(width, height) : null;
+    for (const note of lsObjects.filter((object) => object.kind === 'callout')) {
+      const points = calloutLayout(note,(text,size)=>measureLandscapeCallout(text,size,lsStyle)).corners.map((p) => w2s(p.x, p.y));
+      const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+      state._annotationLayout?.reserve({ x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }, `callout:${note.id}`);
+    }
     // Стиль ландшафта: «Эскиз» (акварель + графика) или «Чертёж» (монохром);
     // лист печати передаёт свой (opts.lsStyle). Тема — по цвету холста.
-    const lsStyle = opts.lsStyle || state.lsStyle || 'sketch';
     const lsDark = !print && luminance(tokens.canvas) < 0.4;
     const lsPal = lsPalette(lsStyle, lsDark);
     // Тени (плашка «Тени» в «Ландшафте»): 'off' — нет, 'default' — условные
@@ -945,11 +954,15 @@ export function createRenderer(canvas) {
     }
     if (state.ghostOpening) {
       const preview = state.ghostOpeningFull;
+      if (state.ghostOpening.poly) {
+        ctx.fillStyle = 'rgba(29,180,168,0.5)';
+        ctx.beginPath(); state.ghostOpening.poly.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.closePath(); ctx.fill();
+      }
       const rects = preview?.corner
         ? cornerWindowProjections(state.project, [preview], walls).map((o) => openingRect(state.project, o, walls)?.rect)
         : [state.ghostOpening.rect];
       ctx.fillStyle = 'rgba(29,180,168,0.5)';
-      for (const r of rects) if (r) ctx.fillRect(r.x, r.y, r.w, r.h);
+      for (const r of rects) if (r && !state.ghostOpening.poly) ctx.fillRect(r.x, r.y, r.w, r.h);
       if (isGlazedAssembly(preview)) {
         ctx.save(); ctx.globalAlpha = .65;
         for (const part of glazedOpeningParts(preview)) drawOpening(ctx, state, part, walls, tokens, px);
@@ -961,7 +974,8 @@ export function createRenderer(canvas) {
       const sym = doorSymbol(state.project, state.ghostDoor, walls);
       if (sym) {
         ctx.fillStyle = tokens.canvas;
-        ctx.fillRect(sym.rect.x, sym.rect.y, sym.rect.w, sym.rect.h);
+        if (sym.poly) { ctx.beginPath(); sym.poly.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.closePath(); ctx.fill(); }
+        else ctx.fillRect(sym.rect.x, sym.rect.y, sym.rect.w, sym.rect.h);
         ctx.strokeStyle = tokens.accent2;
         ctx.lineWidth = px(1.8);
         ctx.globalAlpha = 0.85;
@@ -1062,12 +1076,13 @@ export function createRenderer(canvas) {
     const text = planTextScale(scale * 1000, { print });
     state._labelBoxes = [];
     if (detail) {
-      if (text.labels) {
+      const annotations = print ? 'all' : vd.annotations;
+      if (text.labels && annotations !== 'none') {
         const obstacles = labelObstacles(state.project, walls);
-        for (const room of visibleRooms) drawRoomLabel(ctx, state, room, p2s, tokens, obstacles, text, print);
+        for (const room of [...visibleRooms].sort((a, b) => Number(b.id === state.selection?.id) - Number(a.id === state.selection?.id))) drawRoomLabel(ctx, state, room, p2s, tokens, obstacles, text, print);
       }
       // Полупрозрачные размерные линии у всех комнат: внутренние и габаритные.
-      if (text.dims && (!thumbnail || planSnapshot)) {
+      if (text.dims && annotations !== 'none' && (!thumbnail || planSnapshot)) {
         drawAllRoomDims(ctx, state, walls, p2s, tokens, visibleRooms);
       }
     }
@@ -1136,7 +1151,7 @@ export function createRenderer(canvas) {
     }
     // Подписи ландшафта на плане — только если включены во «Видах».
     if (planLs?.labels && lsObjects.length) {
-      drawLandscapeOverlay(ctx, lsObjects, { w2s, tokens, scale, labels: true, style: lsStyle });
+      drawLandscapeOverlay(ctx, lsObjects, { w2s, tokens, scale, labels: true, style: lsStyle, annotationLayout: state._annotationLayout });
     }
     if (landscape && site) {
       const warnings = landscapeWarnings(lsObjects, { boundary: site.boundary, footprints: houseFootprints });
@@ -1144,7 +1159,7 @@ export function createRenderer(canvas) {
         sel: state.selection?.type === 'landscape' && !state.selection.part ? state.selection.ids : [],
         hoverId: state.hover?.type === 'landscape' ? state.hover.id : null,
         warnings, w2s, tokens, scale, warnColor: '#d08a1e',
-        labels: lsVis?.labels === true, vertex: state.lsVertex || null, style: lsStyle,
+        labels: lsVis?.labels === true, vertex: state.lsVertex || null, style: lsStyle, annotationLayout: state._annotationLayout,
         handles: lsHandleOverlay(state, lsObjects, print),
       });
     }
@@ -1318,6 +1333,11 @@ export function createRenderer(canvas) {
 
     // Компас и солнце.
     if (site) drawCompass(ctx, state, site, width, tokens);
+    const hiddenAnnotations = state._annotationLayout?.hidden || 0;
+    if (state.annotationHidden !== hiddenAnnotations) {
+      state.annotationHidden = hiddenAnnotations;
+      globalThis.document?.dispatchEvent(new Event('kepler:annotation-layout'));
+    }
   }
 
   return { draw };
@@ -2008,6 +2028,12 @@ function drawOpening(ctx, state, opening, walls, tokens, px) {
   const placed = openingRect(state.project, opening, walls);
   if (!placed || placed.wall.hidden) return;
   const { rect, wall } = placed;
+  if (wall.orient === 'a') {
+    ctx.save();
+    ctx.transform(wall.tangent.x,wall.tangent.y,wall.normal.x,wall.normal.y,wall.center.x1,wall.center.y1);
+    drawOpening(ctx,state,opening,[localAngledWall(wall)],tokens,px);
+    ctx.restore(); return;
+  }
   const selected = state.selection?.type === 'opening' && state.selection.id === opening.id;
   const hovered = state.hover?.type === 'opening' && state.hover.id === opening.id;
   ctx.fillStyle = tokens.canvas;
@@ -2809,7 +2835,7 @@ function drawRoomLabel(ctx, state, room, w2s, tokens, obstacles = [], text = { f
   const shaft = isShaft(room);
   const area = shaft ? roomShapeArea(room) / 1_000_000 : roomNetAreaM2(state.project, room);
   const ins = !shaft && state.project.site?.sun?.enabled ? state.norms?.insolation.rooms.find((r) => r.id === room.id) : null;
-  const showIns = Boolean(ins && (ins.living || ins.windows));
+  const showIns = Boolean(ins && (ins.living || ins.windows) && (!state.workbench || print || state.workbench.workspace === 'checks'));
   const k = text.font / 13;
   const fontOf = (weight, size) => `${weight}${(size * k).toFixed(1)}px system-ui, sans-serif`;
   const areaText = `${area.toFixed(1)} м²`;
@@ -2837,7 +2863,9 @@ function drawRoomLabel(ctx, state, room, w2s, tokens, obstacles = [], text = { f
   }
   const anchor = roomLabelAnchor(room, obstacles, { labelW, labelH });
   const center = w2s(anchor.x, anchor.y);
-  state._labelBoxes?.push({ x: center.x - bw / 2, y: center.y - bh / 2, w: bw, h: bh, roomId: room.id });
+  const box = { x: center.x - bw / 2, y: center.y - bh / 2, w: bw, h: bh, roomId: room.id };
+  if (state._annotationLayout && !state._annotationLayout.place(box, { id: `room:${room.id}` })) return;
+  state._labelBoxes?.push(box);
   const lift = showIns ? 8 : 0;
   ctx.textAlign = 'center';
   ctx.fillStyle = tokens.text;
@@ -2920,7 +2948,7 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
   // Внутренние размеры по реальному контуру комнаты. Для прямоугольной —
   // ширина (сверху) и глубина (слева); для Г/Т-образной — каждая грань со
   // своей длиной. Показываются у всех комнат (бледно), у выбранной — ярко.
-  for (const room of visibleRooms) {
+  for (const room of [...visibleRooms].sort((a, b) => Number(b.id === selId) - Number(a.id === selId))) {
     const selected = room.id === selId;
     const { rectangular, edges } = computeRoomEdges(state.project, room);
     ctx.strokeStyle = selected ? tokens.accent : tokens.muted;
@@ -2941,7 +2969,7 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
       const n = horiz
         ? outwardScreen(mid, edge.at, 0, edge.inSide)
         : outwardScreen(edge.at, mid, edge.inSide, 0);
-      drawDim(ctx, p, q, n, 13, dimLabel(state, len));
+      drawDim(ctx, p, q, n, 13, dimLabel(state, len), state._annotationLayout);
     };
 
     if (rectangular) {
@@ -3029,7 +3057,7 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
           const a = horiz ? w2s(from, detailPerp) : w2s(detailPerp, from);
           const b = horiz ? w2s(to, detailPerp) : w2s(detailPerp, to);
           const screenLen = Math.hypot(b.x - a.x, b.y - a.y);
-          drawDim(ctx, a, b, detailN, 13, screenLen >= 28 ? dimLabel(state, len) : '');
+          drawDim(ctx, a, b, detailN, 13, screenLen >= 28 ? dimLabel(state, len) : '', state._annotationLayout);
         }
       }
 
@@ -3046,7 +3074,7 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
       const b1 = { x: q.x + n.x * 16, y: q.y + n.y * 16 };
       drawWitness(ctx, i1, a1);
       drawWitness(ctx, i2, b1);
-      drawDim(ctx, p, q, n, 13, dimLabel(state, len));
+      drawDim(ctx, p, q, n, 13, dimLabel(state, len), state._annotationLayout);
     }
     ctx.globalAlpha = 1;
   }
@@ -3058,6 +3086,10 @@ export function openingHandles(project, opening, walls) {
   const placed = openingRect(project, opening, walls);
   if (!placed) return [];
   const { rect, wall } = placed;
+  if (wall.orient === 'a') {
+    const r=placed.localRect, cross=r.y+r.h/2;
+    return [{end:'start',...wallWorldPoint(wall,r.x,cross)},{end:'end',...wallWorldPoint(wall,r.x+r.w,cross)}];
+  }
   if (wall.orient === 'h') {
     const cy = rect.y + rect.h / 2;
     return [{ end: 'start', x: rect.x, y: cy }, { end: 'end', x: rect.x + rect.w, y: cy }];
@@ -3555,7 +3587,7 @@ export function dimTextAngle(p, q) {
   return angle;
 }
 
-function drawDim(ctx, p, q, n, off, label) {
+function drawDim(ctx, p, q, n, off, label, layout = null) {
   const a = { x: p.x + n.x * off, y: p.y + n.y * off };
   const b = { x: q.x + n.x * off, y: q.y + n.y * off };
   // Направление линии и диагональ 45° для архитектурной засечки.
@@ -3580,9 +3612,16 @@ function drawDim(ctx, p, q, n, off, label) {
   ctx.stroke();
   const mid = { x: (a.x + b.x) / 2 + n.x * 10, y: (a.y + b.y) / 2 + n.y * 10 };
   if (label) {
+    const angle = dimTextAngle(a, b);
+    const placed = layout?.place(textBounds(mid, ctx.measureText(label).width + 4, 14, angle), { id: `dimension:${label}`, offsets: dimensionLabelOffsets(n, { x: ax, y: ay }) });
+    if (layout && !placed) return;
+    if (placed && (placed.dx || placed.dy)) {
+      ctx.beginPath(); ctx.moveTo(mid.x, mid.y); ctx.lineTo(mid.x + placed.dx, mid.y + placed.dy); ctx.stroke();
+      mid.x += placed.dx; mid.y += placed.dy;
+    }
     ctx.save();
     ctx.translate(mid.x, mid.y);
-    ctx.rotate(dimTextAngle(a, b));
+    ctx.rotate(angle);
     ctx.fillText(label, 0, 3);
     ctx.restore();
   }
@@ -3673,9 +3712,10 @@ function drawOpeningGhostDims(ctx, state, opening, walls, w2s, tokens) {
   if (!g) return;
   const { wall } = g;
   const horiz = wall.orient === 'h';
-  const mid = horiz ? (wall.center.y1 + wall.center.y2) / 2 : (wall.center.x1 + wall.center.x2) / 2;
+  const local = wall.orient === 'a' ? localAngledWall(wall) : null;
+  const mid = local ? local.band.y+local.band.h/2 : horiz ? (wall.center.y1 + wall.center.y2) / 2 : (wall.center.x1 + wall.center.x2) / 2;
   const out = wall.outward || 1;
-  const pt = (along, perp) => (horiz ? w2s(along, perp) : w2s(perp, along));
+  const pt = (along, perp) => { const p=wallWorldPoint(wall,along,perp); return w2s(p.x,p.y); };
   const lineAt = mid + out * ((wall.thickness || 200) / 2 + 450);
   ctx.save();
   ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'center';

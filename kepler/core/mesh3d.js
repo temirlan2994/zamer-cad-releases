@@ -22,6 +22,7 @@ import { levelWindowOpenings } from './spanning-windows.js';
 import { isGlazing } from './glazed-openings.js';
 import { wallZRange } from './wall-z-range.js';
 import { deriveWalls, openingRect, wallJoinPatches, wallRects } from './walls.js';
+import { localAngledWall, wallRectPolygon, wallWorldPoint } from './wall-frame.js';
 import { difference } from './geom/clip.js';
 import { gridAxis, mergeCells } from './ortho-grid.js';
 import { isFixedSizeComp, partsInHouse } from './composite.js';
@@ -385,6 +386,49 @@ function wallRef(wall, levelId, face) {
   return { type: 'wall', key: wall.key, wallId: wall.wallId ?? null, level: levelId ?? null, face };
 }
 
+// Exact free-angle wall boundary, including jambs, sill and lintel. Layers
+// share only their exposed caps; no duplicate horizontal faces inside walls.
+function angledWallFaces(lp, wall, z0, height, levelId) {
+  const range = wallZRange(lp,wall,height), local = localAngledWall(wall);
+  const openings = levelWindowOpenings(lp,[wall]).flatMap((opening) => {
+    const placed = openingRect(lp,opening,[wall]);
+    if (!placed) return [];
+    const level=lp.levels.find(l=>l.id===lp.activeLevel), sill=openingSill(opening,level);
+    const bottom = Math.max(range.z0,sill);
+    const top = Math.min(range.z1,sill+openingHeight(opening,level));
+    if (top-bottom<.5) return [];
+    return [{ opening, bottom, top, rect: placed.localRect }];
+  });
+  const zs = [...new Set([range.z0,range.z1,...openings.flatMap(o=>[o.bottom,o.top])])].sort((a,b)=>a-b);
+  const layers = zs.slice(0,-1).map((bottom,i)=> {
+    const cuts = openings.filter(o=>o.bottom<=bottom && o.top>=zs[i+1]).map(o=>wallRectPolygon(wall,{...o.rect,y:local.band.y-10,h:local.band.h+20}));
+    return cuts.length ? difference(wall.poly,...cuts) : [[wall.poly]];
+  });
+  const result = [], add = (list,face) => result.push(...list.map(f=>({...f,noEdges:true,ref:wallRef(wall,levelId,face)})));
+  layers.forEach((polys,i)=> {
+    for (const poly of polys) add(polygonSlabFaces(poly,convexStrips(poly),z0+zs[i],z0+zs[i+1],WALL_COLOR,'wall',true).filter(f=>Math.abs(f.normal.z)<.5),'side');
+  });
+  for(let i=0;i<zs.length;i++) {
+    const below=layers[i-1]||[], above=layers[i]||[];
+    for(const [sign,solid,other] of [[1,below,above],[-1,above,below]]) {
+      const caps=other.length ? difference(solid,other) : solid;
+      for(const poly of caps) add(polygonSlabFaces(poly,convexStrips(poly),z0+zs[i],z0+zs[i],WALL_COLOR,'wall',true).filter(f=>f.normal.z*sign>.5),sign>0?'top':'bottom');
+    }
+  }
+  const world=(p)=>({...wallWorldPoint(wall,p.x,p.y),z:p.z});
+  for(const o of openings) if(isGlazing(o.opening)) {
+    const faces=windowAssemblyFaces(local.band,'h',o.rect.x,o.rect.x+o.rect.w,z0+o.bottom,z0+o.top,o.opening,wallRef(wall,levelId,'glass'));
+    for(const f of faces) result.push({...f,pts:f.pts.map(world).reverse(),normal:{x:wall.tangent.x*f.normal.x+wall.normal.x*f.normal.y,y:wall.tangent.y*f.normal.x+wall.normal.y*f.normal.y,z:f.normal.z},edges:f.edges?.map(e=>e.map(world))});
+  }
+  return result.map((f)=> {
+    const vertical=Math.abs(f.normal.z)<.5;
+    const face=vertical ? (Math.abs(f.normal.x*wall.normal.x+f.normal.y*wall.normal.y)>.5?'side':'end')
+      : f.normal.z>.5 && Math.abs(f.pts[0].z-(z0+range.z1))<.5 ? 'top' : 'reveal';
+    return {...f,angledWall:{key:wall.key,wallId:wall.wallId,from:wall.from,levelId,kind:wall.kind,orient:'a',face,
+      box:{wallZ0:z0+range.z0,wallZ1:z0+range.z1,alongMin:wall.from,alongMax:wall.to}}};
+  });
+}
+
 // Стены v2 (у записей есть rects): одно тело на этаж. Сетка по кускам стен и
 // проёмам, по высоте — слои между отметками низа/верха стен и проёмов. В
 // каждом слое область = стены, чья высота покрывает слой, минус проёмы слоя;
@@ -398,12 +442,7 @@ function levelWallsV2(lp, walls, z0, height, levelId, apertures) {
   // ортогональную сетку ниже. Выдавливаем их точный плановый контур.
   for (const wall of walls) {
     if (wall.hidden || wall.orient !== 'a' || !wall.poly?.length) continue;
-    const z = wallZRange(lp, wall, height);
-    const list = polySlabFaces(wall.poly, z0 + z.z0, z0 + z.z1, WALL_COLOR, 'wall');
-    for (const face of list) faces.push({
-      ...face, noEdges: true,
-      ref: wallRef(wall, levelId, face.normal.z > 0.5 ? 'top' : face.normal.z < -0.5 ? 'bottom' : 'side'),
-    });
+    faces.push(...angledWallFaces(lp,wall,z0,height,levelId));
   }
   const { recs, voids } = levelWallSolids(lp, walls, height);
   if (apertures) {
@@ -589,7 +628,7 @@ function levelWallsV2(lp, walls, z0, height, levelId, apertures) {
 function levelWalls(lp, z0, height, levelId, preparedWalls = null, apertures = null) {
   const faces = [];
   const walls = preparedWalls || deriveWalls(lp);
-  if (walls.some((w) => w.rects) || lp.massVoids?.length || lp.openings?.some((o) => o.corner)) return levelWallsV2(lp, walls, z0, height, levelId, apertures);
+  if (walls.some((w) => w.rects || w.orient === 'a') || lp.massVoids?.length || lp.openings?.some((o) => o.corner)) return levelWallsV2(lp, walls, z0, height, levelId, apertures);
   const cuts = new Map(); // стена → [{ a0, a1, bottom, top, kind }]
   for (const o of levelWindowOpenings(lp, walls)) {
     const placed = openingRect(lp, o, walls);
