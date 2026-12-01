@@ -2,7 +2,7 @@
 // their IDs, listeners and validation; no second set of property handlers.
 const ORDER = [['relation', 'Связь с объектом'], ['geometry', 'Геометрия'], ['material', 'Материал и оформление'], ['advanced', 'Дополнительные параметры']];
 const material = /material|finish|color|texture|cladding|railingstyle|appearance/i;
-const relation = /host|parent|attached|link|targetlevel|ceilLinked|gridpin|porchDoor|roomAbove|stairLevel/i;
+const relation = /host|parent|attached|link|targetlevel|ceilLinked|gridpin|porchDoor|roomAbove|roomRoof|stairLevel/i;
 const openGroups = new Map();
 
 function category(node, fallback = 'geometry') {
@@ -10,12 +10,14 @@ function category(node, fallback = 'geometry') {
   const controls = [...node.querySelectorAll('input,select,textarea,button')];
   if (node.matches('input,select,textarea,button')) controls.unshift(node);
   const names = controls.map((c) => `${c.id} ${c.name} ${c.dataset.porchField || ''} ${c.dataset.pf || ''}`).join(' ');
-  const title = (node.querySelector(':scope > summary,:scope > h3,:scope > h4')?.textContent || '').trim();
+  const title = (node.matches('h3,h4') ? node.textContent : node.querySelector(':scope > summary,:scope > h3,:scope > h4')?.textContent || '').trim();
   if (material.test(names) && controls.every((c) => c.type === 'color' || material.test(`${c.id} ${c.name}`))) return 'material';
   if (relation.test(names) && controls.length === 1) return 'relation';
   if (/материал|отделк|оформлен|цвет|покрыти/i.test(title)) return 'material';
-  if (/привяз|связ|владел|зависим/i.test(title)) return 'relation';
-  if (node.matches('details') || /расчёт|расчет|анализ|расстановк|состав|провер/i.test(title)) return 'advanced';
+  if (/привяз|связ|владел|зависим|крыша помещения/i.test(title)) return 'relation';
+  if (/расчёт|расчет|анализ|расстановк|состав|провер|эргоном|мебель/i.test(title)) return 'advanced';
+  if (/геометр|размер|положени|форма|высот|ширин|глубин/i.test(title)) return 'geometry';
+  if (node.matches('details')) return 'advanced';
   if (controls.some((c) => c.type === 'color') && controls.length === 1) return 'material';
   return fallback;
 }
@@ -64,26 +66,29 @@ export function organizeObjectInspector(panel, state) {
   const summary = document.createElement('p'); summary.className = 'inspector-relation';
   summary.textContent = relationship(state.project, state.selection); groups.get('relation').append(summary);
   const actions = document.createElement('footer'); actions.className = 'inspector-actions';
-  let fallback = 'geometry';
+  let context = 'geometry', last = 'geometry';
   const move = (node) => {
     if (node.nodeType !== 1) return;
     if (node.matches('h2,.subtitle')) { head.append(node); return; }
     if (node.matches('.prop-actions')) { actions.append(node); return; }
     // These wrappers carry layout only. Split mixed fields without cloning
     // interactive parents or changing relationships within a field/grid.
-    if (node.matches('.prop-block:not([id]),.prop-grid:not([id])') && !node.dataset.inspectorSection) {
+    if (node.matches('.prop-block:not([id]),.prop-grid:not([id])') && !Object.keys(node.dataset).length
+      && [...node.classList].every((name)=>['prop-block','prop-grid','porch-fields'].includes(name))) {
       const children = [...node.children];
       const buckets = new Map();
+      let childContext=context;
       for (const child of children) {
-        const key = category(child, child.matches('p,.hint,.empty-hint') ? fallback : 'geometry');
+        if(child.matches('h3,h4')) childContext=category(child,'advanced');
+        const key = category(child, child.matches('p,.hint,.empty-hint') ? last : childContext);
         if (!buckets.has(key)) { const block = node.cloneNode(false); buckets.set(key, block); }
-        buckets.get(key).append(child); fallback = key;
+        buckets.get(key).append(child); last = key;
       }
       for (const [key, block] of buckets) groups.get(key).append(block);
       node.remove(); return;
     }
-    if (node.matches('h3,h4')) fallback = category(node, 'advanced');
-    const key = category(node, node.matches('p,.hint,.empty-hint') ? fallback : 'geometry'); groups.get(key).append(node); fallback = key;
+    if (node.matches('h3,h4')) context = category(node, 'advanced');
+    const key = category(node, node.matches('p,.hint,.empty-hint') ? last : context); groups.get(key).append(node); last = key;
   };
   [...panel.childNodes].forEach(move);
   root.append(head);

@@ -96,6 +96,14 @@ describe('движение и проходы', () => {
     const to = '[data-circulation-anchor="to"][data-scenario-id="SCN015"][data-route-id="delivery_to_unpack"]';
     await openCirculationMission(page, 'circulation-anchors');
 
+    // Choose a field in the same frame as mission navigation. Its deferred
+    // summary focus must yield to the more recent user choice.
+    await page.evaluate((selector) => {
+      document.querySelector('[data-analysis-mission="circulation-anchors"]').click();
+      document.querySelector(selector).focus();
+    }, from);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.locator(from).evaluate(node => document.activeElement === node), true);
     await page.focus(from);
     await page.selectOption(from, `opening:${ids.portalId}`);
     await page.waitForFunction((openingId) => {

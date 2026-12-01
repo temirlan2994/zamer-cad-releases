@@ -708,7 +708,14 @@ function setActiveMission(root, key, { focus = false } = {}) {
     }
   }
   if (focus) {
-    requestAnimationFrame(() => selected.querySelector('summary')?.focus({ preventScroll: true }));
+    const source = document.activeElement;
+    requestAnimationFrame(() => {
+      // Navigation must not steal focus from a field chosen before this frame
+      // or from a replacement panel rendered by an intervening edit.
+      if (selected.isConnected && !selected.hidden && document.activeElement === source) {
+        selected.querySelector('summary')?.focus({ preventScroll: true });
+      }
+    });
   }
 }
 

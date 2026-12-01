@@ -16,14 +16,18 @@ test('new workbench: object inspectors keep one section order and retain real fi
       await page.evaluate(async (type) => {
         const {selectObject} = await import('./ui/tools.js');
         const {state} = window.__kepler;
+        if(type==='item') (await import('./ui/render-ergonomics.js')).setErgoPref({on:true});
         const object = type === 'wall' ? state.walls.find(w => !w.hidden) : state.project[{room:'rooms',opening:'openings',item:'items'}[type]][0];
         selectObject(type === 'wall' ? {type,key:object.key,from:object.from} : {type,id:object.id});
       }, type);
       assert.deepEqual(await page.locator('.object-inspector > [data-section]').evaluateAll(nodes => nodes.map(n=>n.dataset.section)), ['relation','geometry','material','advanced']);
       assert.ok(await page.locator('.object-inspector-head h2').textContent());
       assert.equal(await page.locator('.object-inspector input').evaluateAll(nodes=>nodes.every(n=>n.closest('[data-section]') !== null)),true);
+      if(type==='item')assert.equal(await page.locator('#ergoItem').evaluate(e=>e.closest('[data-section]').dataset.section),'advanced');
     }
     await page.evaluate(()=>window.__kepler.selectRoom(window.__kepler.state.project.rooms[0].id));
+    assert.equal(await page.locator('#roomW').evaluate(e=>e.closest('[data-section]').dataset.section),'geometry');
+    assert.equal(await page.locator('#roomCeilLinked').evaluate(e=>e.closest('[data-section]').dataset.section),'relation');
     const before = await page.inputValue('#roomW');
     await page.fill('#roomName','Проверка панели'); await page.locator('#roomName').blur();
     assert.equal(await page.evaluate(()=>window.__kepler.state.project.rooms[0].name),'Проверка панели');
