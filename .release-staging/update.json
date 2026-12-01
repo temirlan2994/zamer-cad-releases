@@ -1,0 +1,9 @@
+{
+  "packageName": "com.zamercad.offline",
+  "versionCode": 106,
+  "versionName": "0.1.105",
+  "minSdk": 29,
+  "apkUrl": "https://github.com/temirlan2994/zamer-cad-releases/releases/download/v0.1.105/Zamer-CAD-0.1.105-release.apk",
+  "sha256": "ae4e48794d02aaafe23df5aafe1d09edc1be4570799560b407301a970e4ea55f",
+  "notes": "Видимая сетка, улучшенные линии и стыки, новые слои с Авто и прямыми настройками, актуальные миниатюры и кнопка пера по извлечению. Добавлена редактируемая штриховка с отверстиями и сохранением HATCH в DWG/DXF, векторный PDF. Устанавливайте поверх текущей версии, не удаляя приложение."
+}
