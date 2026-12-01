@@ -31,6 +31,7 @@ module.exports = async function ({
         cy: 0,
         radius: 260,
       },
+      {id:"room-area",type:"area",layer:"areas",points:[{x:-1000,y:-750},{x:1000,y:-750},{x:1000,y:750},{x:-1000,y:750}]},
       {
         id: "dimension",
         type: "line",
@@ -69,7 +70,7 @@ module.exports = async function ({
       ],
       layerStyles: { "line-layer-detail": { color: "auto" } },
       activeLineLayer: "measure",
-      visibleLayers: ["measure", "dimensions", "line-layer-detail"],
+      visibleLayers: ["measure", "dimensions", "line-layer-detail", "areas"],
     };
     localStorage.setItem(
       "zamer.apk.project.v1.layers-hatch",
@@ -264,7 +265,17 @@ module.exports = async function ({
     await page.locator("#spenIndicator").isHidden(),
     "docking hides the stylus control",
   );
+  await page.evaluate(() => {
+    const prototype=CanvasRenderingContext2D.prototype,fill=prototype.fill,text=prototype.fillText;
+    window.hatchPaintOrder=[];
+    window.restoreHatchPaint = () => {prototype.fill=fill;prototype.fillText=text;};
+    prototype.fill=function(...args){if(args[0]==="evenodd")window.hatchPaintOrder.push("hatch");return fill.apply(this,args);};
+    prototype.fillText=function(...args){if(String(args[0]).includes("м²"))window.hatchPaintOrder.push("area");return text.apply(this,args);};
+  });
   await page.locator("#themeButton").click();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const paintOrder=await page.evaluate(()=>{window.restoreHatchPaint();return window.hatchPaintOrder;});
+  assert.ok(paintOrder.indexOf("hatch")>=0 && paintOrder.indexOf("area")>paintOrder.indexOf("hatch"),"solid hatch must stay below area labels");
   await page.screenshot({
     path: path.join(artifacts, "hatch-drawing-dark.png"),
   });

@@ -5244,6 +5244,14 @@ function drawPlanScene(entities, c, customLineLayers = state.customLineLayers, l
     if (color) return { ...c, line: color, wall: color, dimension: color, dimensionText: color, layerColor: color };
     return id === "furniture" ? { ...c, line: c.secondary || c.line } : c;
   };
+  const customLayers = new Map(customLineLayers.map(layer => [layer.id,layer]));
+  // Hatch artwork stays below all geometry and annotation labels.
+  for (const entity of entities.filter(entity => entity.type === "hatch" && entity.layer !== TRACE_LAYER)) {
+    const id = entity.layer || DEFAULT_LINE_LAYER;
+    const base = Object.hasOwn(layerMeta,id) ? layerMeta[id] : customLayers.get(id);
+    const style = resolveLineStyle(entity,{...base,...(layerStyles?.[id] || {})},id === "furniture" ? c.secondary || c.line : c.line);
+    drawEntity(entity,{...c,line:style.color,lineWidth:displayLineWidth(style.lineWeight)});
+  }
   const zones = entities.filter(isPlanAnnotationZone);
   if (!printRendering) zoneLabelRects.clear();
   for (const zone of zones) drawPlanAnnotationZone(zone, paletteForLayer(zone.layer), { outline: true });
@@ -5255,9 +5263,8 @@ function drawPlanScene(entities, c, customLineLayers = state.customLineLayers, l
     }
   }
   drawWalls(entities, paletteForLayer("walls"));
-  const customLayers = new Map(customLineLayers.map((layer) => [layer.id, layer]));
-  for (const entity of [...entities].sort((a,b) => Number(b.type === "hatch") - Number(a.type === "hatch"))) {
-    if (entity.layer !== TRACE_LAYER && entity.type !== "wall" && !isPlanAnnotationZone(entity)) {
+  for (const entity of entities) {
+    if (entity.type !== "hatch" && entity.layer !== TRACE_LAYER && entity.type !== "wall" && !isPlanAnnotationZone(entity)) {
       if (canAssignEntityToLineLayer(entity)) {
         const id = entity.layer || DEFAULT_LINE_LAYER;
         const base = Object.hasOwn(layerMeta, id) ? layerMeta[id] : customLayers.get(id);
