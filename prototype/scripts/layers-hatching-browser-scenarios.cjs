@@ -125,27 +125,17 @@ module.exports = async function ({
   const row = page.locator('.layer-item[data-layer="line-layer-detail"]');
   await row.locator('[data-layer-property="weight"]').click();
   await page.locator('#layerActionsDialog [data-style-weight="0.5"]').click();
-  await page
-    .locator('#layerActionsDialog [data-style-color="#ba6f68"]')
-    .click();
-  await page.screenshot({
-    path: path.join(artifacts, "layer-appearance-light.png"),
-  });
+  assert.ok(await page.locator('#layerActionsDialog').isHidden());
+  assert.equal(await row.locator('.line-style-sample').getAttribute('data-weight'), '0.5');
+  await row.locator('[data-layer-property="color"]').click();
+  await page.locator('#layerActionsDialog [data-style-color="#ba6f68"]').click();
+  assert.equal(await row.locator('.line-style-sample').getAttribute('data-color'), '#ba6f68');
+  await page.screenshot({ path: path.join(artifacts, "layer-cards-light.png") });
+  await row.locator('[data-layer-property="color"]').click();
   await page.locator('#layerActionsDialog [data-style-color="auto"]').click();
-  assert.equal(
-    await page
-      .locator('#layerActionsDialog [data-style-color="auto"]')
-      .getAttribute("aria-pressed"),
-    "true",
-  );
-  await page
-    .locator('#layerActionsDialog [aria-label="Закрыть действия со слоем"]')
-    .click();
   await row.locator('[data-layer-property="type"]').click();
   await page.locator('#layerActionsDialog [data-style-type="dashed"]').click();
-  await page
-    .locator('#layerActionsDialog [aria-label="Закрыть действия со слоем"]')
-    .click();
+  assert.equal(await row.locator('.line-style-sample').getAttribute('data-type'), 'dashed');
   await page.locator("#closeLayersButton").click();
   const styled = await backup("layers-auto");
   assert.deepEqual(styled.layerStyles["line-layer-detail"], {

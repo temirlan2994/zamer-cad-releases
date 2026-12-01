@@ -742,7 +742,6 @@ const layerActionsList = document.getElementById("layerActionsList");
 const addLineLayerButton = document.getElementById("addLineLayerButton");
 const exportSheet = document.getElementById("exportSheet");
 const layerList = document.getElementById("layerList");
-const activeLayerStyle = document.getElementById("activeLayerStyle");
 const exportCards = [...document.querySelectorAll(".export-card")];
 const keyboardInputs = [lengthInput, angleInput, topLengthInput, topAngleInput, draftLengthInput, draftAngleInput].filter(Boolean);
 let lastNumericInput = null;
@@ -1568,7 +1567,10 @@ function closeHomeMenu() {
 
 function setProjectHomeVisible(visible) {
   if (!projectHome) return;
-  if (visible) clearPdfWindowPicker();
+  if (visible) {
+    clearPdfWindowPicker();
+    document.getElementById("lineStyleMenu").open = false;
+  }
   if (!visible) {
     closeProjectActions();
     closeHomeMenu();
@@ -15934,10 +15936,7 @@ document.getElementById("shareExportFile").addEventListener("click", () => {
 });
 
 document.getElementById("layersButton").addEventListener("click", (event) => {
-  if (state.tool === "select" && selectedEntities().length) {
-    showQuickLineProperties("layer", event.currentTarget);
-    return;
-  }
+  document.getElementById("lineStyleMenu").open = false;
   renderLayerList();
   showSheet(layersSheet, event.currentTarget);
 });
@@ -15956,6 +15955,32 @@ function quickLineTarget() {
 
 function commonLineValue(values) {
   return values.every(value => value === values[0]) ? values[0] : "mixed";
+}
+
+function updateLineSample(sample, style) {
+  const mixed = Object.values(style).includes("mixed");
+  const path = sample.querySelector("path");
+  sample.dataset.mixed = String(mixed);
+  sample.dataset.color = style.color;
+  sample.dataset.weight = style.lineWeight;
+  sample.dataset.type = style.lineType;
+  path.setAttribute("stroke", style.color === "mixed" ? "currentColor" : style.color);
+  path.setAttribute("stroke-width", style.lineWeight === "mixed" ? "2" : String(Math.max(1, Math.min(6, style.lineWeight * 5))));
+  path.setAttribute("stroke-dasharray", style.lineType === "mixed" ? "8 4 1 4" : lineTypeDash(style.lineType).join(" ") || "none");
+}
+
+function createLineSample(layer) {
+  const sample = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  sample.classList.add("line-style-sample");
+  sample.setAttribute("viewBox", "0 0 120 16");
+  sample.setAttribute("preserveAspectRatio", "none");
+  sample.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(sample.namespaceURI, "path");
+  path.setAttribute("d", "M3 8h114");
+  path.setAttribute("vector-effect", "non-scaling-stroke");
+  sample.append(path);
+  updateLineSample(sample, resolveLineStyle({}, layer, css("--line")));
+  return sample;
 }
 
 function syncQuickLineControls() {
@@ -15989,14 +16014,26 @@ function syncQuickLineControls() {
   }
   const layersButton = document.getElementById("layersButton");
   const layer = commonLineValue(target.selection.length ? target.selection.map(entity => entity.layer || DEFAULT_LINE_LAYER) : [target.layer]);
-  layersButton.title = `Слои · ${layer === "mixed" ? "Разные слои" : drawingLayerInfo(layer)?.name || layer} · ${context}`;
+  const layerName = layer === "mixed" ? "Разные слои" : drawingLayerInfo(layer)?.name || layer;
+  document.getElementById("currentLayerName").textContent = layerName;
+  layersButton.title = `Слои · ${layerName} · ${context}`;
   layersButton.setAttribute("aria-label", layersButton.title);
+  const ownStyles = target.selection.length ? target.selection : [state.lineDefaults];
+  const byLayer = ownStyles.every(style => !style.color && style.lineWeight == null && !style.lineType);
+  const mixed = Object.values(values).includes("mixed");
+  updateLineSample(document.getElementById("currentLineSample"), { color: values.color, lineWeight: values.weight, lineType: values.type });
+  document.getElementById("currentLineStyle").textContent = mixed ? "Разные" : byLayer ? "По слою" : `${String(values.weight).replace(".", ",")} · ${lineTypeLabel(values.type)}`;
+  const sampleButton = document.getElementById("lineStyleButton");
+  sampleButton.setAttribute("aria-label", `Оформление линии · ${context}${byLayer ? " · По слою" : ""}`);
+  sampleButton.setAttribute("aria-disabled", String(!target.editable));
+  if (!target.editable) document.getElementById("lineStyleMenu").open = false;
 }
 
 function showQuickLineProperties(property, opener) {
   const target = quickLineTarget();
   const dialog = document.getElementById("quickLineDialog");
-  if (dialog.open || (property !== "layer" && !target.editable)) return;
+  if (dialog.open || !target.editable) return;
+  document.getElementById("lineStyleMenu").open = false;
   const identity = projectIdentity();
   const selectionIds = target.selection.map(entity => entity.id);
   const choices = document.getElementById("quickLineChoices");
@@ -16010,74 +16047,38 @@ function showQuickLineProperties(property, opener) {
     dialog.close();
     canvas.focus({ preventScroll: true });
   };
-  if (property === "layer") {
-    const current = commonLineValue(target.selection.map(entity => entity.layer || DEFAULT_LINE_LAYER));
-    if (target.editable) for (const id of availableLineLayerIds()) {
-      const layer = drawingLayerInfo(id);
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "quick-layer-choice";
-      button.dataset.quickLayer = id;
-      button.setAttribute("aria-pressed", String(current === id));
-      const swatch = document.createElement("i");
-      swatch.className = "layer-color";
-      swatch.style.backgroundColor = layer.color;
-      swatch.setAttribute("aria-hidden", "true");
-      const label = document.createElement("span");
-      label.textContent = layer.name;
-      button.append(swatch, label);
-      button.addEventListener("click", () => {
-        if (!isActiveProject(identity)) return close();
-        setSelection(selectionIds);
-        assignSelectionToLayer(id);
-        close();
-      });
-      choices.append(button);
-    }
-    const manage = document.createElement("button");
-    manage.type = "button";
-    manage.className = "quick-layer-manage";
-    manage.textContent = "Управление слоями";
-    manage.addEventListener("click", () => {
+  const sources = target.selection.length ? target.selection : [state.lineDefaults];
+  const raw = Object.fromEntries(["color", "lineWeight", "lineType"].map(key =>
+    [key, commonLineValue(sources.map(source => source[key] ?? null))]));
+  const first = sources[0];
+  const editor = layerAppearanceEditor({
+    info: () => resolveLineStyle(first, drawingLayerInfo(target.selection[0]?.layer || target.layer), css("--line")),
+    rawStyle: () => raw, automaticColor: () => !raw.color,
+    selectedColor: () => raw.color || "auto",
+    editableLines: true, locked: false, sections: [property], automaticLabel: "По слою",
+    onChange: patch => {
+      if (!isActiveProject(identity)) return close();
+      if (target.selection.length) {
+        const edits = target.selection.flatMap(original => {
+          const entity = entityLookup().get(original.id);
+          if (!entity || isLayerLocked(entity.layer)) return [];
+          const before = cloneProjectEntity(entity), after = { ...before };
+          for (const [key, value] of Object.entries(patch)) {
+            if (value === "auto" || value == null) delete after[key];
+            else after[key] = value;
+          }
+          return JSON.stringify(before) === JSON.stringify(after) ? [] : [{ entityId: entity.id, before, after }];
+        });
+        commitEntityBatch(edits, selectionIds, "line-appearance");
+      } else {
+        state.lineDefaults = normalizeLineOverrides({ ...state.lineDefaults, ...patch });
+        markProjectDirty("line-defaults");
+        draw();
+      }
       close();
-      renderLayerList();
-      showSheet(layersSheet, opener);
-    });
-    choices.append(manage);
-  } else {
-    const sources = target.selection.length ? target.selection : [state.lineDefaults];
-    const raw = Object.fromEntries(["color", "lineWeight", "lineType"].map(key =>
-      [key, commonLineValue(sources.map(source => source[key] ?? null))]));
-    const first = sources[0];
-    const editor = layerAppearanceEditor({
-      info: () => resolveLineStyle(first, drawingLayerInfo(target.selection[0]?.layer || target.layer), css("--line")),
-      rawStyle: () => raw, automaticColor: () => !raw.color,
-      selectedColor: () => raw.color || "auto",
-      editableLines: true, locked: false, sections: [property], automaticLabel: "По слою",
-      onChange: patch => {
-        if (!isActiveProject(identity)) return close();
-        if (target.selection.length) {
-          const edits = target.selection.flatMap(original => {
-            const entity = entityLookup().get(original.id);
-            if (!entity || isLayerLocked(entity.layer)) return [];
-            const before = cloneProjectEntity(entity), after = { ...before };
-            for (const [key, value] of Object.entries(patch)) {
-              if (value === "auto" || value == null) delete after[key];
-              else after[key] = value;
-            }
-            return JSON.stringify(before) === JSON.stringify(after) ? [] : [{ entityId: entity.id, before, after }];
-          });
-          commitEntityBatch(edits, selectionIds, "line-appearance");
-        } else {
-          state.lineDefaults = normalizeLineOverrides({ ...state.lineDefaults, ...patch });
-          markProjectDirty("line-defaults");
-          draw();
-        }
-        close();
-      },
-    });
-    choices.append(editor);
-  }
+    },
+  });
+  choices.append(editor);
   const top = document.querySelector(".topbar-actions").getBoundingClientRect().bottom + 6;
   dialog.style.setProperty("--quick-line-top", `${top}px`);
   dialog.showModal();
@@ -16087,6 +16088,27 @@ function showQuickLineProperties(property, opener) {
 for (const button of document.querySelectorAll("[data-quick-line-property]")) {
   button.addEventListener("click", () => showQuickLineProperties(button.dataset.quickLineProperty, button));
 }
+document.getElementById("lineStyleButton").addEventListener("click", event => {
+  if (!quickLineTarget().editable) event.preventDefault();
+  else {
+    snapMore.open = false;
+    hideSheet(layersSheet, { restoreFocus: false });
+    hideSheet(exportSheet, { restoreFocus: false });
+  }
+});
+document.addEventListener("pointerdown", event => {
+  const menu = document.getElementById("lineStyleMenu");
+  if (menu.open && !event.target.closest("#lineStyleMenu")) menu.open = false;
+}, true);
+document.addEventListener("keydown", event => {
+  const menu = document.getElementById("lineStyleMenu");
+  if (event.key === "Escape" && menu.open) {
+    menu.open = false;
+    document.getElementById("lineStyleButton").focus({ preventScroll: true });
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
 document.querySelector("#quickLineDialog header button").addEventListener("click", () => document.getElementById("quickLineDialog").close());
 document.getElementById("quickLineDialog").addEventListener("click", event => {
   if (event.target !== event.currentTarget) return;
@@ -16270,11 +16292,14 @@ shell.addEventListener("keydown", (event) => {
 
 function renderLayerList() {
   if (!layerList) return;
+  const assigning = state.tool === "select" && assignableLayerSelection().length;
+  document.getElementById("layerListContext").textContent = assigning ? `Слой для выбранных объектов: ${assigning}` : "Слой для новых линий";
   const scrollTop = layerList.scrollTop;
   const rows = document.createDocumentFragment();
   const layers = [...Object.entries(layerMeta), ...state.customLineLayers.map((layer) => [layer.id, layer])];
   for (const [id] of layers) {
-    const { name, color } = drawingLayerInfo(id);
+    const layer = drawingLayerInfo(id);
+    const { name } = layer;
     if (id !== DEFAULT_LINE_LAYER && Object.hasOwn(layerMeta, id) && !state.entities.some((entity) => entity.layer === id)) continue;
     const item = document.createElement("div");
     item.className = "layer-item";
@@ -16285,22 +16310,19 @@ function renderLayerList() {
     if (selectable) {
       title.type = "button";
       title.dataset.lineLayer = id;
-      title.addEventListener("click", () => activateLineLayer(id));
+      title.setAttribute("aria-label", `Выбрать слой «${name}»`);
+      title.addEventListener("click", () => {
+        if (state.tool === "select" && assignableLayerSelection().length) assignSelectionToLayer(id);
+        else activateLineLayer(id);
+        hideSheet(layersSheet);
+      });
     }
-    const swatch = document.createElement("i");
-    swatch.className = "layer-color";
-    swatch.style.backgroundColor = color;
-    swatch.setAttribute("aria-hidden", "true");
     const caption = document.createElement("span");
     caption.textContent = name;
-    const description = document.createElement("small");
-    description.className = "layer-style-summary";
-    description.textContent = `${lineTypeLabel(drawingLayerInfo(id).lineType)} · ${lineWeightLabel(normalizeLineWeight(drawingLayerInfo(id).lineWeight) ?? DEFAULT_LINE_WEIGHT)}`;
     const labels = document.createElement("span");
     labels.className = "layer-labels";
     labels.append(caption);
-    if (selectable) labels.append(description);
-    title.append(swatch, labels);
+    title.append(labels, createLineSample(layer));
 
     const visibility = document.createElement("label");
     visibility.className = "layer-visibility";
@@ -16321,14 +16343,15 @@ function renderLayerList() {
     const lineLayer = id === DEFAULT_LINE_LAYER || !Object.hasOwn(layerMeta, id);
     const rawColor = state.layerStyles[id]?.color ?? state.customLineLayers.find(layer => layer.id === id)?.color;
     for (const [action, text] of [
-      ["color", !rawColor || rawColor === "auto" ? "Авто" : "Цвет"],
-      ...(lineLayer ? [["weight", lineWeightLabel(normalizeLineWeight(drawingLayerInfo(id).lineWeight) ?? DEFAULT_LINE_WEIGHT)], ["type", lineTypeLabel(drawingLayerInfo(id).lineType)]] : []),
+      ...(lineLayer ? [["weight", `Вес ${String(normalizeLineWeight(layer.lineWeight) ?? DEFAULT_LINE_WEIGHT).replace(".", ",")}`], ["type", "Тип"]] : []),
+      ["color", !rawColor || rawColor === "auto" ? "Цвет: авто" : "Цвет"],
     ]) {
       const control = document.createElement("button");
       control.type = "button"; control.dataset.layerProperty = action;
-      control.innerHTML = `${cadIcon(action)}<span></span>`;
+      control.innerHTML = `${cadIcon(action === "type" ? "lineType" : action)}<span></span>`;
       control.querySelector("span:last-child").textContent = text;
       control.setAttribute("aria-label", `${text} · ${name}`);
+      control.disabled = isLayerLocked(id);
       control.addEventListener("click", () => showLayerActions(id, action));
       properties.append(control);
     }
@@ -16349,7 +16372,9 @@ function syncLayerControls() {
     const title = row.querySelector("button[data-line-layer]");
     if (title) {
       title.disabled = locked;
-      title.setAttribute("aria-pressed", String(state.activeLineLayer === id && !locked));
+      const selected = state.tool === "select" ? assignableLayerSelection() : [];
+      const active = selected.length ? selected.every(entity => (entity.layer || DEFAULT_LINE_LAYER) === id) : state.activeLineLayer === id;
+      title.setAttribute("aria-pressed", String(active && !locked));
     }
     const menu = row.querySelector(".layer-menu");
     const label = `Действия слоя «${drawingLayerInfo(id).name}»${locked ? " · заблокирован" : ""}`;
@@ -16358,16 +16383,7 @@ function syncLayerControls() {
     menu.title = label;
     menu.innerHTML = cadIcon(locked ? "lock" : "more");
   }
-  const active = drawingLayerInfo(state.activeLineLayer);
-  const activeLocked = !active || isLayerLocked(state.activeLineLayer);
-  activeLayerStyle?.style.setProperty("--active-layer-color", active?.color || "currentColor");
-  for (const button of activeLayerStyle?.querySelectorAll("[data-active-layer-action]") || []) {
-    button.disabled = activeLocked;
-    const action = { color: "Цвет", weight: "Вес линии", type: "Тип линии" }[button.dataset.activeLayerAction];
-    const label = `${action} · ${active?.name || "активный слой"}`;
-    button.title = label;
-    button.setAttribute("aria-label", label);
-  }
+  syncQuickLineControls();
 }
 
 function resetActiveLineLayer() {
@@ -16387,6 +16403,7 @@ function revealActiveLineLayer() {
 function activateLineLayer(id) {
   if (isLayerLocked(id)) return;
   state.activeLineLayer = id;
+  if (state.drawing && ["line", "polyline", "arc", "circle", "rectangle", "revision-cloud"].includes(state.tool)) state.drawing.layer = id;
   revealActiveLineLayer();
   syncLayerControls();
   markProjectDirty("active-line-layer");
@@ -16559,7 +16576,7 @@ function applyLayerRemoval(action, remove) {
   draw();
 }
 
-function showLayerActions(id, section = "color") {
+function showLayerActions(id, section = null) {
   const layer = drawingLayerInfo(id);
   if (!layer || layerActionsDialog.open) return;
   const custom = !Object.hasOwn(layerMeta, id);
@@ -16573,8 +16590,9 @@ function showLayerActions(id, section = "color") {
   }
   if (custom && !locked) actions.push(["delete", "Удалить слой", layerInUse(id)]);
   layerActionsDialog.dataset.layer = id;
-  layerActionsDialog.querySelector("h2").textContent = layer.name;
-  layerActionsList.replaceChildren(...actions.map(([action, label, disabled]) => {
+  const propertyNames = { weight: "Вес", type: "Тип", color: "Цвет" };
+  layerActionsDialog.querySelector("h2").textContent = section ? `${propertyNames[section]} · ${layer.name}` : layer.name;
+  layerActionsList.replaceChildren(...(section ? [] : actions).map(([action, label, disabled]) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = action === "delete" ? "project-menu-item danger" : "project-menu-item";
@@ -16589,22 +16607,28 @@ function showLayerActions(id, section = "color") {
     automaticColor: () => {
       const color = state.layerStyles[id]?.color ?? state.customLineLayers.find(layer => layer.id === id)?.color;
       return !color || color === "auto";
-    }, editableLines: lineLayer, locked,
+    }, editableLines: lineLayer, locked, sections: section ? [section] : ["color", "weight", "type"],
     onChange: patch => {
       if (isLayerLocked(id)) return;
       const before = { ...(state.layerStyles[id] || {}) };
       setLayerStyle(id, patch);
       const after = { ...(state.layerStyles[id] || {}) };
-      if (JSON.stringify(before) === JSON.stringify(after)) return;
-      state.undo.push({ type: "layer-style", layerId: id, before, after });
-      state.redo.length = 0;
-      renderLayerList(); markProjectDirty("layer-style"); draw();
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        state.undo.push({ type: "layer-style", layerId: id, before, after });
+        state.redo.length = 0;
+        renderLayerList(); markProjectDirty("layer-style"); draw();
+      }
+      if (section) {
+        layerActionsDialog.close();
+        layerList.querySelector(`[data-layer="${id}"] [data-layer-property="${section}"]`)?.focus({ preventScroll: true });
+      }
     },
   });
   layerActionsList.prepend(editor);
   layerActionsDialog.classList.add("layer-appearance-dialog");
+  layerActionsDialog.classList.toggle("layer-single-property", Boolean(section));
   layerActionsDialog.showModal();
-  (editor.querySelector(`[data-style-section="${section}"] button`) || editor.querySelector("button"))?.focus({ preventScroll: true });
+  (editor.querySelector('[aria-pressed="true"]') || editor.querySelector("button"))?.focus({ preventScroll: true });
 }
 
 layerActionsDialog.querySelector("header button").addEventListener("click", () => layerActionsDialog.close());
@@ -16643,10 +16667,6 @@ layerActionsList.addEventListener("click", async (event) => {
   }
 });
 
-activeLayerStyle?.addEventListener("click", event => {
-  const action = event.target.closest("[data-active-layer-action]")?.dataset.activeLayerAction;
-  if (action) showLayerActions(state.activeLineLayer, action);
-});
 
 async function addLineLayer() {
   if (!persistence.ready || state.customLineLayers.length >= MAX_CUSTOM_LINE_LAYERS) return;
