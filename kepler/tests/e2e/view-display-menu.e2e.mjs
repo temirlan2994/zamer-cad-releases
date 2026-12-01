@@ -29,10 +29,20 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
     assert.equal(await page.locator('#viewDisplayMenu').isVisible(),false,'opening appearance closes dimensions');
     assert.equal(await page.locator('#viewAppearanceMenu').isVisible(),true);
     await page.uncheck('#viewsShadows');
-    assert.equal(await page.locator('input[name="viewsLength"]').count(),0,'shadow options hide when shadows are off');
+    assert.equal(await page.locator('#viewsShadowLength').count(),0,'shadow options hide when shadows are off');
     await page.check('#viewsShadows');
     await page.click('input[name="viewsLight"][value="fixed"] + span');
-    await page.click('input[name="viewsLength"][value="long"] + span');
+    await page.locator('#viewsShadowLength').focus();await page.keyboard.press('End');
+    if(!mobile){
+      const slider=await page.locator('#viewsShadowLength').elementHandle();
+      const box=await slider.boundingBox();
+      await page.mouse.move(box.x+box.width-8,box.y+box.height/2);await page.mouse.down();
+      await page.mouse.move(box.x+8,box.y+box.height/2,{steps:8});
+      assert.equal(await page.inputValue('#viewsShadowLength'),'0');
+      await page.mouse.move(box.x+box.width-8,box.y+box.height/2,{steps:8});await page.mouse.up();
+      assert.equal(await slider.evaluate(node=>node.isConnected),true,'slider stays under the pointer during live updates');
+      assert.equal(await page.inputValue('#viewsShadowLength'),'2');
+    }
     await page.click('input[name="viewsRooms"][value="gray"] + span');
     const id=await page.evaluate(()=>`plan:${window.__kepler.state.project.activeLevel}`);
     assert.equal(await page.evaluate(id=>window.__kepler.state.project.viewDisplay[id].rooms,id),'gray');
