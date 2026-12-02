@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 module.exports = async ({page,home,backup,penTap,artifacts}) => {
+  const images = project => project.entities.filter(e => e.type === 'underlay');
   const previous = await backup('before-drafting-tools');
   await home();
   await page.evaluate(() => {
@@ -89,12 +90,12 @@ await page.locator('#blockEditorDialog [name=scope]').selectOption('all');await 
   await page.locator('#underlayDialog input[type=file]').setInputFiles({name:'План.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
   await page.locator('#underlayImportDialog [type=submit],#underlayImportDialog form > button').last().click();
   await page.locator('#underlayDialog form [name=rotation]').fill('90');await page.locator('#underlayDialog form [type=submit]').click();
-  saved=await backup('underlay-rotated');const beforeCalibrationWidth=saved.underlays[0].width,calibrationScale=saved.view.scale;assert.equal(saved.underlays.length,1);assert.equal(saved.underlays[0].rotation,90);
-  await page.locator('#undoButton').click();assert.equal((await backup('underlay-undo')).underlays[0].rotation,0);await page.locator('#redoButton').click();
+  saved=await backup('underlay-rotated');const beforeCalibrationWidth=images(saved)[0].width,calibrationScale=saved.view.scale;assert.equal(images(saved).length,1);assert.equal(images(saved)[0].rotation,90);
+  await page.locator('#undoButton').click();assert.equal(images(await backup('underlay-undo'))[0].rotation,0);await page.locator('#redoButton').click();
   await annotation('underlayToolButton');await page.locator('#calibrateUnderlayButton').click();
   let box=await page.locator('#cadCanvas').boundingBox();await penTap({x:box.x+140,y:box.y+250});await penTap({x:box.x+240,y:box.y+250});
   await page.locator('#underlayLengthDialog [name=length]').fill('2000');await page.locator('#underlayLengthDialog form button').click();
-  saved=await backup('underlay-calibrated');assert.ok(saved.underlays[0].width>0);assert.ok(Math.abs(saved.underlays[0].width-beforeCalibrationWidth*2000/(100/calibrationScale))<1e-5);
+  saved=await backup('underlay-calibrated');assert.ok(images(saved)[0].width>0);assert.ok(Math.abs(images(saved)[0].width-beforeCalibrationWidth*2000/(100/calibrationScale))<1e-5);
   await page.locator('#exportButton').click();await page.locator('[data-export=pdf]').click();await page.waitForFunction(()=>document.getElementById('pdfPreviewCanvas').dataset.ready==='true');
   await page.screenshot({path:path.join(artifacts,'underlay-pdf-preview.png')});pending=page.waitForEvent('download');await page.locator('#confirmPdfExport').click();file=await pending;const underlayPdf=path.join(artifacts,'underlay.pdf');await file.saveAs(underlayPdf);assert.ok((await fs.readFile(underlayPdf)).toString('latin1').includes('/Subtype /Image'));await page.locator('#closeExportButton').click();
   const {VectorPdf}=await import('../core/vector-pdf.js');const font=await fs.readFile(path.join(__dirname,'../core/fonts/DejaVuSans.ttf'));const document=new VectorPdf(font,font);
@@ -104,8 +105,9 @@ await page.locator('#blockEditorDialog [name=scope]').selectOption('all');await 
   await page.waitForFunction(()=>document.querySelector('#underlayImportDialog [name=page]').max==='2');
   await page.locator('#underlayImportDialog [name=page]').fill('2');await page.locator('#underlayImportDialog [name=page]').dispatchEvent('change');
   await page.locator('#underlayImportDialog form > button').last().click();await page.locator('#underlayDialog header button').click();
-  saved=await backup('pdf-underlay');assert.equal(saved.underlays.length,2);assert.ok(saved.underlays[1].name.includes('two-pages.pdf · 2'));
-  await home();await page.reload({waitUntil:'networkidle'});await open('underlay-tools');const reloaded=await backup('underlays-reloaded');assert.deepEqual(reloaded.underlays,saved.underlays);
+  saved=await backup('pdf-underlay');assert.equal(images(saved).length,2);assert.ok(images(saved)[1].name.includes('two-pages.pdf · 2'));
+  await home();await page.reload({waitUntil:'networkidle'});await open('underlay-tools');const reloaded=await backup('underlays-reloaded');assert.deepEqual(images(reloaded),images(saved));
   await page.screenshot({path:path.join(artifacts,'underlays-on-plan.png')});
+  await require('./underlay-objects-browser-scenarios.cjs')({page,home,backup,penTap,artifacts,png});
   await home();await open(previous.projectId);
 };

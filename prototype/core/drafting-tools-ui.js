@@ -89,6 +89,7 @@ export function bindDraftingTools(api) {
         result.push(copy);
       }
     }
+    if (!api.validEntities([...state.entities, ...result])) throw new Error("Не более 8 подложек и 16 МБ изображений на плане");
     return { sources, copies: result };
   }
   function refreshArray() {
@@ -106,7 +107,7 @@ export function bindDraftingTools(api) {
     event.preventDefault(); if (project !== api.projectId()) return;
     try {
       const result = buildCopies();
-      api.change({ entities: [...state.entities, ...result.copies] }, "array"); array.element.close(); api.selectIds(result.copies.map(entity => entity.id));
+      if (api.change({ entities: [...state.entities, ...result.copies] }, "array") === false) return; array.element.close(); api.selectIds(result.copies.map(entity => entity.id));
       api.status(`Тираж создан: ${result.copies.length} новых объектов`);
     } catch (e) { arrayError(e.message); }
   };
@@ -121,7 +122,7 @@ export function bindDraftingTools(api) {
     button.innerHTML = `<span aria-hidden="true">${api.icon(icon)}</span><small></small>`; button.querySelector("small").textContent = label;
     button.onclick = () => { if (blockEditor.active) { api.status("Сначала завершите редактирование блока"); return; } api.closeMenus(); callback(); }; document.getElementById("annotationToolMenu").append(button);
   }
-  addAnnotation("Подложка", "trace", () => underlays.open(), "underlayToolButton");
+  addAnnotation("Подложка", "underlay", () => underlays.open(), "underlayToolButton");
   addAnnotation("Ведомость", "area", () => { renderReport(); reportError(""); report.show(); }, "areaScheduleButton");
   return { underlays, blockEditor, openArray,
     sync() {

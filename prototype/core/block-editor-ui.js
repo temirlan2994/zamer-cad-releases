@@ -63,14 +63,14 @@ export function bindBlockEditor(api) {
     definition = value;
     api.select();
     const originalContent = api.content();
-    const keys = ["entities", "underlays", "view", "undo", "redo", "selectedIds", "selectedId", "lineDefaults", "activeLineLayer", "layerStyles", "customLineLayers", "lockedLayers", "visibleLayers"];
+    const keys = ["entities", "view", "undo", "redo", "selectedIds", "selectedId", "lineDefaults", "activeLineLayer", "layerStyles", "customLineLayers", "lockedLayers", "visibleLayers"];
     const saved = Object.fromEntries(keys.map(key => [key, state[key]]));
     const disabled = ["projectSettingsButton", "layersButton", "blockPaletteButton", "surveyButton"].map(id => document.getElementById(id)).filter(Boolean).map(button => ({ button, value: button.disabled }));
     session = { saved, content: originalContent, view: { ...state.view }, scope: scope.value, disabled };
     for (const { button } of disabled) button.disabled = true;
     dialog.element.close();
     state.entities = value.parts.map(part => ({ ...structuredClone(part), id: api.id(part.type) }));
-    state.underlays = []; state.undo = []; state.redo = []; state.selectedIds = []; state.selectedId = null;
+    state.undo = []; state.redo = []; state.selectedIds = []; state.selectedId = null;
     state.lineDefaults = { ...state.lineDefaults }; state.layerStyles = structuredClone(state.layerStyles);
     state.customLineLayers = structuredClone(state.customLineLayers); state.lockedLayers = [...state.lockedLayers]; state.visibleLayers = new Set(state.visibleLayers);
     state.view = { ...state.view };

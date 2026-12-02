@@ -7,7 +7,7 @@ export function activationGestureMode(moved) {
 }
 
 export function canDragEntityDirectly(entity) {
-  return entity?.type === "block" || entity?.type === "text";
+  return entity?.type === "block" || entity?.type === "text" || entity?.type === "underlay";
 }
 
 export function tapZoomMoveIntent(dx, dy, tolerance = 8) {
