@@ -4,6 +4,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { DEFAULT_LINE_LAYER, normalizeLineLayerSettings } = require("./core/line-layers.js");
 const { normalizeReusableBlocks } = require("./core/reusable-blocks.js");
+const { normalizeUnderlays } = require("./core/underlays.js");
 const { normalizeNumericStep } = require("./core/numeric-stepper.js");
 
 const { normalizeOrganization, normalizePlotSettings } = require("./core/project-toolkit.js");
@@ -37,6 +38,7 @@ const types = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
   ".svg": "image/svg+xml; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".webmanifest": "application/manifest+json; charset=utf-8",
@@ -687,6 +689,7 @@ function defaultProjectPayload(client, body = {}) {
     survey: source.survey,
     draft: source.draft,
     reusableBlocks: normalizeReusableBlocks(source.reusableBlocks),
+    underlays: normalizeUnderlays(source.underlays),
     ...(source.cadSource ? { cadSource: source.cadSource } : {}),
     entities,
     thumbnail: source.thumbnail || null,

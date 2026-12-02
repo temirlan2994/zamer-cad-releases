@@ -103,6 +103,7 @@ async function main() {
     await require('./drawing-style-browser-scenarios.cjs')({page,home,backup,download,artifacts});
     await require('./layers-hatching-browser-scenarios.cjs')({page,home,backup,download,penTap,artifacts});
     await require('./hatch-pdf-browser-scenarios.cjs')({page,home,backup,penTap,artifacts});
+    await require('./drafting-tools-browser-scenarios.cjs')({page,home,backup,penTap,artifacts});
     // Phone and desktop layouts keep modal controls inside the viewport in both themes.
     for (const theme of ['light','dark']) {
     await page.locator('#themeButton').click();

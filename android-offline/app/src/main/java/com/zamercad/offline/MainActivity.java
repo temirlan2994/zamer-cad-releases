@@ -697,12 +697,7 @@ public final class MainActivity extends Activity {
     }
 
     private static boolean isExportFormat(String name, String mimeType) {
-        String lower = name.toLowerCase(Locale.ROOT);
-        return ("application/pdf".equals(mimeType) && lower.endsWith(".pdf"))
-            || ("application/dxf".equals(mimeType) && lower.endsWith(".dxf"))
-            || ("application/acad".equals(mimeType) && lower.endsWith(".dwg"))
-            || ("application/zip".equals(mimeType) && lower.endsWith(".zip"))
-            || ("application/json".equals(mimeType) && lower.endsWith(".zamer"));
+        return ExportFilePolicy.accepts(name, mimeType);
     }
 
     private String savedDisplayName(Uri uri, String fallback) {
@@ -864,7 +859,7 @@ public final class MainActivity extends Activity {
 
     private static String mimeType(String path) {
         String extension = MimeTypeMap.getFileExtensionFromUrl(path).toLowerCase(Locale.ROOT);
-        if ("js".equals(extension)) return "application/javascript";
+        if ("js".equals(extension) || "mjs".equals(extension)) return "application/javascript";
         if ("svg".equals(extension)) return "image/svg+xml";
         if ("json".equals(extension)) return "application/json";
         if ("webmanifest".equals(extension)) return "application/manifest+json";

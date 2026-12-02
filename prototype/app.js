@@ -1,4 +1,7 @@
 import { bindPdfComposer } from "./core/pdf-composer-ui.js";
+import { bindDraftingTools } from "./core/drafting-tools-ui.js";
+import { normalizeUnderlays, underlayCorners } from "./core/underlays.js";
+import { chamferSelectedPair } from "./core/line-chamfer.js";
 import { remapHatchBoundaries } from "./core/hatch-boundaries.js";
 import { DEFAULT_HATCH, validHatch, hatchBounds, hatchContains, hatchBoundaryPaths, hatchFaces, hatchRegionFromFaces, createHatch, syncHatchAssociations, renderHatch } from "./core/hatching.js";
 import { bindHatchSettings } from "./core/hatch-ui.js";
@@ -50,6 +53,7 @@ import { ANNOTATION_LINE_SPACING, ANNOTATION_SCALE_PRESETS, annotationScaleFacto
 
 
 let pdfWindowPicker = null;
+let draftingTools = null;
 
 // Local vector icons share a 24px grid and never depend on platform emoji fonts.
 function cadIcon(name) {
@@ -122,6 +126,7 @@ function cadIcon(name) {
     breakPoint: '<path d="m3 20 7-7m4-4 7-7"/><circle cx="12" cy="11" r="2.5"/>',
     join: '<path d="m3 18 6-6h6l6-6M6 11l3 1-1 4m10-3-3-1 1-4"/>',
     fillet: '<path d="M5 20v-7a8 8 0 0 1 8-8h7"/>',
+    chamfer: '<path d="M5 20v-8l7-7h8M5 5h7M5 5v7"/>',
     scale: '<path d="M10 4h10v10m0-10-7 7m1 9H4V10m0 10 7-7"/>',
     group: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4M6.5 10v4m11-4v4M10 17.5h4"/>',
     lasso: '<path d="M6 7c3.5-3.5 10.5-3.2 13 1.5 2.2 4.2-.8 9.3-6 10.3-4.8.9-9.8-1.8-9-6.2.3-2 1-3.5 2-5.6Z" stroke-dasharray="2.5 2"/>',
@@ -384,6 +389,7 @@ function apkCreateProject(body = {}, owner) {
     survey: normalizeSurvey(source.survey),
     draft: source.draft,
     reusableBlocks: normalizeReusableBlocks(source.reusableBlocks),
+    underlays: normalizeUnderlays(source.underlays),
 
     entities: Array.isArray(source.entities) ? source.entities : [],
     ...(source.cadSource ? { cadSource: source.cadSource } : {}),
@@ -672,7 +678,7 @@ const leaderLineButtons = [...leaderUi.tools.querySelectorAll("[data-leader-line
 for (const element of document.querySelectorAll("[data-line-icon]")) element.innerHTML = cadIcon(element.dataset.lineIcon);
 const breakModeButtons = [...lineUi.lineBreakControl.querySelectorAll("button")];
 const lineKeyboardInputs = [lineUi.lineLengthInput, lineUi.lineEditRadius];
-const lineEditActions = new Set(["trim", "extend", "break", "join", "fillet", "scale"]);
+const lineEditActions = new Set(["trim", "extend", "break", "join", "fillet", "chamfer", "scale"]);
 const lineOnlyEditActions = new Set([...lineEditActions, "offset", "mirror"]);
 const figureCutActions = new Set(["trim", "extend", "break"]);
 const boundaryEditModes = new Set(["trim", "extend"]);
@@ -1017,6 +1023,7 @@ const state = {
   layerStyles: {},
   lineDefaults: {},
   reusableBlocks: [],
+  underlays: [],
   blockPlacement: null,
   lockedLayers: [],
   activeLineLayer: DEFAULT_LINE_LAYER,
@@ -2176,9 +2183,9 @@ function renderProjectThumbnail(project) {
   const visible = new Set(project.visibleLayers || project.entities.map(entity => entity.layer || DEFAULT_LINE_LAYER));
   const entities = expandDrawingBlocks(project.entities.filter(entity => visible.has(entity.layer || DEFAULT_LINE_LAYER)))
     .filter(entity => visible.has(entity.layer || DEFAULT_LINE_LAYER));
-  if (!entities.length) return null;
+  if (!entities.length && !project.underlays?.some(item => item.visible)) return null;
   const styled = entities.map(entity => isStyledDimension(entity) ? { ...entity, dimensionStyle: dimensionStyleFor(entity, project.dimensionStyle) } : entity);
-  const bounds = pdfPlotBounds(styled, undefined, project.annotationScale, project.measurementSettings);
+  const bounds = pdfPlotBounds(styled, undefined, project.annotationScale, project.measurementSettings, project.underlays || []);
   if (!bounds) return null;
   const bitmap = document.createElement("canvas"); bitmap.width = 320; bitmap.height = 200;
   const renderContext = bitmap.getContext("2d");
@@ -2197,6 +2204,7 @@ function renderProjectThumbnail(project) {
     state.measurementSettings = normalizeMeasurementSettings(project.measurementSettings);
     state.dimensionStyle = normalizeDimensionStyle(project.dimensionStyle);
     ctx.fillStyle = palette.bg; ctx.fillRect(0, 0, 320, 200);
+    draftingTools?.underlays.renderer.draw(ctx, state.view, project.underlays || []);
     drawPlanScene(styled, palette, project.customLineLayers || [], project.layerStyles || {});
   } finally {
     Object.assign(state, previous); ctx = oldContext; printRendering = oldPrinting;
@@ -3209,6 +3217,7 @@ async function initProjectHome() {
 }
 
 function serializableProjectContent() {
+  if (draftingTools?.blockEditor.active) return draftingTools.blockEditor.content;
   return {
     version: 2,
     clientId: persistence.clientId,
@@ -3237,6 +3246,7 @@ function serializableProjectContent() {
     survey: state.survey,
     draft: acceptedSurveyDraft(),
     ...(state.reusableBlocks.length ? { reusableBlocks: state.reusableBlocks } : {}),
+    ...(state.underlays.length ? { underlays: state.underlays } : {}),
 
     entities: JSON.parse(JSON.stringify(state.entities)),
     ...(state.cadSource ? { cadSource: state.cadSource } : {}),
@@ -3251,13 +3261,13 @@ function createClientSaveId() {
 function serializeProject({ syncPending = false } = {}, snapshot = projectSnapshotKey()) {
   if (syncPending && persistence.pendingSave?.snapshot !== snapshot) {
     // Reuse the same view on retries, even while the editor view continues moving.
-    persistence.pendingSave = { snapshot, id: createClientSaveId(), view: { ...state.view } };
+    persistence.pendingSave = { snapshot, id: createClientSaveId(), view: { ...(draftingTools?.blockEditor.view || state.view) } };
   }
   const pending = syncPending ? persistence.pendingSave : null;
   const savedAt = new Date().toISOString();
   return {
     ...JSON.parse(snapshot),
-    view: pending?.view ?? { ...state.view },
+    view: pending?.view ?? { ...(draftingTools?.blockEditor.view || state.view) },
     revision: persistence.revision,
     baseRevision: persistence.revision,
     clientSaveId: pending?.id ?? "",
@@ -3301,6 +3311,7 @@ function cloneProjectEntity(entity) {
 
 function restoreProject(project) {
   if (!project || !Array.isArray(project.entities)) return false;
+  draftingTools?.reset();
   clearPdfWindowPicker();
   if (project.projectId && !persistence.projectId) persistence.projectId = project.projectId;
   if (project.name) persistence.projectName = project.name;
@@ -3319,6 +3330,7 @@ function restoreProject(project) {
     state.cadSource = project.cadSource || null;
     state.quickMeasure = null;
     state.reusableBlocks = normalizeReusableBlocks(project.reusableBlocks);
+    state.underlays = normalizeUnderlays(project.underlays);
     state.blockPlacement = null;
     state.survey = normalizeSurvey(project.survey);
     state.planZone = null;
@@ -4212,6 +4224,7 @@ function renderFrame() {
   ctx.fillStyle = c.bg;
   ctx.fillRect(0, 0, rect.width, rect.height);
   drawGrid(rect, c);
+  draftingTools?.underlays.renderer.draw(ctx, state.view, draftingTools.underlays.values());
   drawProjectAxes(rect, c);
   drawCanvasCenterCursor(rect);
   syncViewportCoordinates(rect);
@@ -4236,7 +4249,7 @@ function renderFrame() {
     ctx.beginPath(); ctx.arc(point.x, point.y, 22, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
   }
   if (state.blockPlacement) drawBlock({ ...state.blockPlacement.preview, ...cursorWorld() }, c, true);
-  drawSurveyMarks(c, rect);
+  if (!draftingTools?.blockEditor.active) drawSurveyMarks(c, rect);
   drawPlanAnnotationDraft(c);
   drawQuickMeasure(c, rect);
 
@@ -4315,6 +4328,7 @@ function renderFrame() {
   drawCursorSnap(c);
   normalizeDynamicText();
   workflowUi?.sync();
+  draftingTools?.sync();
   syncCornerMetricsLayout();
   drawPdfWindow();
 }
@@ -4661,10 +4675,12 @@ function canApplySelectionAction(action) {
   if (action === "delete" || action === "move") return true;
   if (action === "mirror") return selected.every(canMirrorSelectionEntity);
   if (action === "rotate") return selected.every(canRotateSelectionEntity);
-  if (action === "make-block") return !state.traceEditing && state.reusableBlocks.length < MAX_REUSABLE_BLOCKS && selected.every(blockSourceEntity);
+  if (action === "make-block") return !draftingTools?.blockEditor.active && !state.traceEditing && state.reusableBlocks.length < MAX_REUSABLE_BLOCKS && selected.every(blockSourceEntity);
+  if (action === "edit-block") return !draftingTools?.blockEditor.active && selected.every(isReusableBlock) && new Set(selected.map(entity => entity.definitionId)).size === 1;
   if (action === "explode") return selected.every(canExplodeEntity);
   if (action === "scale" && selected.length === 1 && isReusableBlock(selected[0])) return true;
   if (action === "fillet") return selected.every(isDraftLine);
+  if (action === "chamfer") return selected.length <= 2 && selected.every(isDraftLine);
   if (figureCutActions.has(action)) return selected.length === 1 && editableFigure(selected[0], action);
   if (lineEditActions.has(action)) return selected.length === 1 && isDraftLine(selected[0]);
   if (selected.length !== 1) return false;
@@ -8362,7 +8378,11 @@ function applySelectionAction(action) {
     return;
   }
 
-  if (action === "fillet") {
+  if (action === "edit-block") {
+    draftingTools?.blockEditor.open(selected[0].definitionId, selected.map(entity => entity.id));
+    return;
+  }
+  if (action === "fillet" || action === "chamfer") {
     startLineEdit(action, selected[0], { filletIds: selected.map(({ id }) => id) });
     return;
   }
@@ -8498,7 +8518,9 @@ function renderBlockPalette() {
     remove.setAttribute("aria-label", `Удалить из библиотеки «${definition.name}»`);
     remove.title = "Удалить из библиотеки";
     remove.innerHTML = cadIcon("delete");
-    item.append(insert, remove);
+    const edit = document.createElement("button"); edit.type = "button"; edit.className = "block-palette-edit";
+    edit.dataset.editBlock = definition.id; edit.ariaLabel = `Редактировать «${definition.name}»`; edit.innerHTML = cadIcon("edit");
+    item.append(insert, edit, remove);
     return item;
   }));
   filterBlockPalette();
@@ -9827,6 +9849,10 @@ function fitViewport() {
     bounds.maxX = Math.max(bounds.maxX, extent.maxX);
     bounds.maxY = Math.max(bounds.maxY, extent.maxY);
   }
+  for (const item of state.underlays.filter(item => item.visible)) for (const point of underlayCorners(item)) {
+    bounds.minX = Math.min(bounds.minX, point.x); bounds.minY = Math.min(bounds.minY, point.y);
+    bounds.maxX = Math.max(bounds.maxX, point.x); bounds.maxY = Math.max(bounds.maxY, point.y);
+  }
   if (!Number.isFinite(bounds.minX)) {
     viewportActionStatus.textContent = "Нет видимых объектов для вписывания";
     return;
@@ -10485,6 +10511,10 @@ function syncToolButtons() {
 }
 
 function setTool(tool) {
+  if (draftingTools?.blockEditor.active && !["select", "line", "polyline", "circle", "arc", "rectangle", "hatch"].includes(tool)) {
+    statusChip.textContent = "В редакторе блока используйте линии, фигуры и штриховку";
+    return;
+  }
   state.selectionPickCycle = null;
   if (pendingCanvasTap) {
     cancelPendingCanvasTap();
@@ -11108,6 +11138,7 @@ function syncLineControls() {
   lineUi.lineEditOptions.hidden = !edit;
   lineUi.lineEditForm.hidden = !lineQuantityModes[edit?.mode];
   lineUi.lineEditRadiusControl.hidden = edit?.mode !== "fillet";
+  document.getElementById("lineChamferControl").hidden = edit?.mode !== "chamfer";
   const mirroring = edit?.mode === "mirror";
   lineUi.lineMirrorModes.hidden = lineUi.lineMirrorControl.hidden = !mirroring;
   lineUi.lineMirrorModes.querySelector('[data-mirror-axis="line"]').setAttribute("aria-pressed", String(Boolean(mirroring && edit.pickMirrorAxis)));
@@ -11419,12 +11450,13 @@ function startLineEdit(mode, entity, { quick = false, filletIds = [], sourceIds 
     break: "Наведите крестик на первую точку разрыва",
     join: "Соединить: выберите линии на той же прямой",
     fillet: "Скругление: коснитесь второй линии",
+    chamfer: "Фаска: выберите вторую линию и задайте расстояния",
     offset: "Смещение: введите расстояние или выберите «Через точку»",
     mirror: "Выберите ось отражения",
     scale: "Масштаб: введите коэффициент и укажите базовую точку",
   };
   setLineEditHint(prompts[mode]);
-  if (filletIds.length > 1) refreshFilletPreview(state.lineEdit);
+  if (filletIds.length > 1) refreshCornerPreview(state.lineEdit);
   draw();
 }
 
@@ -11553,6 +11585,25 @@ function resolveLineEditPoint(edit, raw) {
   return resolveSnapWorld(raw, { polarStart: null });
 }
 
+function refreshCornerPreview(edit) {
+  if (edit.mode === "chamfer") return refreshChamferPreview(edit);
+  return refreshFilletPreview(edit);
+}
+
+function refreshChamferPreview(edit) {
+  edit.pending = null;
+  const ids = edit.filletSecond ? [...edit.filletIds, edit.filletSecond.id] : edit.filletIds;
+  if (ids.length !== 2) return;
+  const first = state.entities.find(entity => entity.id === ids[0]), second = state.entities.find(entity => entity.id === ids[1]);
+  const d1 = fromProjectLength(parseLineDecimal(document.getElementById("chamferDistance1").value), state.measurementSettings);
+  const other = parseLineDecimal(document.getElementById("chamferDistance2").value);
+  const angle = document.querySelector('[data-chamfer-mode="angle"]').getAttribute("aria-pressed") === "true";
+  const result = first && second && chamferSelectedPair(first, second, d1, angle ? 0 : fromProjectLength(other, state.measurementSettings), angle ? other : null, edit.filletSecond?.pick);
+  if (result) previewLineEdit([[first, [result.first]], [second, [result.second]]], "Фаска построена", [{ ...result.edge, id: newLineId("line") }], "preserve");
+  else setLineEditHint("Фаска невозможна: проверьте расстояния, угол и выбранные стороны");
+  draw();
+}
+
 function refreshFilletPreview(edit) {
   const ids = edit.filletSecond ? [...edit.filletIds, edit.filletSecond.id] : edit.filletIds;
   if (ids.length < 2) return;
@@ -11585,15 +11636,15 @@ function pickLineEditPoint(screen) {
   const edit = state.lineEdit;
   if (!edit) return;
   if (edit.quick) return applyQuickEdit(edit.mode, screen);
-  if (edit.mode === "fillet") {
+  if (edit.mode === "fillet" || edit.mode === "chamfer") {
     if (edit.filletIds.length > 1) return;
     const hit = pickDraftLine(screen, false, state.entities.filter(({ id }) => id !== edit.sourceId));
     if (!hit) {
-      if (!edit.pending) setLineEditHint("Скругление: коснитесь второй линии");
+      if (!edit.pending) setLineEditHint(edit.mode === "chamfer" ? "Фаска: коснитесь второй линии" : "Скругление: коснитесь второй линии");
       return;
     }
     edit.filletSecond = { id: hit.id, pick: screenToWorld(screen) };
-    refreshFilletPreview(edit);
+    refreshCornerPreview(edit);
     return;
   }
   const source = lineEditEntity(edit.sourceId, edit.mode);
@@ -15136,6 +15187,7 @@ selectToolMenu.addEventListener("click", (event) => {
   applySelectionAction(button.dataset.action);
 });
 blockPaletteButton.addEventListener("click", () => {
+  if (draftingTools?.blockEditor.active) return;
   if (blockPaletteDialog.open) return;
   hideDrawToolMenu();
   if (state.traceEditing) {
@@ -15164,6 +15216,8 @@ blockPaletteSearchClear.addEventListener("click", () => {
   blockPaletteSearchInput.focus({ preventScroll: true });
 });
 blockPaletteList.addEventListener("click", event => {
+  const editId = event.target.closest("button[data-edit-block]")?.dataset.editBlock;
+  if (editId) { blockPaletteDialog.close(); draftingTools?.blockEditor.open(editId, selectedEntities().filter(entity => entity.definitionId === editId).map(entity => entity.id)); return; }
   const insert = event.target.closest("button[data-insert-block]")?.dataset.insertBlock;
   const remove = event.target.closest("button[data-remove-block]")?.dataset.removeBlock;
   const definition = state.reusableBlocks.find(({ id }) => id === (insert || remove));
@@ -15312,6 +15366,11 @@ function closeCopyTools() {
 function startCopyPlacement(mode) {
   const selected = selectedEntities().filter(entity => isLayerVisible(entity.layer));
   if (!selected.length) return;
+  if (mode === "grid" || mode === "radial") {
+    closeCopyTools();
+    draftingTools?.openArray(mode, selected.map(entity => entity.id));
+    return;
+  }
   closeCopyTools();
   startMoveLikeCommand(selected, "copy");
   state.moveCommand.copyMode = mode;
@@ -15693,7 +15752,9 @@ function undoLastAction() {
   if (!action || !canApplyLayerHistory(action, "before")) return;
   state.undo.pop();
   if (state.lineEdit) endLineEdit("Правка отменена");
-  if (action.type === "layer-style") {
+  if (action.type === "drafting") {
+    state.redo.push(action); applyDraftingSnapshot(action, "before");
+  } else if (action.type === "layer-style") {
     state.redo.push(action);
     if (Object.keys(action.before).length) state.layerStyles[action.layerId] = { ...action.before };
     else delete state.layerStyles[action.layerId];
@@ -15763,7 +15824,9 @@ function redoLastAction() {
   const action = state.redo.at(-1);
   if (!action || !canApplyLayerHistory(action, "after")) return;
   state.redo.pop();
-  if (action.type === "layer-style") {
+  if (action.type === "drafting") {
+    state.undo.push(action); applyDraftingSnapshot(action, "after");
+  } else if (action.type === "layer-style") {
     state.undo.push(action);
     if (Object.keys(action.after).length) state.layerStyles[action.layerId] = { ...action.after };
     else delete state.layerStyles[action.layerId];
@@ -16155,7 +16218,7 @@ document.getElementById("closeLayersButton").addEventListener("click", () => hid
 addLineLayerButton.addEventListener("click", () => void addLineLayer());
 document.getElementById("closeExportButton").addEventListener("click", () => hideSheet(exportSheet));
 
-function renderExportPlan(context, view, entities, scaleFactor, measurementSettings, customLineLayers, layerStyles, dimensionStyle) {
+function renderExportPlan(context, view, entities, scaleFactor, measurementSettings, customLineLayers, layerStyles, dimensionStyle, underlays = []) {
   const editorContext = ctx;
   const editorView = state.view;
   const editorTheme = state.theme;
@@ -16173,6 +16236,7 @@ function renderExportPlan(context, view, entities, scaleFactor, measurementSetti
   state.dimensionStyle = normalizeDimensionStyle(dimensionStyle);
   printRendering = true;
   try {
+    draftingTools?.underlays.renderer.draw(ctx, view, underlays);
     drawPlanScene(entities, palette, customLineLayers, layerStyles);
   } finally {
     printRendering = false;
@@ -16211,9 +16275,10 @@ async function exportCurrentProject(type) {
     details.records.push(...dimensionExportNotes(entities));
     const pdf = () => buildPlotPdf(project, expandDrawingBlocks(entities), details, {
       scale: exportScale.value, photos: exportPhotos.checked,
+      prepare: () => draftingTools?.underlays.renderer.ready(project.underlays || []),
       ...normalizePlotSettings(state.plotSettings),
       layerLabel: exportScope.value === "all" ? "все слои" : "видимые слои",
-    }, (...args) => renderExportPlan(...args, project.customLineLayers ?? [], project.layerStyles ?? {}, project.dimensionStyle));
+    }, (...args) => renderExportPlan(...args, project.customLineLayers ?? [], project.layerStyles ?? {}, project.dimensionStyle, project.underlays || []));
     const dxf = (revit = false, forDwg = false) => {
       const includeReadings = exportScope.value === "all" || project.visibleLayers.includes("dimensions");
       let drawing = includeReadings ? entities.concat(surveyDxfLegend(entities, details.records)) : entities;
@@ -16490,6 +16555,11 @@ function canApplyLayerHistory(action, snapshot) {
   };
 
   switch (action.type) {
+    case "drafting":
+      for (const item of [...(action.before.records || []), ...(action.after.records || [])]) {
+        recordEntity(item.entity); for (const part of item.entity.parts || []) recordEntity(part);
+      }
+      break;
     case "layer-style":
       layers.add(action.layerId);
       break;
@@ -17510,10 +17580,12 @@ function applyPlanAnnotationEdit(entity, patch) {
 }
 
 function switchSurveyRoom(roomId) {
+  if (draftingTools?.blockEditor.active) { statusChip.textContent = "Сначала завершите редактирование блока"; return; }
   const nextRoom = state.survey.rooms.find((room) => room.id === roomId);
   const previousRoom = activeSurveyRoom();
   if (!nextRoom || nextRoom === previousRoom) return;
   previousRoom.drawing = { entities: state.entities, view: { ...state.view }, draft: acceptedSurveyDraft(),
+    ...(state.underlays.length ? { underlays: state.underlays } : {}),
     ...(state.cadSource ? { cadSource: state.cadSource } : {}),
     ...(state.cadImportReport ? { cadImportReport: state.cadImportReport } : {}) };
   const drawing = nextRoom.drawing;
@@ -17521,6 +17593,7 @@ function switchSurveyRoom(roomId) {
   setTool("select");
   setSelection(null);
   state.entities = (drawing?.entities || []).map(cloneProjectEntity).filter(Boolean);
+  state.underlays = normalizeUnderlays(drawing?.underlays);
   state.cadSource = drawing?.cadSource || null;
   state.cadImportReport = normalizeCadImportReport(drawing?.cadImportReport);
   state.view = {
@@ -17926,8 +17999,8 @@ function pdfComposerData() {
     if(draft)entities.push(draft);
   }
   entities=entities.map(entity=>isStyledDimension(entity)?{...entity,dimensionStyle:dimensionStyleFor(entity,project.dimensionStyle)}:entity);
-  return {project,entities:expandDrawingBlocks(entities),details,options:{...normalizePlotSettings(state.plotSettings),photos:exportPhotos.checked,layerLabel:exportScope.value==="all"?"все слои":"видимые слои"},
-    renderPlot:(...args)=>renderExportPlan(...args,project.customLineLayers||[],project.layerStyles||{},project.dimensionStyle)};
+  return {project,entities:expandDrawingBlocks(entities),details,options:{...normalizePlotSettings(state.plotSettings),photos:exportPhotos.checked,prepare:()=>draftingTools?.underlays.renderer.ready(project.underlays||[]),layerLabel:exportScope.value==="all"?"все слои":"видимые слои"},
+    renderPlot:(...args)=>renderExportPlan(...args,project.customLineLayers||[],project.layerStyles||{},project.dimensionStyle,project.underlays||[])};
 }
 function clearPdfWindowPicker() {
   const picker=pdfWindowPicker;pdfWindowPicker=null;
@@ -17993,3 +18066,86 @@ workflowUi = bindWorkflowUi({ state, shell, projectSettingsSheet, statusChip,
   canNavigateHistory: () => !state.drawing && !state.moveCommand && !state.offsetCommand && !state.lineEdit && !state.planZone && !state.selectedEndpoint && !state.selectedFigureGrip && !state.leaderInput && !state.dimensionAttach,
 });
 workflowUi.sync();
+
+function copyDraftingValue(key, value) {
+  return key === "underlays" ? value.map(item => ({ ...item })) : structuredClone(value);
+}
+function applyDraftingSnapshot(action, side) {
+  const snapshot = action[side];
+  if (snapshot.records) {
+    const ids = new Set(action.entityIds);
+    state.entities = state.entities.filter(entity => !ids.has(entity.id));
+    for (const { entity, index } of snapshot.records) state.entities.splice(Math.min(index, state.entities.length), 0, structuredClone(entity));
+    setSelection(null);
+  }
+  for (const key of ["underlays", "reusableBlocks"]) if (snapshot[key]) state[key] = copyDraftingValue(key, snapshot[key]);
+  if (blockPaletteDialog.open) renderBlockPalette();
+  renderLayerList(); markProjectDirty("drafting-tools"); draw();
+}
+function changeDraftingState(patch, reason) {
+  const before = {}, after = {}, entityIds = [];
+  if (patch.entities) {
+    const previous = new Map(state.entities.map((entity, index) => [entity.id, { entity, index }]));
+    const next = new Map(patch.entities.map((entity, index) => [entity.id, { entity, index }]));
+    before.records = []; after.records = [];
+    for (const id of new Set([...previous.keys(), ...next.keys()])) {
+      const a = previous.get(id), b = next.get(id);
+      if (a?.entity === b?.entity || (a && b && JSON.stringify(a.entity) === JSON.stringify(b.entity))) continue;
+      entityIds.push(id); if (a) before.records.push(structuredClone(a)); if (b) after.records.push(structuredClone(b));
+    }
+    before.records.sort((a, b) => a.index - b.index); after.records.sort((a, b) => a.index - b.index);
+  }
+  for (const key of ["underlays", "reusableBlocks"]) if (patch[key] && JSON.stringify(state[key]) !== JSON.stringify(patch[key])) {
+    before[key] = copyDraftingValue(key, state[key]); after[key] = copyDraftingValue(key, patch[key]);
+  }
+  if (!entityIds.length && !before.underlays && !before.reusableBlocks) return;
+  const action = { type: "drafting", reason, before, after, entityIds };
+  state.undo.push(action); state.redo.length = 0; applyDraftingSnapshot(action, "after");
+}
+function previewDraftingEntities(bitmap, entities) {
+  const context = bitmap.getContext("2d"); context.clearRect(0, 0, bitmap.width, bitmap.height);
+  context.fillStyle = "#ffffff"; context.fillRect(0, 0, bitmap.width, bitmap.height);
+  const expanded = expandDrawingBlocks(entities), bounds = pdfPlotBounds(expanded, undefined, state.annotationScale, state.measurementSettings);
+  if (!bounds) return;
+  const width = Math.max(1, bounds.maxX - bounds.minX), height = Math.max(1, bounds.maxY - bounds.minY);
+  const scale = Math.min((bitmap.width - 32) / width, (bitmap.height - 24) / height);
+  renderExportPlan(context, { scale, panX: (bitmap.width - width * scale) / 2 - bounds.minX * scale, panY: (bitmap.height - height * scale) / 2 - bounds.minY * scale },
+    entities, state.annotationScale, state.measurementSettings, state.customLineLayers, state.layerStyles, state.dimensionStyle, []);
+}
+
+draftingTools = bindDraftingTools({ state, shell, canvas, icon: cadIcon,
+  projectId: () => persistence.projectId, projectName: () => persistence.projectName || "Чертёж", content: serializableProjectContent,
+  draw, change: changeDraftingState, status: message => { statusChip.textContent = message; }, id: newLineId,
+  center: () => screenToWorld({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }),
+  unit: () => projectUnit(state.measurementSettings).label,
+  toLength: value => toProjectLength(value, state.measurementSettings),
+  fromLength: value => fromProjectLength(value, state.measurementSettings),
+  select: activatePlainSelect, selectIds: setSelection, pick: setSurveyPointPicker, fit: fitViewport,
+  picking: () => Boolean(surveyPointPicker),
+  finish: () => state.tool !== "polyline" || !state.drawing || finishLineCommand(),
+  preview: previewDraftingEntities, download: downloadFile,
+  bounds: selectionWorldBounds, visible: isLayerVisible,
+  locked: entity => isLayerLocked(entity.layer) || (isReusableBlock(entity) && entity.parts.some(part => isLayerLocked(part.layer))),
+  translate: (entity, dx, dy, sources) => {
+    const geometry = translatedEntityGeometry(entity, dx, dy, copyMovingIds(sources));
+    return geometry ? { ...cloneProjectEntity(entity), ...geometry } : null;
+  },
+  closeMenus: () => { hideDrawToolMenu(); hideDimensionToolMenu(); hideAnnotationToolMenu(); },
+  find: id => {
+    const entity = state.entities.find(item => item.id === id); if (!entity) return;
+    state.visibleLayers.add(entity.layer); setSelection(id);
+    const bounds = viewportEntityBounds(entity); if (bounds) centerViewOnWorldPoint({ x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 }); draw();
+  },
+});
+
+for (const id of ["chamferDistance1", "chamferDistance2"]) document.getElementById(id).addEventListener("input", () => {
+  if (state.lineEdit?.mode === "chamfer") refreshChamferPreview(state.lineEdit);
+});
+for (const button of document.querySelectorAll("[data-chamfer-mode]")) button.addEventListener("click", () => {
+  for (const item of document.querySelectorAll("[data-chamfer-mode]")) item.setAttribute("aria-pressed", String(item === button));
+  const angle = button.dataset.chamferMode === "angle";
+  document.getElementById("chamferSecondLabel").textContent = angle ? "∠" : "D2";
+  document.getElementById("chamferDistance2").value = angle ? "45" : String(toProjectLength(100, state.measurementSettings));
+  document.getElementById("chamferDistance2").setAttribute("aria-label", angle ? "Угол фаски, градусы" : "Второе расстояние фаски");
+  if (state.lineEdit?.mode === "chamfer") refreshChamferPreview(state.lineEdit);
+});

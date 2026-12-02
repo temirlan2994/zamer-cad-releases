@@ -1,0 +1,5 @@
+PDF.js / pdfjs-dist 4.10.38
+Source: https://www.npmjs.com/package/pdfjs-dist/v/4.10.38
+The legacy/build ESM distribution is used for Android WebView compatibility.
+Worker, CMaps and standard fonts are bundled for offline use.
+See LICENSE, cmaps/LICENSE and standard_fonts/LICENSE_* for licenses.

@@ -5,8 +5,9 @@ import { isLinePoint, isValidLine, MAX_LINE_COORDINATE } from "./line-edits.js";
 import { validPolylinePoints } from "./polyline.js";
 import { normalizePlanAnnotation } from "./plan-annotations.js";
 import { CUSTOM_LINE_LAYER_PREFIX, DEFAULT_LINE_LAYER, normalizeLineLayerColor, normalizeLineLayerSettings, normalizeLineOverrides, normalizeLineType, normalizeLineWeight } from "./line-layers.js";
-import { expandReusableBlock, isReusableBlock, normalizeReusableBlocks } from "./reusable-blocks.js";
+import { expandReusableBlock, isReusableBlock, normalizeReusableBlocks, validBlockAttributes } from "./reusable-blocks.js";
 import { validateCadSource } from "./cad-source.js";
+import { validUnderlays } from "./underlays.js";
 
 export const MAX_ZAMER_FILE_BYTES = 32 * 1024 * 1024;
 
@@ -81,6 +82,7 @@ export function validStoredEntity(entity) {
       (entity.textWidth == null || (entity.textWidth > 0 && entity.textWidth <= MAX_LINE_COORDINATE)) &&
       (entity.textFrame == null || typeof entity.textFrame === "boolean");
     case "block": return hasXY(entity) && (entity.kind == null || typeof entity.kind === "string") &&
+      (entity.attributes === undefined || validBlockAttributes(entity.attributes)) &&
       hasOptionalNumbers(entity, ["width", "height", "rotation", "scale"]) &&
       (!isReusableBlock(entity) || Boolean(expandReusableBlock(entity)));
     default: return false;
@@ -98,6 +100,7 @@ function validPolylineDraft(draft) {
 
 function validateDrawing(drawing, label, customLayerIds) {
   if (!plainObject(drawing) || !Array.isArray(drawing.entities)) throw new Error(`${label}: отсутствует список объектов`);
+  if (drawing.underlays !== undefined && !validUnderlays(drawing.underlays)) throw new Error(`${label}: повреждены подложки`);
   if (drawing.cadSource !== undefined) validateCadSource(drawing.cadSource, validStoredEntity);
   const ids = new Set();
   for (const [index, entity] of drawing.entities.entries()) {
@@ -149,7 +152,7 @@ export function validateZamerProject(project) {
   }
   if (project.reusableBlocks !== undefined) {
     const blocks = normalizeReusableBlocks(project.reusableBlocks);
-    if (!Array.isArray(project.reusableBlocks) || project.reusableBlocks.length !== blocks.length) throw new Error("Повреждена библиотека блоков");
+    if (!Array.isArray(project.reusableBlocks) || project.reusableBlocks.length !== blocks.length || project.reusableBlocks.some(block => block.attributes !== undefined && !validBlockAttributes(block.attributes))) throw new Error("Повреждена библиотека блоков");
     if (blocks.some(block => block.parts.some(({ layer }) => layer?.startsWith(CUSTOM_LINE_LAYER_PREFIX) && !customLayerIds.has(layer)))) {
       throw new Error("Неизвестный слой в библиотеке блоков");
     }

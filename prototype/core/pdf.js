@@ -1,4 +1,5 @@
 import { PDF_PAPERS, normalizePlotWindow } from "./pdf-settings.js";
+import { underlayCorners } from "./underlays.js";
 import { hatchBounds } from "./hatching.js";
 import { dimensionStyleFor, dimensionArtworkStyleFor, dimensionMeasurementSettings, isStyledDimension } from "./dimension-style.js";
 import { createVectorPdf } from "./vector-pdf.js";
@@ -170,7 +171,7 @@ function entityPlotBounds(entity, textWidth, scaleFactor, zoneAnchors, measureme
   };
 }
 
-export function pdfPlotBounds(entities, textWidth = annotationTextWidth, scaleFactor, measurementSettings) {
+export function pdfPlotBounds(entities, textWidth = annotationTextWidth, scaleFactor, measurementSettings, underlays = []) {
   let combined = null;
   const zoneAnchors = planAnnotationAnchors(entities);
   for (const entity of entities) {
@@ -182,6 +183,10 @@ export function pdfPlotBounds(entities, textWidth = annotationTextWidth, scaleFa
       maxX: Math.max(combined.maxX, bounds.maxX),
       maxY: Math.max(combined.maxY, bounds.maxY),
     } : bounds;
+  }
+  for (const item of underlays.filter(item => item.visible)) for (const point of underlayCorners(item)) {
+    combined = combined ? { minX: Math.min(combined.minX, point.x), minY: Math.min(combined.minY, point.y), maxX: Math.max(combined.maxX, point.x), maxY: Math.max(combined.maxY, point.y) }
+      : { minX: point.x, minY: point.y, maxX: point.x, maxY: point.y };
   }
   return combined;
 }
@@ -483,6 +488,7 @@ export function pdfFromJpegPages(pages) {
 }
 
 export async function buildPlotPdf(project, entities, details, options, renderPlot) {
+  await options.prepare?.();
   options={...options,...normalizePlotSettings(options)};
   entities = entities.map(entity => isStyledDimension(entity) ? { ...entity, dimensionStyle: dimensionStyleFor(entity, project.dimensionStyle) } : entity);
   const measurementSettings = normalizeMeasurementSettings(project.measurementSettings);
@@ -493,7 +499,7 @@ export async function buildPlotPdf(project, entities, details, options, renderPl
     probe.font = `${weight} ${height}px Inter, Arial, sans-serif`;
     return lines.reduce((width, line) => Math.max(width, probe.measureText(line).width), height * 0.8);
   };
-  const bounds = options.area === "window" ? normalizePlotWindow(options.window) : pdfPlotBounds(entities,textWidth,project.annotationScale,measurementSettings);
+  const bounds = options.area === "window" ? normalizePlotWindow(options.window) : pdfPlotBounds(entities,textWidth,project.annotationScale,measurementSettings,project.underlays || []);
   if(options.area === "window" && !bounds)throw new Error("Выделите участок чертежа рамкой");
   const anchors = planAnnotationAnchors(entities);
   const extents = entities.map(entity => ({ entity, bounds: entityPlotBounds(entity, textWidth, project.annotationScale, anchors, measurementSettings) }));
