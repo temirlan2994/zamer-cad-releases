@@ -34,6 +34,7 @@ import { createRevisionCloud, MAX_REVISION_CLOUD_CORNERS, revisionCloudRectangle
 import { buildPlotPdf, pdfPlotBounds } from "./core/pdf.js";
 import { chooseProjectSource, projectRevision } from "./core/sync.js";
 import { rotateStoredEntity, scaleStoredEntity } from "./core/entity-transform.js";
+import { referenceScale, MIN_SCALE_FACTOR, MAX_SCALE_FACTOR } from "./core/reference-scale.js";
 import { IMPORT_UNIT_FACTORS, scaleImportedProject } from "./core/project-import.js";
 import { MAX_ZAMER_FILE_BYTES, validStoredEntity, validateZamerProject } from "./core/project-format.js";
 import { driveProjectStamp, googleAccountForToken, googleDriveProjects, syncDriveProjects } from "./core/google-drive-projects.js";
@@ -4018,7 +4019,8 @@ function cursorPreviewContext() {
     state.tool, state.dimensionTool, state.circleMode, state.angleMode,
     draft, draft?.phase, draft?.arcPhase, draft?.start?.x, draft?.start?.y, draft?.metricConstraint,
     state.planZone, state.planZone?.points.length, state.quickMeasure, state.quickMeasure?.points.length,
-    state.moveCommand, state.moveCommand?.base?.x, state.moveCommand?.base?.y, state.offsetCommand,
+    state.moveCommand, state.moveCommand?.base?.x, state.moveCommand?.base?.y, state.moveCommand?.reference,
+    state.moveCommand?.mode === "scale" && state.moveCommand.lockedEnd ? state.moveCommand.end : null, state.offsetCommand,
     state.lineEdit, state.lineEdit?.mirrorStart, state.lineEdit?.firstPick, state.lineEdit?.amount,
     state.selectedEndpoint, state.selectedFigureGrip, state.dimensionAttach, surveyPointPicker, state.additionalDimensionDraft,
     state.blockPlacement, state.entities.length, state.undo.length, state.redo.length,
@@ -4362,7 +4364,7 @@ function shouldGhostEntityForCommand(entity) {
   if (state.selectedFigureGrip?.entityId === entity.id) return true;
   return Boolean(
     state.moveCommand?.base &&
-      (state.moveCommand.mode === "move" || state.moveCommand.mode === "rotate") &&
+      (state.moveCommand.mode === "move" || state.moveCommand.mode === "rotate" || (state.moveCommand.mode === "scale" && state.moveCommand.reference)) &&
       state.moveCommand.entityIds.has(entity.id)
   );
 }
@@ -4392,6 +4394,7 @@ function drawMoveCommand(c) {
     hideInlineEditors();
     return;
   }
+  if (command.mode === "scale") { drawScaleCommand(command, c); return; }
   const start = command.base;
   const end = command.lockedEnd ? command.end : cursorWorld();
   command.end = end;
@@ -4814,47 +4817,101 @@ function toggleSelectionGroup() {
   statusChip.textContent = ungroup ? `Разгруппировано объектов: ${selected.length}` : `Сгруппировано объектов: ${selected.length}`;
 }
 
-async function scaleSelection() {
-  const selected = selectedEntities().filter((entity) => isLayerVisible(entity.layer));
+function scaleSelection() {
+  const selected = selectedEntities().filter(entity => isLayerVisible(entity.layer));
   if (!selected.length || !canApplySelectionAction("scale-selection")) return;
-  const value = await showProjectDialog({
-    title: "Масштабировать",
-    message: `Выбрано объектов: ${selected.length}. Масштабирование выполняется от центра выделения.`,
-    value: "1",
-    inputLabel: "Коэффициент масштаба",
-    confirmText: "Применить",
-    maxLength: 12,
-    validateValue: (text) => {
-      const factor = Number(text.replace(",", "."));
-      return Number.isFinite(factor) && factor >= 0.001 && factor <= 1000
-        ? ""
-        : "Введите коэффициент от 0,001 до 1000";
-    },
-  });
-  if (value == null) return;
-  const factor = Number(value.replace(",", "."));
-  if (Math.abs(factor - 1) <= 1e-12) {
-    statusChip.textContent = "Масштаб не изменён";
-    return;
+  topLengthInput.removeAttribute("aria-invalid"); topAngleInput.removeAttribute("aria-invalid");
+  startMoveLikeCommand(selected, "scale");
+}
+
+function scaleCommandPrompt(command = state.moveCommand) {
+  return !command?.base ? "Масштаб · укажите неподвижную базовую точку"
+    : !command.reference ? "Масштаб · укажите вторую точку исходного размера"
+      : "Масштаб · третья точка или введите новую длину / коэффициент";
+}
+
+function cancelScaleCommand() {
+  closeMetricEntry();
+  topLengthInput.removeAttribute("aria-invalid"); topAngleInput.removeAttribute("aria-invalid");
+  state.moveCommand = null;
+  hideInlineEditors(); resetSnapTracking(); syncCommandState();
+  statusChip.textContent = "Масштабирование отменено";
+  draw();
+}
+
+function scaledCommandEntities(command, factor) {
+  const sources = state.entities.filter(entity => command.entityIds.has(entity.id) && isLayerVisible(entity.layer) && !isEntityLocked(entity));
+  if (sources.length !== command.entityIds.size || sources.some(entity => isReusableBlock(entity) && entity.parts.some(part => isLayerLocked(part.layer)))) return null;
+  const copies = sources.map(entity => scaleStoredEntity(entity, command.base, factor));
+  return copies.every(entity => entity && validStoredEntity(entity)) ? copies : null;
+}
+
+function commitScaleCommand(command, end) {
+  if (command.invalidInput) { statusChip.textContent = "Исправьте значение масштаба или отмените операцию"; return false; }
+  const result = referenceScale(command.base, command.reference, { point: end });
+  const scaled = result && scaledCommandEntities(command, result.factor);
+  if (!scaled) {
+    statusChip.textContent = "Масштаб вне допустимого диапазона или объекты недоступны";
+    return false;
   }
-  const bounds = selectionWorldBounds(selected);
-  if (!bounds) {
-    statusChip.textContent = "Не удалось определить центр выделения";
-    return;
+  const edits = Math.abs(result.factor - 1) <= 1e-12 ? [] : scaled.map(after => ({
+    entityId: after.id, before: cloneProjectEntity(entityLookup().get(after.id)), after,
+  }));
+  state.moveCommand = null;
+  hideInlineEditors(); resetSnapTracking(); syncCommandState();
+  if (edits.length) commitEntityBatch(edits, [...command.entityIds], "scale-selection");
+  statusChip.textContent = edits.length ? `Масштаб ×${formatEditableNumber(result.factor, 6)} · объектов: ${edits.length}` : "Масштаб не изменён";
+  draw();
+  return true;
+}
+
+function drawScaleCommand(command, c) {
+  const end = command.lockedEnd ? command.end : cursorWorld();
+  command.end = end;
+  const result = command.reference && referenceScale(command.base, command.reference, { point: end });
+  const scaled = result && scaledCommandEntities(command, result.factor);
+  if (scaled) for (const entity of scaled) {
+    drawEntity({ ...entity, id: `scale-preview-${entity.id}` }, { ...c, line: c.accent, lineWidth: 2 });
+    if (isUnderlay(entity)) drawSelection(entity, c);
   }
-  const base = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
-  const edits = [];
-  for (const entity of selected) {
-    const before = cloneProjectEntity(entity);
-    const after = scaleStoredEntity(entity, base, factor);
-    if (!before || !after || !validStoredEntity(after)) {
-      statusChip.textContent = "Масштабирование вышло за допустимый диапазон";
-      return;
-    }
-    edits.push({ entityId: entity.id, before, after });
+  ctx.save(); ctx.strokeStyle = c.accent; ctx.fillStyle = c.accent; ctx.lineWidth = 1.5;
+  const base = worldToScreen(command.base), target = worldToScreen(end);
+  if (command.reference) {
+    const ref = worldToScreen(command.reference);
+    ctx.globalAlpha = .45; ctx.setLineDash([4, 4]); linePath(base.x, base.y, ref.x, ref.y); drawHandle(ref.x, ref.y, c);
   }
-  if (!commitEntityBatch(edits, selected.map((entity) => entity.id), "scale-selection")) return;
-  statusChip.textContent = `Масштабировано объектов: ${selected.length}`;
+  ctx.globalAlpha = 1; ctx.setLineDash([8, 5]); linePath(base.x, base.y, target.x, target.y);
+  ctx.setLineDash([]); drawHandle(base.x, base.y, c); drawHandle(target.x, target.y, c); ctx.restore();
+  if (!command.reference) { hideInlineEditors(); return; }
+  drawMetrics.hidden = false; inlineEditors.hidden = true;
+  topLengthInput.parentElement.hidden = topAngleInput.parentElement.hidden = false;
+  topLengthName.textContent = "↔"; topAngleName.textContent = "×";
+  topLengthInput.setAttribute("aria-label", "Новая длина масштаба");
+  topAngleInput.setAttribute("aria-label", "Коэффициент масштаба");
+  if (command.invalidInput !== topLengthInput) updateMetricField(topLengthInput, topLengthReadout, result?.length);
+  else topLengthReadout.textContent = "—";
+  if (command.invalidInput !== topAngleInput) updateMetricField(topAngleInput, topAngleReadout, result?.factor, { scalar: true });
+  else topAngleReadout.textContent = "—";
+}
+
+function applyScaleCommandMetric(input) {
+  const command = state.moveCommand;
+  if (command?.mode !== "scale" || !command.reference) return false;
+  const value = input === topAngleInput ? parseLineDecimal(input.value) : readProjectLength(input);
+  const options = input === topAngleInput ? { factor: value } : { length: value };
+  const result = referenceScale(command.base, command.reference, { point: command.end, ...options });
+  if (!result || !scaledCommandEntities(command, result.factor)) {
+    command.invalidInput = input;
+    input.setAttribute("aria-invalid", "true");
+    statusChip.textContent = `Введите положительную длину или коэффициент от ${MIN_SCALE_FACTOR} до ${MAX_SCALE_FACTOR}`;
+    return false;
+  }
+  command.invalidInput?.removeAttribute("aria-invalid"); delete command.invalidInput;
+  input.removeAttribute("aria-invalid");
+  command.end = result.end; command.lockedEnd = true;
+  statusChip.textContent = "Масштаб · проверьте предпросмотр и нажмите ✓";
+  draw();
+  return true;
 }
 
 function entityMatchesSelectionFilter(entity) {
@@ -7797,13 +7854,13 @@ function readProjectLength(input) {
   return fromProjectLength(parseLineDecimal(input.value), state.measurementSettings);
 }
 
-function updateMetricField(input, readout, value, { angle = false, wrap = false } = {}) {
+function updateMetricField(input, readout, value, { angle = false, wrap = false, scalar = false } = {}) {
   const settings = state.measurementSettings;
-  const formatted = angle ? formatProjectAngle(value, settings, { suffix: false, wrap }) : formatProjectLength(value, settings, { suffix: false });
+  const formatted = scalar ? formatEditableNumber(value, 6) : angle ? formatProjectAngle(value, settings, { suffix: false, wrap }) : formatProjectLength(value, settings, { suffix: false });
   const text = steppedMetricInput === input ? input.value.replace(".", ",") || "—" : formatted;
   if (readout.textContent !== text) readout.textContent = text;
   const unit = input.parentElement.querySelector(".metric-unit");
-  const unitText = angle ? "°" : projectUnit(settings).label;
+  const unitText = scalar ? "" : angle ? "°" : projectUnit(settings).label;
   if (unit && unit.textContent !== unitText) unit.textContent = unitText;
   if (numericConfirmInput() === input) return;
   const edit = state.numericEdit;
@@ -8142,6 +8199,14 @@ function confirmKeyboardInput() {
   const input = numericConfirmInput();
   if (!input) return;
   if (input !== document.activeElement && steppedMetricInput !== input) input.focus({ preventScroll: true });
+  if (state.moveCommand?.mode === "scale") {
+    if (modifiedMetricInputs.has(input) && !applyScaleCommandMetric(input)) return;
+    const command = state.moveCommand, end = command.end;
+    modifiedMetricInputs.delete(input);
+    closeMetricEntry();
+    commitScaleCommand(command, end);
+    return;
+  }
   if (state.numericEdit?.figureMetric) {
     confirmFigureMetricInput(input, state.numericEdit.figureMetric);
     return;
@@ -8182,6 +8247,7 @@ function confirmKeyboardInput() {
 
 function applyTopMetricValue(kind, options = {}) {
   if (!topLengthInput || !topAngleInput) return;
+  if (state.moveCommand?.mode === "scale") return applyScaleCommandMetric(kind === "angle" ? topAngleInput : topLengthInput);
   const rectangle = selectedRectangleForMetrics();
   if (rectangle) return applySelectedRectangleSize(rectangle, kind);
   lengthInput.value = topLengthInput.value;
@@ -8306,7 +8372,7 @@ function startMoveLikeCommand(source, mode) {
   hideInlineEditors();
   syncCommandState();
   const label = mode === "copy" ? "Копия" : mode === "rotate" ? "Поворот" : entities.length > 1 ? "Перемещение группы" : "Переместить";
-  statusChip.textContent = `${label}: наведите курсор на базовую точку и тапните`;
+  statusChip.textContent = mode === "scale" ? scaleCommandPrompt() : `${label}: наведите курсор на базовую точку и тапните`;
   draw();
 }
 
@@ -11163,9 +11229,9 @@ function syncLineControls() {
   quickMirrorTool.setAttribute("aria-pressed", String(state.actionPicking === "mirror"));
   const repeatableCut = boundaryEditModes.has(edit?.mode);
   quickMoveTool.disabled = !canChooseAction && state.moveCommand?.mode !== "move";
-  quickScaleTool.disabled = !canChooseAction;
+  quickScaleTool.disabled = !canChooseAction && state.moveCommand?.mode !== "scale";
   quickMoveTool.setAttribute("aria-pressed", String(state.actionPicking === "move" || state.moveCommand?.mode === "move"));
-  quickScaleTool.setAttribute("aria-pressed", String(state.actionPicking === "scale-selection"));
+  quickScaleTool.setAttribute("aria-pressed", String(state.actionPicking === "scale-selection" || state.moveCommand?.mode === "scale"));
   const copying = state.moveCommand?.mode === "copy";
   if ((!viewportIsSelecting() && !copying && !state.copyPicking) || !selectModeMenu.hidden || !drawToolMenu.hidden || !dimensionToolMenu.hidden || !annotationToolMenu.hidden) copyToolMenu.hidden = true;
   quickCopyTool.disabled = !copying && !viewportIsSelecting();
@@ -12520,7 +12586,8 @@ function commitMoveCommandPoint(world) {
     command.end = world;
     command.lockedEnd = false;
     syncCommandState();
-    statusChip.textContent = command.mode === "rotate" ? "Поворот · укажите исходное направление"
+    resetSnapTracking();
+    statusChip.textContent = command.mode === "scale" ? scaleCommandPrompt(command) : command.mode === "rotate" ? "Поворот · укажите исходное направление"
       : command.copyMode === "array" ? "Тираж · укажите шаг до первой копии" : "Укажите вторую точку";
     draw();
     forceMoveCursorVisible();
@@ -12533,6 +12600,15 @@ function commitMoveCommandPoint(world) {
     state.moveCommand = null;
     hideInlineEditors();
     draw();
+    return;
+  }
+  if (command.mode === "scale") {
+    if (!command.reference) {
+      if (distanceWorld(command.base, end) <= linePointEpsilon) { statusChip.textContent = "Выберите вторую точку на расстоянии от базы"; return; }
+      command.reference = { ...end }; command.lockedEnd = false;
+      resetSnapTracking(); statusChip.textContent = scaleCommandPrompt(command); draw(); return;
+    }
+    commitScaleCommand(command, end);
     return;
   }
   if (command.mode === "rotate" && !command.reference) {
@@ -13000,7 +13076,7 @@ function startCanvasPointerAction(event, screen) {
       targetId: state.moveCommand.entityId,
       before: null,
     };
-    statusChip.textContent = state.moveCommand.base
+    statusChip.textContent = state.moveCommand.mode === "scale" ? scaleCommandPrompt() : state.moveCommand.base
       ? "Переместить: наведите курсор на вторую точку и тапните"
       : "Переместить: наведите курсор на базовую точку и тапните";
     return;
@@ -14786,7 +14862,8 @@ for (const [input, kind] of lineMetricKinds) {
       confirmKeyboardInput();
     } else if (event.key === "Escape") {
       event.preventDefault();
-      if (state.numericEdit?.figureMetric) cancelFigureMetricInput();
+      if (state.moveCommand?.mode === "scale") cancelScaleCommand();
+      else if (state.numericEdit?.figureMetric) cancelFigureMetricInput();
       else if (lineMetricContext()) cancelLineMetricInput();
       else {
         if (selectedRectangleForMetrics()) modifiedMetricInputs.delete(input);
@@ -14965,6 +15042,9 @@ document.addEventListener("keydown", (event) => {
     statusChip.textContent = "Правка точки отменена";
     draw();
     return;
+  }
+  if (event.key === "Escape" && !event.defaultPrevented && state.moveCommand?.mode === "scale" && !event.target.closest("dialog")) {
+    event.preventDefault(); cancelScaleCommand(); return;
   }
   if (event.target.closest("input, textarea, select, [contenteditable], button, summary")) return;
   if ((state.tool === "revision-cloud" || state.traceOptions) && event.key === "Escape" && !event.target.closest("dialog")) {
@@ -15346,7 +15426,7 @@ async function runSelectionAction(action) {
     return;
   }
   closeSelectionActionPicker({ updateStatus: false });
-  if (action === "scale-selection") await scaleSelection();
+  if (action === "scale-selection") scaleSelection();
   else applySelectionAction(action);
   draw();
 }
@@ -15374,7 +15454,7 @@ function startSelectionAction(action) {
 }
 
 bindPointAction(quickMoveTool, () => startSelectionAction("move"));
-bindPointAction(quickScaleTool, () => startSelectionAction("scale-selection"));
+bindPointAction(quickScaleTool, () => state.moveCommand?.mode === "scale" ? cancelScaleCommand() : startSelectionAction("scale-selection"));
 function closeCopyTools() {
   if (state.copyPicking) state.selectTool = "select";
   state.copyPicking = null;
@@ -15540,8 +15620,9 @@ function beginMetricStep(input) {
 keyboardInputs.forEach((input) => {
   bindMetricField(input);
   if (cornerMetrics.contains(input)) addNumericStepper(input, {
-    getStep: () => state.numericStep,
+    getStep: () => state.moveCommand?.mode === "scale" && input === topAngleInput ? .1 : state.numericStep,
     limits: () => {
+      if (state.moveCommand?.mode === "scale" && input === topAngleInput) return { min: MIN_SCALE_FACTOR, max: MAX_SCALE_FACTOR };
       const figure = figureMetricContext(input);
       const width = figure?.type === "rectangle" || Boolean(selectedRectangleForMetrics());
       const angle = lineMetricKinds.get(input) === "angle" && !width;

@@ -33,7 +33,7 @@ module.exports = async ({page,home,backup,penTap,artifacts,png}) => {
   await selectImage();await page.locator('#quickCopyTool').click();await penTap(await world(1400,1900));await penTap(await world(1900,2200));await page.locator('#escapeSelectButton').click();
   project=await backup('underlay-object-copy');assert.equal(images(project).length,2);assert.equal(new Set(images(project).map(e=>e.id)).size,2);assert.ok(images(project).some(e=>Math.abs(e.x-500)<1e-5));
   await page.locator('#undoButton').click();project=await backup('underlay-object-copy-undo');assert.equal(images(project).length,1);
-  await selectImage();await page.locator('#quickScaleTool').click();await page.locator('.project-dialog input').fill('1.2');await page.locator('.project-dialog [type=submit]').click();
+  await selectImage();await page.locator('#quickScaleTool').click();await penTap(await world(1000,1600));await penTap(await world(1500,1600));await page.locator('#topAngleInput').fill('1.2');await page.locator('#keyboardConfirmButton').click();
   project=await backup('underlay-object-scale');assert.equal(images(project)[0].width,2400);assert.equal(images(project)[0].height,1440);
   await page.locator('#undoButton').click();project=await backup('underlay-object-scale-undo');
   await selectImage();await page.locator('#quickRotateTool').click();await penTap(await world(1000,1600));await penTap(await world(1500,1600));await penTap(await world(1000,2100));
