@@ -7,7 +7,7 @@ import {
 } from "./pdf-settings.js";
 import { buildPdfPreview } from "./pdf-preview.js";
 const storageKey = "zamer.pdf.templates.v1";
-function dialog(root, id, title) {
+function dialog(root, id, title, onViewport) {
   const element = document.createElement("dialog");
   element.id = id;
   element.className = "survey-sheet pdf-control-dialog";
@@ -28,7 +28,8 @@ function dialog(root, id, title) {
   element.append(header, body);
   element.setAttribute("aria-labelledby", heading.id);
   root.append(element);
-  return { element, body };
+  element.addEventListener("focusin", () => onViewport());
+  return { element, body, show: () => { element.showModal(); onViewport(); } };
 }
 function choice(root, label, options, callback) {
   const group = document.createElement("section"),
@@ -80,14 +81,39 @@ export function bindPdfComposer({
     zoom = 1,
     pan = { x: 0, y: 0 };
   const settings = () => normalizePdfSettings(state.plotSettings);
-  const revealField = () =>
+  let nativeKeyboard = null;
+  function syncDialogViewport(event) {
+    if (event?.type === "zamer-ime-insets") nativeKeyboard = event.detail;
+    const viewport = window.visualViewport;
+    const height = window.innerHeight;
+    const top = Math.max(0, viewport?.offsetTop || 0);
+    let bottom = Math.min(height, top + (viewport?.height || height));
+    if (nativeKeyboard?.visible && nativeKeyboard.availableHeight > 0)
+      bottom = Math.min(bottom, nativeKeyboard.availableHeight);
+    const keyboard = navigator.virtualKeyboard?.boundingRect;
+    if (keyboard?.height > 0 && keyboard.top > top) bottom = Math.min(bottom, keyboard.top);
+    for (const element of shell.querySelectorAll(".pdf-control-dialog[open]")) {
+      element.style.setProperty("--pdf-dialog-bottom", `${Math.max(0, height - bottom)}px`);
+      element.style.setProperty("--pdf-dialog-height", `${Math.max(0, bottom - top)}px`);
+    }
     requestAnimationFrame(() => {
       const active = document.activeElement;
-      if (active?.closest(".pdf-control-dialog[open]"))
-        active.scrollIntoView({ block: "nearest" });
+      const element = active?.closest(".pdf-control-dialog[open]");
+      if (!element || !active.matches("input, textarea, select")) return;
+      const body = element.querySelector(".pdf-control-body");
+      const bounds = body.getBoundingClientRect();
+      const row = active.closest("label") || active;
+      const field = (row.getBoundingClientRect().height <= bounds.height - 12 ? row : active).getBoundingClientRect();
+      if (field.top < bounds.top + 6) body.scrollTop -= bounds.top + 6 - field.top;
+      else if (field.bottom > bounds.bottom - 6) body.scrollTop += field.bottom - bounds.bottom + 6;
     });
-  window.addEventListener("zamer-ime-insets", revealField);
-  window.visualViewport?.addEventListener("resize", revealField);
+  }
+  window.addEventListener("zamer-ime-insets", syncDialogViewport);
+  window.addEventListener("resize", syncDialogViewport);
+  window.visualViewport?.addEventListener("resize", syncDialogViewport);
+  window.visualViewport?.addEventListener("scroll", syncDialogViewport);
+  navigator.virtualKeyboard?.addEventListener("geometrychange", syncDialogViewport);
+  const makeDialog = (id, title) => dialog(shell, id, title, syncDialogViewport);
   const buttons = Object.fromEntries(
     [...document.querySelectorAll("[data-pdf-control]")].map((button) => [
       button.dataset.pdfControl,
@@ -119,22 +145,18 @@ export function bindPdfComposer({
     );
     buttons.paper.querySelector("small").textContent = value.paper;
     buttons.paper.ariaLabel = "Формат листа " + value.paper;
-    buttons.orientation.ariaLabel =
-      "Ориентация: " +
-      { auto: "авто", portrait: "книжная", landscape: "альбомная" }[
-        value.orientation
-      ];
+    const orientation = currentOrientation();
+    buttons.orientation.ariaLabel = `Ориентация: ${orientation === "landscape" ? "альбомная. Переключить на книжную" : "книжная. Переключить на альбомную"}`;
     buttons.scale.ariaLabel =
       value.scale === "fit"
         ? "Вписать чертёж в лист"
         : "Масштаб PDF 1:" + value.scale;
     buttons.orientation.querySelector("small").textContent = {
-      auto: "Авто",
       portrait: "Книжн.",
       landscape: "Альбом.",
-    }[value.orientation];
+    }[orientation];
     buttons.orientation.querySelector("span").innerHTML = icon(
-      value.orientation === "landscape" ? "landscape" : "portrait",
+      orientation,
     );
     buttons.scale.querySelector("small").textContent =
       value.scale === "fit" ? "Вписать" : `1:${value.scale}`;
@@ -147,6 +169,12 @@ export function bindPdfComposer({
     document.getElementById("pdfNextPage").disabled =
       pageIndex >= pageCount - 1;
     counter.textContent = `Лист ${pageIndex + 1} из ${pageCount}`;
+  }
+  function currentOrientation() {
+    const value = settings().orientation;
+    if (value !== "auto") return value;
+    const page = lastPreview?.pages[pageIndex];
+    return page && page.width > page.height ? "landscape" : "portrait";
   }
   async function render() {
     if (stage.hidden || sheet.hidden) return;
@@ -328,12 +356,12 @@ export function bindPdfComposer({
       timer = setTimeout(render, delay);
     }
   }
-  const more = dialog(shell, "pdfMoreDialog", "Дополнительные страницы");
+  const more = makeDialog("pdfMoreDialog", "Дополнительные страницы");
   const moreControls = document.getElementById("pdfMoreControls");
   moreControls.hidden = false;
   more.body.append(moreControls);
-  buttons.more.onclick = () => more.element.showModal();
-  const paper = dialog(shell, "pdfPaperDialog", "Лист и ориентация");
+  buttons.more.onclick = () => more.show();
+  const paper = makeDialog("pdfPaperDialog", "Формат листа");
   const syncPaper = choice(
     paper.body,
     "Формат",
@@ -346,26 +374,13 @@ export function bindPdfComposer({
       paper.element.close();
     },
   );
-  const syncOrientation = choice(
-    paper.body,
-    "Ориентация",
-    [
-      ["auto", "Авто"],
-      ["portrait", "Книжная"],
-      ["landscape", "Альбомная"],
-    ],
-    (value) => {
-      set({ orientation: value });
-      paper.element.close();
-    },
-  );
   const openPaper = () => {
     syncPaper(settings().paper);
-    syncOrientation(settings().orientation);
-    paper.element.showModal();
+    paper.show();
   };
-  buttons.paper.onclick = buttons.orientation.onclick = openPaper;
-  const scale = dialog(shell, "exportScalePicker", "Масштаб");
+  buttons.paper.onclick = openPaper;
+  buttons.orientation.onclick = () => set({ orientation: currentOrientation() === "landscape" ? "portrait" : "landscape" });
+  const scale = makeDialog("exportScalePicker", "Масштаб");
   const scaleChoices = document.createElement("div");
   scaleChoices.className = "pdf-choices pdf-scale-choices";
   scale.body.append(scaleChoices);
@@ -407,13 +422,15 @@ export function bindPdfComposer({
         "aria-pressed",
         String(button.dataset.scale === settings().scale),
       );
-    scale.element.showModal();
+    scale.show();
   };
   scaleSelect.addEventListener("change", () =>
     set({ scale: scaleSelect.value }),
   );
-  for (const key of ["frame", "stamp", "tiled", "table"])
+  for (const key of ["stamp", "tiled", "table"])
     buttons[key].onclick = () => set({ [key]: !settings()[key] });
+  buttons.frame.onclick = () => set(settings().frame ? { frame: false, stamp: false } : { frame: true });
+  buttons.frame.ariaLabel = "Рамка листа: 20 мм слева, по 5 мм с остальных сторон";
   buttons.all.onclick = () => set({ area: "all" });
   buttons.window.onclick = () => onPickWindow();
   buttons.photos.onclick = () => {
@@ -427,7 +444,7 @@ export function bindPdfComposer({
     sync();
     schedule();
   };
-  const stamp = dialog(shell, "pdfStampDialog", "Данные штампа");
+  const stamp = makeDialog("pdfStampDialog", "Данные штампа");
   const stampForm = document.createElement("form");
   stampForm.className = "pdf-stamp-form";
   stamp.body.append(stampForm);
@@ -455,7 +472,7 @@ export function bindPdfComposer({
   buttons.editStamp.onclick = () => {
     for (const [key] of PDF_STAMP_FIELDS)
       stampForm.elements[key].value = settings()[key];
-    stamp.element.showModal();
+    stamp.show();
   };
   stampForm.onsubmit = (event) => {
     event.preventDefault();
@@ -467,7 +484,7 @@ export function bindPdfComposer({
     });
     stamp.element.close();
   };
-  const templates = dialog(shell, "pdfTemplatesDialog", "Шаблоны PDF"),
+  const templates = makeDialog("pdfTemplatesDialog", "Шаблоны PDF"),
     list = document.createElement("div");
   list.className = "pdf-template-list";
   templates.body.append(list);
@@ -529,7 +546,7 @@ export function bindPdfComposer({
   buttons.templates.onclick = () => {
     saveForm.querySelector("p").textContent = "";
     renderTemplates();
-    templates.element.showModal();
+    templates.show();
   };
   saveForm.onsubmit = (event) => {
     event.preventDefault();

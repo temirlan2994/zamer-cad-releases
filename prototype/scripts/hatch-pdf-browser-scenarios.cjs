@@ -231,35 +231,53 @@ module.exports = async ({ page, home, backup, penTap, artifacts }) => {
   );
   await page.locator("[data-pdf-control=paper]").click();
   await page.locator("#pdfPaperDialog [data-value=A3]").click();
+  await ready();
+  const beforeOrientation = Number(await page.locator("#pdfPreviewCanvas").getAttribute("data-page-width"));
+  const initialOrientation = await page.locator("[data-pdf-control=orientation] small").textContent();
   await page.locator("[data-pdf-control=orientation]").click();
-  await page.locator("#pdfPaperDialog [data-value=landscape]").click();
+  assert.ok(await page.locator("#pdfPaperDialog").isHidden());
+  await ready();
+  assert.notEqual(Number(await page.locator("#pdfPreviewCanvas").getAttribute("data-page-width")), beforeOrientation);
+  await page.locator("[data-pdf-control=orientation]").click();
+  await ready();
+  assert.equal(await page.locator("[data-pdf-control=orientation] small").textContent(), initialOrientation);
+  if (initialOrientation !== "Альбом.") { await page.locator("[data-pdf-control=orientation]").click(); await ready(); }
+  await page.locator("[data-pdf-control=stamp]").click();
+  assert.equal(await page.locator("[data-pdf-control=frame]").getAttribute("aria-pressed"), "true");
   await page.locator("[data-pdf-control=frame]").click();
+  for (const control of ["frame", "stamp"])
+    assert.equal(await page.locator(`[data-pdf-control=${control}]`).getAttribute("aria-pressed"), "false");
   await page.locator("[data-pdf-control=editStamp]").click();
   await page.locator("#pdf-stampCompany").fill("Студия чертежей");
   await page.locator("#pdfDesigner").fill("Тестовый автор");
   await page.locator("#pdfDrawingNumber").fill("П-17");
   await page.locator("#pdf-stampTitle").fill("Выбранный участок");
   await page.locator("#pdf-stampDate").fill("02.12.2026");
-  await page.evaluate(() =>
-    window.dispatchEvent(
-      new CustomEvent("zamer-ime-insets", {
-        detail: { visible: true, availableHeight: 480 },
-      }),
-    ),
-  );
-  await page.waitForFunction(
-    () =>
-      document.getElementById("pdf-stampDate").getBoundingClientRect().bottom <=
-      480,
-  );
-  await page.evaluate(() =>
-    window.dispatchEvent(
-      new CustomEvent("zamer-ime-insets", {
-        detail: { visible: false, availableHeight: innerHeight },
-      }),
-    ),
-  );
-  await page.locator("#pdfStampDialog [type=submit]").click();
+  const inputVisible = async selector => {
+    await page.locator(selector).focus();
+    await page.waitForFunction(selector => {
+      const input = document.querySelector(selector).getBoundingClientRect();
+      const dialog = document.getElementById('pdfStampDialog');
+      const header = dialog.querySelector('header').getBoundingClientRect();
+      const body = dialog.querySelector('.pdf-control-body').getBoundingClientRect();
+      return header.top >= 0 && input.top >= Math.max(header.bottom, body.top) && input.bottom <= Math.min(body.bottom, 480);
+    }, selector);
+  };
+  const stampViewport = page.viewportSize();
+  // Both an overlay keyboard and Android's already-resized WebView must work.
+  for (const resized of [false, true]) {
+    await page.locator('#pdf-stampDate').focus();
+    if (resized) await page.setViewportSize({ width: stampViewport.width, height: 480 });
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('zamer-ime-insets', { detail: { visible: true, availableHeight: 480 } })));
+    for (const selector of ['#pdf-stampDate', '#pdf-stampClient', '#pdf-stampFloor', '#pdf-stampProject']) await inputVisible(selector);
+    await page.locator('#pdf-stampClient').fill('Заказчик Иванов');
+    await inputVisible('#pdf-stampClient');
+    await page.screenshot({ path: path.join(artifacts, `pdf-stamp-keyboard-${resized ? 'resized' : 'overlay'}.png`) });
+  }
+  await page.locator('#pdfStampDialog [type=submit]').click();
+  await page.setViewportSize(stampViewport);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('zamer-ime-insets', { detail: { visible: false, availableHeight: innerHeight } })));
+  assert.equal(await page.locator('[data-pdf-control=frame]').getAttribute('aria-pressed'), 'true');
   await ready();
   await page.locator("[data-preview-zoom=in]").click();
   await ready();

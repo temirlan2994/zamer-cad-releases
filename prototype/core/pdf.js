@@ -189,7 +189,25 @@ export function pdfPlotBounds(entities, textWidth = annotationTextWidth, scaleFa
 function pagePlotArea(page,options={}) {
   const settings=normalizePlotSettings(options),mm=PT_PER_MM;
   const left=settings.frame?20*mm:10*mm,right=settings.frame?5*mm:10*mm,top=settings.frame?5*mm:10*mm,bottom=settings.frame?5*mm:10*mm;
-  return {x:left,y:top,width:page.width-left-right,height:page.height-top-bottom-(settings.stamp?42*mm:0)};
+  const stamp = pdfStampBounds(page, settings);
+  return {x:left,y:top,width:page.width-left-right,height:page.height-top-bottom-(stamp?stamp.height+2*mm:0)};
+}
+
+export function pdfFrameBounds(page, options) {
+  if (!normalizePlotSettings(options).frame) return null;
+  return { x: 20 * PT_PER_MM, y: 5 * PT_PER_MM,
+    width: page.width - 25 * PT_PER_MM, height: page.height - 10 * PT_PER_MM };
+}
+
+export function pdfStampBounds(page, options) {
+  const settings = normalizePlotSettings(options);
+  if (!settings.stamp) return null;
+  const frame = pdfFrameBounds(page, settings);
+  const right = frame ? frame.x + frame.width : page.width - 10 * PT_PER_MM;
+  const bottom = frame ? frame.y + frame.height : page.height - 10 * PT_PER_MM;
+  const width = Math.min(140 * PT_PER_MM, frame?.width ?? page.width - 20 * PT_PER_MM);
+  const height = 32 * PT_PER_MM;
+  return { x: right - width, y: bottom - height, width, height };
 }
 
 function fitScale(area, width, height) {
@@ -266,24 +284,26 @@ export function pdfPlotSheets(bounds, scaleMode = "fit", options = {}) {
 }
 
 export function paintPdfStamp(ctx,page,project,options,index,total,ratio) {
-  if(!options.stamp)return;
-  const margin=options.frame?5*PT_PER_MM:10*PT_PER_MM;
-  const left=options.frame?20*PT_PER_MM:10*PT_PER_MM;
-  const width=Math.min(180*PT_PER_MM,page.width-left-margin),height=40*PT_PER_MM,x=page.width-margin-width,y=page.height-margin-height;
-  ctx.save();ctx.strokeStyle=ink;ctx.fillStyle=ink;ctx.lineWidth=.55;ctx.strokeRect(x,y,width,height);
-  const col=width*.42;
-  for(const offset of [height*.36,height*.68]){ctx.beginPath();ctx.moveTo(x,y+offset);ctx.lineTo(x+width,y+offset);ctx.stroke();}
-  ctx.beginPath();ctx.moveTo(x+col,y+height*.36);ctx.lineTo(x+col,y+height);ctx.stroke();
+  const bounds = pdfStampBounds(page, options);
+  if(!bounds)return;
+  const { x, y, width, height } = bounds;
+  ctx.save();ctx.strokeStyle=ink;ctx.fillStyle=ink;ctx.lineWidth=.35*PT_PER_MM;ctx.strokeRect(x,y,width,height);
+  ctx.lineWidth=.18*PT_PER_MM;
+  const first = 12 * PT_PER_MM, row = 10 * PT_PER_MM, col = width * .6;
+  for(const offset of [first,first+row]){ctx.beginPath();ctx.moveTo(x,y+offset);ctx.lineTo(x+width,y+offset);ctx.stroke();}
+  ctx.beginPath();ctx.moveTo(x+col,y+first);ctx.lineTo(x+col,y+height);
+  ctx.moveTo(x+width*.8,y+first+row);ctx.lineTo(x+width*.8,y+height);ctx.stroke();
   const cell=(label,value,cx,cy,cw,ch)=>{
-    ctx.font=`7px ${fontFamily}`;ctx.fillStyle=muted;ctx.fillText(label,cx+5,cy+10,cw-10);
-    ctx.font=`10px ${fontFamily}`;ctx.fillStyle=ink;
-    const lines=wrapLine(ctx,value,cw-10).slice(0,Math.max(1,Math.floor((ch-14)/12)));lines.forEach((text,i)=>ctx.fillText(text,cx+5,cy+23+i*12,cw-10));
+    ctx.font=`6px ${fontFamily}`;ctx.fillStyle=muted;ctx.fillText(label,cx+4,cy+8,cw-8);
+    ctx.font=`8.5px ${fontFamily}`;ctx.fillStyle=ink;
+    const lines=wrapLine(ctx,value,cw-8).slice(0,Math.max(1,Math.floor((ch-11)/10)));lines.forEach((text,i)=>ctx.fillText(text,cx+4,cy+19+i*10,cw-8));
   };
-  cell('Объект / наименование',[options.stampProject,options.stampTitle].filter(Boolean).join(' · '),x,y,width,height*.36);
-  cell('Организация / заказчик',[options.stampCompany,options.stampClient].filter(Boolean).join(' · '),x,y+height*.36,col,height*.32);
-  cell('Чертёж / этаж',[options.drawingNumber,options.stampFloor].filter(Boolean).join(' · '),x+col,y+height*.36,width-col,height*.32);
-  cell('Выполнил / проверил',[options.designer,options.stampChecker].filter(Boolean).join(' / '),x,y+height*.68,col,height*.32);
-  cell(`Лист ${index+1} / ${total} · 1:${mm.format(ratio)}`,options.stampDate,x+col,y+height*.68,width-col,height*.32);
+  cell('Объект / наименование',[options.stampProject,options.stampTitle].filter(Boolean).join(' · '),x,y,width,first);
+  cell('Организация / заказчик',[options.stampCompany,options.stampClient].filter(Boolean).join(' · '),x,y+first,col,row);
+  cell('Чертёж / этаж',[options.drawingNumber,options.stampFloor].filter(Boolean).join(' · '),x+col,y+first,width-col,row);
+  cell('Выполнил / проверил',[options.designer,options.stampChecker].filter(Boolean).join(' / '),x,y+first+row,col,row);
+  cell('Масштаб · лист',`1:${mm.format(ratio)} · ${index+1}/${total}`,x+col,y+first+row,width*.2,row);
+  cell('Дата',options.stampDate,x+width*.8,y+first+row,width*.2,row);
   ctx.restore();
 }
 
@@ -490,9 +510,10 @@ export async function buildPlotPdf(project, entities, details, options, renderPl
   for (const layout of layouts) {
     const { page, area, view, ratio, fitted } = layout;
     const image = newPage(page, vector); const { ctx } = image;
-    if(options.frame) {
-      const frameLeft=20*PT_PER_MM,frameMargin=5*PT_PER_MM;
-      ctx.strokeStyle=ink;ctx.lineWidth=.55;ctx.strokeRect(frameLeft,frameMargin,page.width-frameLeft-frameMargin,page.height-frameMargin*2);
+    const frame = pdfFrameBounds(page, options);
+    if(frame) {
+      ctx.save();ctx.strokeStyle=ink;ctx.lineWidth=.5*PT_PER_MM;ctx.setLineDash([]);
+      ctx.strokeRect(frame.x,frame.y,frame.width,frame.height);ctx.restore();
     }
     if (bounds) {
       ctx.save();
