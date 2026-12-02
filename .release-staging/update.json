@@ -1,0 +1,9 @@
+{
+  "packageName": "com.zamercad.offline",
+  "versionCode": 109,
+  "versionName": "0.1.108",
+  "minSdk": 29,
+  "apkUrl": "https://github.com/temirlan2994/zamer-cad-releases/releases/download/v0.1.108/Zamer-CAD-0.1.108-release.apk",
+  "sha256": "faa7151c17a416c6d891c19d0fde53fb5870e1bbe90e28edc71a2d645f93a0bc",
+  "notes": "Исправлен ввод данных штампа с открытой клавиатурой. Ориентация PDF переключается одним нажатием. Восстановлена рамка: 20 мм слева, по 5 мм с остальных сторон. Компактный штамп расположен в правом нижнем углу. Устанавливайте поверх текущей версии, не удаляя приложение."
+}
