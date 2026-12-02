@@ -840,7 +840,6 @@ function createAnnotationToolMenu() {
     <button type="button" data-annotation-tool="text"><span aria-hidden="true">${cadIcon("text")}</span><small>Текст</small></button>
     <button type="button" data-annotation-tool="leader"><span aria-hidden="true">${cadIcon("edit")}</span><small>Выноска</small></button>
     <button type="button" data-annotation-tool="area"><span aria-hidden="true">${cadIcon("area")}</span><small>Площадь</small></button>
-    <button type="button" data-annotation-tool="elevation"><span aria-hidden="true">${cadIcon("elevation")}</span><small>Высота Z</small></button>
     <button type="button" data-annotation-tool="revision-cloud" aria-label="Облако изменений" title="Облако изменений"><span aria-hidden="true">${cadIcon("revisionCloud")}</span><small>Облако</small></button>
     <button type="button" data-annotation-tool="trace"><span aria-hidden="true">${cadIcon("trace")}</span><small>Калька</small></button>
   `;
@@ -16824,7 +16823,7 @@ const annotationChoiceCaptions = {
 const leaderOptionButtons = [...planAnnotationForm.querySelectorAll("[data-leader-option]")];
 const leaderOptions = { leaderLine: null, leaderFrame: null };
 const annotationPreferenceKey = "zamer.annotation.preferences.v1";
-const annotationKinds = ["text", "leader", "area", "elevation"];
+const annotationKinds = ["text", "leader", "area"];
 const leaderStyles = ["landing", "plain", "boxed"];
 const initialAnnotationPreferences = apkReadJson(annotationPreferenceKey, {});
 const preferredLeaderAppearance = leaderAppearance({
@@ -16833,7 +16832,8 @@ const preferredLeaderAppearance = leaderAppearance({
   leaderFrame: initialAnnotationPreferences?.leaderFrame,
 });
 const annotationPreferences = {
-  lastKind: annotationKinds.includes(initialAnnotationPreferences?.lastKind) ? initialAnnotationPreferences.lastKind : "text",
+  lastKind: initialAnnotationPreferences?.lastKind === "elevation" ? "area"
+    : annotationKinds.includes(initialAnnotationPreferences?.lastKind) ? initialAnnotationPreferences.lastKind : "text",
   textHeight: validAnnotationTextHeight(initialAnnotationPreferences?.textHeight) ? initialAnnotationPreferences.textHeight : 260,
   textFrame: typeof initialAnnotationPreferences?.textFrame === "boolean" ? initialAnnotationPreferences.textFrame : false,
   leaderHeight: validAnnotationTextHeight(initialAnnotationPreferences?.leaderHeight) ? initialAnnotationPreferences.leaderHeight : 200,
