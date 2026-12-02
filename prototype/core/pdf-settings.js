@@ -53,7 +53,7 @@ export function normalizePdfSettings(value = {}) {
         ? scale
         : "fit",
     tiled: value?.tiled === true,
-    frame: value?.frame === true,
+    frame: value?.frame === true || value?.stamp === true,
     stamp: value?.stamp === true,
     table: value?.table === true,
     area: value?.area === "window" ? "window" : "all",

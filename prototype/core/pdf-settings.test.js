@@ -5,8 +5,9 @@ import {
   normalizePdfSettings,
   normalizePdfTemplates,
   pdfTemplateSettings,
+  PDF_PAPERS,
 } from "./pdf-settings.js";
-import { buildPlotPdf, pdfPlotLayout } from "./pdf.js";
+import { buildPlotPdf, pdfPlotLayout, pdfFrameBounds, pdfStampBounds } from "./pdf.js";
 import { VectorPdf } from "./vector-pdf.js";
 const regular = await fs.readFile(
     new URL("./fonts/DejaVuSans.ttf", import.meta.url),
@@ -27,12 +28,14 @@ const line = (id, x1, y1, x2, y2) => ({
 function recorder() {
   const vector = new VectorPdf(regular, bold),
     text = [],
-    rects = [];
+    rects = [],
+    strokes = [];
   const add = vector.addPage.bind(vector);
   vector.addPage = (page) => {
     const output = add(page),
       fill = output.ctx.fillText.bind(output.ctx),
-      rect = output.ctx.rect.bind(output.ctx);
+      rect = output.ctx.rect.bind(output.ctx),
+      stroke = output.ctx.strokeRect.bind(output.ctx);
     output.ctx.fillText = (value, ...args) => {
       text.push(String(value));
       return fill(value, ...args);
@@ -41,9 +44,13 @@ function recorder() {
       rects.push(args);
       return rect(...args);
     };
+    output.ctx.strokeRect = (...args) => {
+      strokes.push({ bounds: args, lineWidth: output.ctx.lineWidth });
+      return stroke(...args);
+    };
     return output;
   };
-  return { vector, text, rects };
+  return { vector, text, rects, strokes };
 }
 test("PDF defaults are a clean sheet; all A-series formats and a bounded window persist", () => {
   assert.equal(settings().stamp, false);
@@ -94,6 +101,45 @@ test("templates carry paper and personal stamp data without another drawing wind
   );
   assert.equal(stored[0].settings.stampCompany, "Мастерская");
   assert.ok(!Object.hasOwn(stored[0].settings, "window"));
+});
+test("a stamp restores the standard frame, including legacy settings and templates", () => {
+  assert.equal(settings({ stamp: true, frame: false }).frame, true);
+  const [template] = normalizePdfTemplates([{ id: "old", name: "Старый", settings: { stamp: true, frame: false } }]);
+  assert.equal(template.settings.frame, true);
+  assert.equal(settings({ stamp: false, frame: true }).frame, true);
+  assert.equal(settings({ stamp: false, frame: false }).frame, false);
+});
+test("every paper orientation keeps 20/5/5/5 mm margins and a compact bottom-right stamp", () => {
+  const mm = 72 / 25.4;
+  const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
+  for (const paper of Object.keys(PDF_PAPERS)) for (const orientation of ["portrait", "landscape"]) {
+    const options = { paper, orientation, stamp: true, frame: false };
+    const { page, area } = pdfPlotLayout({ minX: 0, minY: 0, maxX: 1000, maxY: 500 }, "fit", options);
+    const frame = pdfFrameBounds(page, options), stamp = pdfStampBounds(page, options);
+    near(frame.x / mm, 20);
+    near(frame.y / mm, 5);
+    near((page.width - frame.x - frame.width) / mm, 5);
+    near((page.height - frame.y - frame.height) / mm, 5);
+    near(stamp.x + stamp.width, frame.x + frame.width);
+    near(stamp.y + stamp.height, frame.y + frame.height);
+    near(stamp.height / mm, 32);
+    near(stamp.width / mm, Math.min(140, page.width / mm - 25));
+    assert.ok(stamp.x >= frame.x - 1e-8);
+    assert.ok(area.y + area.height < stamp.y, "the drawing must not cover the stamp");
+  }
+});
+test("the generated PDF actually paints the restored frame and stamp at physical paper coordinates", async () => {
+  const printed = recorder(), mm = 72 / 25.4;
+  await buildPlotPdf({}, [line("a", 0, 0, 100, 100)], { records: [] }, {
+    paper: "A4", orientation: "portrait", scale: "fit", stamp: true, frame: false,
+    vectorDocument: printed.vector,
+  }, () => {});
+  const [frame, stamp] = printed.strokes;
+  const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8);
+  [20, 5, 185, 287].forEach((value, index) => close(frame.bounds[index] / mm, value));
+  [65, 260, 140, 32].forEach((value, index) => close(stamp.bounds[index] / mm, value));
+  close(frame.lineWidth / mm, .5);
+  close(stamp.lineWidth / mm, .35);
 });
 test("PDF window culls unrelated geometry and clips crossing paths at the exact selected bounds", async () => {
   const { vector, rects } = recorder(),
