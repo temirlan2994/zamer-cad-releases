@@ -3775,3 +3775,47 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pdf-preview-zoom .cad-icon { width: 20px; height: 20px; }
 #pdfPreviewCanvas { touch-action: none; }
 #pdfPreviewStatus { right: 126px; }
+
+/* Compact drafting tools use the actual visible viewport above the keyboard. */
+.drafting-dialog { inset: auto 0 var(--tool-dialog-bottom,0px); max-height: var(--tool-dialog-height,calc(100dvh - 16px)); overflow: hidden; }
+.tool-dialog-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 12px; }
+.drafting-dialog button:not(.icon-button) { min-height: 42px; border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; }
+.drafting-dialog button.survey-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; min-height: 46px; }
+.drafting-dialog button:disabled { opacity: .45; }
+.tool-form { display: grid; gap: 12px; min-width: 0; }
+.tool-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; color: var(--text); font-size: 13px; }
+.tool-field:has(input[type=checkbox]) { flex-direction: row; align-items: center; justify-content: space-between; }
+.tool-field input:not([type=checkbox]),.tool-field select { width: 100%; min-width: 0; min-height: 42px; border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; background: var(--surface-2); color: var(--text); font: inherit; }
+.tool-field input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
+.tool-field-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.tool-field-grid[hidden] { display: none; }
+.tool-preview { display: block; width: 100%; max-height: 160px; aspect-ratio: 26/9; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.tool-button-row { display: flex; gap: 7px; flex-wrap: wrap; }
+.tool-button-row > button { flex: 1; min-height: 42px; }
+.drafting-dialog button[aria-pressed=true] { color: var(--accent); border-color: var(--accent); background: var(--surface-2); }
+.tool-error { color: var(--danger,#d24b56); margin: 0; font-size: 13px; }
+.tool-error[hidden] { display: none; }
+.tool-totals { color: var(--text); font-weight: 600; margin: 0; }
+.area-schedule-table { display: grid; gap: 4px; }
+.area-schedule-row { display: grid; grid-template-columns: minmax(0,1fr) 74px 74px; gap: 6px; padding: 10px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); text-align: left; font: inherit; font-size: 12px; }
+.area-schedule-row span:first-child { overflow-wrap: anywhere; }
+.area-schedule-row span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.area-schedule-heading { background: transparent; border-color: transparent; color: var(--muted); }
+.underlay-list { display: grid; gap: 6px; }
+.underlay-list button { text-align: left; overflow-wrap: anywhere; }
+.underlay-import-preview { display: block; max-width: 100%; max-height: 220px; margin: auto; object-fit: contain; border-radius: 8px; }
+.underlay-import-preview:not([src]) { display: none; }
+.block-palette-edit { position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; padding: 5px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+.block-edit-bar { position: absolute; z-index: 35; top: 8px; left: 90px; right: 8px; display: flex; align-items: center; gap: 5px; padding: 6px; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); box-shadow: 0 3px 14px #0003; }
+.block-edit-bar[hidden] { display: none; }
+.block-edit-bar span { flex: 1; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.block-edit-bar button { width: 40px; min-height: 40px; padding: 4px; }
+.block-edit-bar .survey-secondary { border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); font: inherit; }
+.block-editing :is(#projectSettingsButton,#exportButton,#layersButton,#blockPaletteButton,[data-action=make-block],#underlayToolButton,#areaScheduleButton) { pointer-events: none; opacity: .4; }
+.chamfer-controls { display: grid; gap: 5px; }
+.chamfer-controls[hidden] { display: none; }
+.chamfer-controls .line-mode-control button { padding: 5px 8px; font-size: 11px; }
+.chamfer-values { display: flex; gap: 6px; }
+.chamfer-values label { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.chamfer-values input { width: 72px; min-height: 34px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text); padding: 5px; }
+@media(max-height:550px) { .drafting-dialog:has(input:focus) .tool-preview,.drafting-dialog:has(input:focus) .underlay-import-preview { display: none; } }

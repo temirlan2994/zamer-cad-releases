@@ -3,12 +3,22 @@ import { arcGeometry, entityBounds, normalizeAnglePositive } from "./geometry.js
 import { editableFigure, validFigurePiece } from "./figure-edits.js";
 import { isLinePoint, MAX_LINE_COORDINATE } from "./line-edits.js";
 import { polylineBounds, polylineSegments } from "./polyline.js";
+import { normalizeLineOverrides } from "./line-layers.js";
 
 export const MAX_REUSABLE_BLOCKS = 64;
 export const MAX_BLOCK_NAME_LENGTH = 48;
 const MAX_PARTS = 256;
 const MAX_VERTICES = 4096;
 const expandedBlocks = new WeakMap();
+
+export function normalizeBlockAttributes(value) {
+  return Object.fromEntries(["article", "material", "note"].map(key => [key,
+    typeof value?.[key] === "string" ? value[key].replace(/[\p{Cc}\p{Cs}]+/gu, " ").trim().slice(0, key === "note" ? 240 : 100).replace(/[\uD800-\uDBFF]$/u, "") : ""]));
+}
+export function validBlockAttributes(value) {
+  return value && typeof value === "object" && !Array.isArray(value) && Object.entries(value).every(([key, text]) =>
+    ["article", "material", "note"].includes(key) && typeof text === "string" && text.length <= (key === "note" ? 240 : 100) && !/[\p{Cc}\p{Cs}]/u.test(text));
+}
 
 export function isReusableBlock(entity) {
   return entity?.type === "block" && entity.kind === "reusable";
@@ -75,7 +85,10 @@ function validParts(parts) {
   });
 }
 
-function mapPart(entity, transform, { reflected = false, scale = 1, axisAligned = true } = {}) {
+function mapPart(entity, transform, options = {}) {
+  return { ...mapPartGeometry(entity, transform, options), ...normalizeLineOverrides(entity) };
+}
+function mapPartGeometry(entity, transform, { reflected = false, scale = 1, axisAligned = true } = {}) {
   const type = entity.type;
   const layer = entity.layer ?? undefined;
   if (type === "hatch") {
@@ -119,7 +132,7 @@ export function normalizeReusableBlocks(value) {
     if (typeof id !== "string" || !id.trim() || ids.has(id) || !name || names.has(nameKey) || !validParts(definition.parts)) continue;
     ids.add(id);
     names.add(nameKey);
-    blocks.push({ id, name, parts: definition.parts.map(copyPart) });
+    blocks.push({ id, name, parts: definition.parts.map(copyPart), ...(definition.attributes ? { attributes: normalizeBlockAttributes(definition.attributes) } : {}) });
   }
   return blocks;
 }
@@ -141,7 +154,8 @@ export function createReusableBlockInstance(definition, id, point, layer = "meas
   const width = Math.max(1, bounds.maxX - bounds.minX);
   const height = Math.max(1, bounds.maxY - bounds.minY);
   const instance = { id, type: "block", kind: "reusable", name: definition.name, definitionId: definition.id,
-    x: point.x, y: point.y, rotation: 0, scale: 1, flipX: false, width, height, layer, parts: definition.parts };
+    x: point.x, y: point.y, rotation: 0, scale: 1, flipX: false, width, height, layer, parts: definition.parts,
+    ...(definition.attributes ? { attributes: normalizeBlockAttributes(definition.attributes) } : {}) };
   return expandReusableBlock(instance) ? instance : null;
 }
 
@@ -184,6 +198,15 @@ export function reusableBlockBounds(entity) {
   const record = expandedBlocks.get(entity);
   record.bounds ??= partsBounds(parts);
   return record.bounds;
+}
+
+export function updateReusableBlockInstance(entity, definition) {
+  if (!isReusableBlock(entity) || !definition || entity.definitionId !== definition.id) return null;
+  const bounds = partsBounds(definition.parts);
+  if (!bounds) return null;
+  const next = { ...entity, name: definition.name, parts: definition.parts,
+    attributes: normalizeBlockAttributes(definition.attributes), width: Math.max(1, bounds.maxX - bounds.minX), height: Math.max(1, bounds.maxY - bounds.minY) };
+  return expandReusableBlock(next) ? next : null;
 }
 
 export function expandDrawingBlocks(entities, include = () => true) {

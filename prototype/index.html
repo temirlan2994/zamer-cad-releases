@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual" />
     <title>Zamer CAD</title>
-    <link rel="stylesheet" href="./styles.css?v=336" />
+    <link rel="stylesheet" href="./styles.css?v=337" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -243,6 +243,8 @@
 
         <div class="draw-tool-menu copy-tool-menu" id="copyToolMenu" role="group" aria-label="Тиражирование" hidden>
           <button type="button" data-copy-mode="array"><span aria-hidden="true">▦</span><small>Тираж</small></button>
+          <button type="button" data-copy-mode="grid"><span data-line-icon="grid" aria-hidden="true"></span><small>Ряды</small></button>
+          <button type="button" data-copy-mode="radial"><span data-line-icon="circle" aria-hidden="true"></span><small>По кругу</small></button>
         </div>
         <div class="draw-tool-menu copy-controls" id="copyControls" role="group" aria-label="Копирование" hidden>
           <div id="copyCountControl">Копий <input id="copyCount" type="number" inputmode="numeric" min="2" max="50" value="3" aria-label="Количество копий в тираже" /></div>
@@ -254,6 +256,8 @@
         <div class="draw-tool-menu select-tool-menu" id="selectToolMenu" role="region" aria-label="Команды выбранного объекта" hidden>
           <button type="button" data-action="break" title="Разрыв" aria-label="Разрыв" hidden><span data-line-icon="breakGap"></span><small class="context-icon-label" aria-hidden="true">Разрыв</small></button>
           <button type="button" data-action="fillet" title="Скруглить" aria-label="Скруглить" hidden><span data-line-icon="fillet"></span><small class="context-icon-label" aria-hidden="true">Скругл.</small></button>
+          <button type="button" data-action="chamfer" title="Фаска" aria-label="Фаска" hidden><span data-line-icon="chamfer"></span><small class="context-icon-label" aria-hidden="true">Фаска</small></button>
+          <button type="button" data-action="edit-block" title="Редактор блока" aria-label="Редактор блока" hidden><span data-line-icon="edit"></span><small class="context-icon-label" aria-hidden="true">Блок</small></button>
           <button type="button" data-action="offset" title="Смещение" aria-label="Смещение" hidden><span data-line-icon="offset"></span><small class="context-icon-label" aria-hidden="true">Отступ</small></button>
           <button type="button" data-action="group" title="Сгруппировать выбранное" aria-label="Сгруппировать выбранное" hidden><span data-line-icon="group"></span><small class="context-icon-label" aria-hidden="true">Группа</small></button>
           <button type="button" data-action="make-block" title="Создать блок из выбранных объектов" aria-label="Создать блок" hidden><span data-line-icon="block"></span><small class="context-icon-label" aria-hidden="true">В блок</small></button>
@@ -283,6 +287,10 @@
             <div class="numeric-stepper-field"><input id="lineLengthInput" type="text" autocomplete="off" inputmode="decimal" enterkeyhint="done" aria-label="Значение" aria-describedby="statusChip" /></div>
             <button class="line-command-primary line-command-submit" type="submit" title="Принять значение" aria-label="Принять значение"><span data-line-icon="check"></span></button>
           </form>
+          <div id="lineChamferControl" class="chamfer-controls" hidden>
+            <div class="line-mode-control"><button type="button" data-chamfer-mode="distances" aria-pressed="true">2 длины</button><button type="button" data-chamfer-mode="angle" aria-pressed="false">Длина ∠</button></div>
+            <div class="chamfer-values"><label>D1 <input id="chamferDistance1" type="text" inputmode="decimal" autocomplete="off" aria-label="Первое расстояние фаски" value="100" /></label><label><span id="chamferSecondLabel">D2</span> <input id="chamferDistance2" type="text" inputmode="decimal" autocomplete="off" aria-label="Второе расстояние фаски" value="100" /></label></div>
+          </div>
           <button id="lineEditSelective" class="line-edit-selective" type="button" title="Выборочная правка с подтверждением" aria-label="Выборочная правка с подтверждением" aria-pressed="false" hidden><span data-line-icon="frame"></span><small class="context-icon-label" aria-hidden="true">Выборочно</small></button>
           <div class="line-command-actions">
             <button id="lineEditCancel" type="button" title="Отменить правку" aria-label="Отменить правку"><span data-line-icon="close"></span></button>
@@ -773,7 +781,7 @@
       </dialog>
     </main>
 
-    <script type="module" src="./app.js?v=355"></script>
+    <script type="module" src="./app.js?v=356"></script>
     <script>
       if (!(new URLSearchParams(window.location.search).get("apk") === "1") && "serviceWorker" in navigator) {
         window.addEventListener("load", function () {

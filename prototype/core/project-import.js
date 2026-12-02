@@ -33,6 +33,7 @@ function scaleDrawing(drawing, factor) {
     entities: drawing.entities.map((entity) => scaleImportEntity(entity, factor)),
     view: scaleView(drawing.view, factor),
     draft: scaleDraft(drawing.draft, factor),
+    ...(drawing.underlays ? { underlays: drawing.underlays.map(item => ({ ...item, x: item.x * factor, y: item.y * factor, width: item.width * factor, height: item.height * factor })) } : {}),
   };
 }
 
