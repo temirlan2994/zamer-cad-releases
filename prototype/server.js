@@ -4,7 +4,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { DEFAULT_LINE_LAYER, normalizeLineLayerSettings } = require("./core/line-layers.js");
 const { normalizeReusableBlocks } = require("./core/reusable-blocks.js");
-const { normalizeUnderlays } = require("./core/underlays.js");
+const { drawingEntitiesWithUnderlays } = require("./core/underlays.js");
 const { normalizeNumericStep } = require("./core/numeric-stepper.js");
 
 const { normalizeOrganization, normalizePlotSettings } = require("./core/project-toolkit.js");
@@ -671,8 +671,8 @@ function defaultProjectPayload(client, body = {}) {
     gridStep: [5, 10, 50, 100, 500, 1000].includes(source.gridStep) ? source.gridStep : 100,
     polarStep: [5, 10, 15, 30, 45, 90].includes(source.polarStep) ? source.polarStep : 5,
     numericStep: normalizeNumericStep(source.numericStep),
-    visibleLayers: Array.isArray(source.visibleLayers) ? source.visibleLayers :
-      [DEFAULT_LINE_LAYER, "dimensions", "text", "areas", "elevations", ...legacyLayers, ...lineLayers.customLineLayers.map(({ id }) => id)],
+    visibleLayers: [...new Set([...(Array.isArray(source.visibleLayers) ? source.visibleLayers :
+      [DEFAULT_LINE_LAYER, "dimensions", "text", "areas", "elevations", "underlays", ...legacyLayers, ...lineLayers.customLineLayers.map(({ id }) => id)]), ...(source.underlays?.length ? ["underlays"] : [])])],
     ...lineLayers,
     annotationLayers: source.annotationLayers === 1 ? 1 : undefined,
     annotationScale: Number.isFinite(source.annotationScale) ? source.annotationScale : 1,
@@ -689,9 +689,8 @@ function defaultProjectPayload(client, body = {}) {
     survey: source.survey,
     draft: source.draft,
     reusableBlocks: normalizeReusableBlocks(source.reusableBlocks),
-    underlays: normalizeUnderlays(source.underlays),
     ...(source.cadSource ? { cadSource: source.cadSource } : {}),
-    entities,
+    entities: drawingEntitiesWithUnderlays({ ...source, entities }),
     thumbnail: source.thumbnail || null,
   };
 }

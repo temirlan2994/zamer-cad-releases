@@ -10,7 +10,7 @@ export const LINE_TYPE_VALUES = ["solid", "dashed", "dotted"];
 const customLayerId = /^line-layer-[A-Za-z0-9_-]{1,64}$/;
 const layerNameCharacters = /[<>\p{Cc}\p{Cs}\p{Bidi_Control}\u2028\u2029]/u;
 const layerColor = /^#[0-9a-f]{6}$/i;
-const builtInLayers = [DEFAULT_LINE_LAYER, "walls", "dimensions", "text", "areas", "elevations", "furniture"];
+const builtInLayers = [DEFAULT_LINE_LAYER, "walls", "dimensions", "text", "areas", "elevations", "furniture", "underlays"];
 
 export function isCustomLineLayerId(value) {
   return typeof value === "string" && customLayerId.test(value);

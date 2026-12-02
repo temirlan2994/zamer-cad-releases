@@ -1,5 +1,5 @@
 import { PDF_PAPERS, normalizePlotWindow } from "./pdf-settings.js";
-import { underlayCorners } from "./underlays.js";
+import { underlayCorners, underlayBounds, isUnderlay, drawingUnderlays } from "./underlays.js";
 import { hatchBounds } from "./hatching.js";
 import { dimensionStyleFor, dimensionArtworkStyleFor, dimensionMeasurementSettings, isStyledDimension } from "./dimension-style.js";
 import { createVectorPdf } from "./vector-pdf.js";
@@ -117,6 +117,7 @@ function dimensionPlotBounds(entity, textWidth, scaleFactor, measurementSettings
 }
 
 function entityPlotBounds(entity, textWidth, scaleFactor, zoneAnchors, measurementSettings) {
+  if (isUnderlay(entity)) return entity.visible ? underlayBounds(entity) : null;
   if (entity.type === "hatch") return hatchBounds(entity);
   if (isReusableBlock(entity)) return reusableBlockBounds(entity);
   if (entity.type === "polyline") return polylineBounds(entity);
@@ -499,7 +500,7 @@ export async function buildPlotPdf(project, entities, details, options, renderPl
     probe.font = `${weight} ${height}px Inter, Arial, sans-serif`;
     return lines.reduce((width, line) => Math.max(width, probe.measureText(line).width), height * 0.8);
   };
-  const bounds = options.area === "window" ? normalizePlotWindow(options.window) : pdfPlotBounds(entities,textWidth,project.annotationScale,measurementSettings,project.underlays || []);
+  const bounds = options.area === "window" ? normalizePlotWindow(options.window) : pdfPlotBounds(entities,textWidth,project.annotationScale,measurementSettings,options.underlays ?? drawingUnderlays(project));
   if(options.area === "window" && !bounds)throw new Error("Выделите участок чертежа рамкой");
   const anchors = planAnnotationAnchors(entities);
   const extents = entities.map(entity => ({ entity, bounds: entityPlotBounds(entity, textWidth, project.annotationScale, anchors, measurementSettings) }));

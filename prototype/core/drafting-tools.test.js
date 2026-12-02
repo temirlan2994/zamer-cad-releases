@@ -4,9 +4,11 @@ import fs from "node:fs/promises";
 import { chamferSelectedPair, chamferLines } from "./line-chamfer.js";
 import { arrayPlacements, arrayEntity, remapArrayReferences } from "./copy-array.js";
 import { areaSchedule, areaScheduleCsv, areaSchedulePdf } from "./area-schedule.js";
-import { calibrateUnderlay, validUnderlays, underlayCorners } from "./underlays.js";
+import { calibrateUnderlay, validUnderlays, underlayCorners, underlayBounds, underlayContains, underlayEntity, drawingEntitiesWithUnderlays, drawingUnderlays } from "./underlays.js";
 import { normalizeReusableBlocks, createReusableBlockInstance, expandReusableBlock, updateReusableBlockInstance } from "./reusable-blocks.js";
-import { validateZamerProject } from "./project-format.js";
+import { scaleStoredEntity, rotateStoredEntity } from "./entity-transform.js";
+import { normalizeLineLayerSettings } from "./line-layers.js";
+import { validStoredEntity, validateZamerProject } from "./project-format.js";
 import { scaleImportedProject } from "./project-import.js";
 import { VectorPdf } from "./vector-pdf.js";
 import { pdfPlotBounds } from "./pdf.js";
@@ -111,4 +113,44 @@ test("block edits preserve instance placement, reflection and scale, and keep pa
   assert.equal(expandReusableBlock(next)[0].lineType, "dashed");
   const saved = validateZamerProject({ entities: [next], reusableBlocks: [nextDefinition] });
   assert.equal(saved.entities[0].attributes.material, "Берёза");
+});
+
+test("legacy underlays migrate to image entities without duplicating canonical images", () => {
+  const entity = underlayEntity(underlay);
+  assert.equal(entity.type, "underlay"); assert.equal(entity.layer, "underlays");
+  assert.deepEqual(drawingEntitiesWithUnderlays({ entities: [first], underlays: [underlay] }), [first, entity]);
+  assert.deepEqual(drawingUnderlays({ entities: [entity], underlays: [underlay] }), [entity]);
+  assert.throws(() => validateZamerProject({ entities: [null], underlays: [underlay] }), /повреждён объект/);
+  assert.equal(validStoredEntity({ ...entity, layer: "measure" }), false);
+  assert.equal(validStoredEntity({ ...entity, flipX: "yes" }), false);
+});
+test("ordinary object transforms preserve raster data and opacity and scale its physical size", () => {
+  const entity = underlayEntity({ ...underlay, x: 200, y: 300, rotation: 0, locked: false });
+  const scaled = scaleStoredEntity(entity, { x: 100, y: 100 }, 2);
+  assert.deepEqual([scaled.x, scaled.y, scaled.width, scaled.height], [300, 500, 2000, 1000]);
+  assert.ok(validStoredEntity(scaled)); assert.equal(scaled.data, entity.data); assert.equal(scaled.opacity, .5);
+  const rotated = rotateStoredEntity(entity, { x: 0, y: 0 }, Math.PI / 2);
+  near(rotated.x, -300); near(rotated.y, 200); near(rotated.rotation, 90); assert.ok(validStoredEntity(rotated));
+  const copy = arrayEntity(entity, { center: { x: 0, y: 0 }, angle: Math.PI / 2, rotate: true });
+  near(copy.rotation, 90); assert.equal(copy.data, entity.data);
+  const project = validateZamerProject({ entities: [entity], lockedLayers: ["underlays"] });
+  const imported = scaleImportedProject(project, 10);
+  assert.equal(imported.entities[0].width, 10000); assert.equal(imported.entities[0].height, 5000);
+  assert.equal(imported.underlays, undefined);
+  assert.deepEqual(normalizeLineLayerSettings(project).lockedLayers, ["underlays"]);
+});
+test("rotated and reflected image selection follows the actual image rectangle", () => {
+  const entity = underlayEntity({ ...underlay, x: 200, y: 300, flipX: true });
+  assert.equal(underlayContains(entity, { x: 0, y: 0 }), true);
+  assert.equal(underlayContains(entity, { x: 300, y: 0 }), false);
+  const bounds = underlayBounds(entity);
+  near(bounds.minX, -300); near(bounds.maxX, 200); near(bounds.minY, -700); near(bounds.maxY, 300);
+  assert.deepEqual(pdfPlotBounds([entity]), bounds);
+});
+test("image object count and combined payload limits apply to copies too", () => {
+  const images = Array.from({ length: 8 }, (_, i) => underlayEntity({ ...underlay, id: `u${i}` }));
+  assert.equal(validUnderlays(images), true);
+  const large = "data:image/png;base64," + "A".repeat(4 * 1024 * 1024 - 22);
+  assert.equal(validUnderlays(images.slice(0, 5).map(e => ({ ...e, data: large }))), false);
+  assert.throws(() => validateZamerProject({ entities: [...images, { ...images[0], id: "ninth" }] }), /подложки/);
 });

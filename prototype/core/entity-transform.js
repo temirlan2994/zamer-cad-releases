@@ -67,7 +67,7 @@ export function scaleStoredEntity(entity, base, factor) {
   }
   if (copy.type === "circle") copy.radius *= factor;
   if (copy.type === "wall" && Number.isFinite(copy.width)) copy.width *= factor;
-  if (copy.type === "block") {
+  if (copy.type === "block" || copy.type === "underlay") {
     if (Number.isFinite(copy.width)) copy.width *= factor;
     if (Number.isFinite(copy.height)) copy.height *= factor;
     if (copy.kind === "reusable") copy.scale = (copy.scale ?? 1) * factor;
@@ -129,7 +129,7 @@ export function rotateStoredEntity(entity, base, radians) {
       line.offset = rotatePoint(line.offset, { x: 0, y: 0 }, radians);
     }
   }
-  if (["block", "text"].includes(copy.type)) {
+  if (["block", "text", "underlay"].includes(copy.type)) {
     copy.rotation = normalizeDegrees((copy.rotation || 0) + radians * 180 / Math.PI);
   }
   return copy;

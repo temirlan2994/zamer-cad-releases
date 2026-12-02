@@ -7,7 +7,7 @@ import { normalizePlanAnnotation } from "./plan-annotations.js";
 import { CUSTOM_LINE_LAYER_PREFIX, DEFAULT_LINE_LAYER, normalizeLineLayerColor, normalizeLineLayerSettings, normalizeLineOverrides, normalizeLineType, normalizeLineWeight } from "./line-layers.js";
 import { expandReusableBlock, isReusableBlock, normalizeReusableBlocks, validBlockAttributes } from "./reusable-blocks.js";
 import { validateCadSource } from "./cad-source.js";
-import { validUnderlays } from "./underlays.js";
+import { validUnderlays, validUnderlay, drawingUnderlays, UNDERLAY_LAYER } from "./underlays.js";
 
 export const MAX_ZAMER_FILE_BYTES = 32 * 1024 * 1024;
 
@@ -60,6 +60,7 @@ export function validStoredEntity(entity) {
       (entity.lineType != null && normalizeLineType(entity.lineType) !== entity.lineType) ||
       (entity.groupId != null && (typeof entity.groupId !== "string" || !entity.groupId.trim()))) return false;
   switch (entity.type) {
+    case "underlay": return entity.layer === UNDERLAY_LAYER && validUnderlay(entity);
     case "line": {
       if (entity.dimensionKind === "leader" && entity.leaderElbow != null && !isLinePoint(entity.leaderElbow)) return false;
       return entity.layer === "dimensions" ? validDimension(entity) : isValidLine(entity);
@@ -101,6 +102,7 @@ function validPolylineDraft(draft) {
 function validateDrawing(drawing, label, customLayerIds) {
   if (!plainObject(drawing) || !Array.isArray(drawing.entities)) throw new Error(`${label}: отсутствует список объектов`);
   if (drawing.underlays !== undefined && !validUnderlays(drawing.underlays)) throw new Error(`${label}: повреждены подложки`);
+  if (!validUnderlays(drawingUnderlays(drawing))) throw new Error(`${label}: повреждены подложки`);
   if (drawing.cadSource !== undefined) validateCadSource(drawing.cadSource, validStoredEntity);
   const ids = new Set();
   for (const [index, entity] of drawing.entities.entries()) {

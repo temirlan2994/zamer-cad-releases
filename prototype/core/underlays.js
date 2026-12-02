@@ -1,6 +1,8 @@
 import { isLinePoint, MAX_LINE_COORDINATE } from "./line-edits.js";
 
 export const MAX_UNDERLAYS = 8;
+export const UNDERLAY_LAYER = "underlays";
+export const isUnderlay = entity => entity?.type === "underlay";
 export const MAX_UNDERLAY_DATA = 4 * 1024 * 1024;
 export function validUnderlay(value) {
   return value && typeof value.id === "string" && value.id.length > 0 && value.id.length <= 100 &&
@@ -9,7 +11,29 @@ export function validUnderlay(value) {
     isLinePoint(value) && [value.width, value.height].every(n => Number.isFinite(n) && n > 0 && n <= MAX_LINE_COORDINATE) &&
     Number.isFinite(value.rotation) && Math.abs(value.rotation) <= 360000 &&
     Number.isFinite(value.opacity) && value.opacity >= .05 && value.opacity <= 1 &&
-    typeof value.locked === "boolean" && typeof value.visible === "boolean" && underlayCorners(value).every(isLinePoint);
+    typeof value.locked === "boolean" && typeof value.visible === "boolean" &&
+    (value.flipX === undefined || typeof value.flipX === "boolean") && underlayCorners(value).every(isLinePoint);
+}
+export function underlayEntity(value) {
+  return validUnderlay(value) ? { ...value, type: "underlay", layer: UNDERLAY_LAYER } : null;
+}
+/** Existing .zamer files store underlays separately; new files use ordinary entities. */
+export function drawingEntitiesWithUnderlays(drawing) {
+  const entities = Array.isArray(drawing?.entities) ? drawing.entities : [];
+  const ids = new Set(entities.map(entity => entity?.id));
+  return [...entities, ...normalizeUnderlays(drawing?.underlays).filter(item => !ids.has(item.id)).map(underlayEntity)];
+}
+export function drawingUnderlays(drawing) {
+  return drawingEntitiesWithUnderlays(drawing).filter(isUnderlay);
+}
+export function underlayBounds(value) {
+  const points = underlayCorners(value);
+  return { minX: Math.min(...points.map(p => p.x)), minY: Math.min(...points.map(p => p.y)), maxX: Math.max(...points.map(p => p.x)), maxY: Math.max(...points.map(p => p.y)) };
+}
+export function underlayContains(value, point) {
+  const a = -value.rotation * Math.PI / 180, dx = point.x - value.x, dy = point.y - value.y;
+  const x = (dx * Math.cos(a) - dy * Math.sin(a)) * (value.flipX ? -1 : 1), y = dx * Math.sin(a) + dy * Math.cos(a);
+  return x >= 0 && y >= 0 && x <= value.width && y <= value.height;
 }
 export function validUnderlays(value) {
   return Array.isArray(value) && value.length <= MAX_UNDERLAYS && value.every(validUnderlay) &&
@@ -20,8 +44,10 @@ export function normalizeUnderlays(value) {
 }
 export function underlayCorners(value) {
   const a = value.rotation * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
-  return [[0, 0], [value.width, 0], [value.width, value.height], [0, value.height]].map(([x, y]) =>
-    ({ x: value.x + x * cos - y * sin, y: value.y + x * sin + y * cos }));
+  return [[0, 0], [value.width, 0], [value.width, value.height], [0, value.height]].map(([x, y]) => {
+    x *= value.flipX ? -1 : 1;
+    return { x: value.x + x * cos - y * sin, y: value.y + x * sin + y * cos };
+  });
 }
 export function calibrateUnderlay(value, first, second, length) {
   if (!validUnderlay(value) || ![first, second].every(isLinePoint) || !(length > 0) || !Number.isFinite(length)) return null;
@@ -61,6 +87,7 @@ export function createUnderlayRenderer(invalidate) {
         ctx.save(); ctx.globalAlpha *= item.opacity;
         ctx.translate(view.panX + item.x * view.scale, view.panY + item.y * view.scale);
         ctx.rotate(item.rotation * Math.PI / 180);
+        if (item.flipX) ctx.scale(-1, 1);
         ctx.drawImage(image, 0, 0, item.width * view.scale, item.height * view.scale); ctx.restore();
       }
     },
