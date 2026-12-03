@@ -2764,6 +2764,18 @@ function drawGlyph(ctx, kindRaw, w, h, options = null) {
     case 'rug': { ctx.setLineDash([180, 140]); rrStroke(x, y, w, h, body); ctx.setLineDash([]); rrStroke(x + w * 0.08, y + h * 0.1, w * 0.84, h * 0.8, body * 0.6); break; }
     case 'piano': { rrFill(x, y, w, h, body * 0.4); ctx.strokeRect(x, y, w, h * 0.42); for (let kx = x + 120; kx < x + w; kx += 120) line(kx, y, kx, y + h * 0.42); break; }
     case 'fireplace': { rrFill(x, y, w, h, body * 0.3); rrStroke(x + w * 0.2, y + h * 0.28, w * 0.6, h * 0.55, body * 0.4); break; }
+    case 'fireplace-built-in': {
+      rrFill(x, y, w, h, body*.2);rrStroke(x+w*.08,y+h*.2,w*.84,h*.6,body*.2);
+      line(x+w*.15,y+h*.65,x+w*.85,y+h*.65);break;
+    }
+    case 'fireplace-corner': {
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineTo(x,y+h);ctx.closePath();ctx.fill();ctx.stroke();
+      line(x+w*.2,y+h*.65,x+w*.65,y+h*.2);break;
+    }
+    case 'fireplace-island': {
+      rrFill(x,y,w,h,mn*.12);rrStroke(x+w*.12,y+h*.12,w*.76,h*.76,mn*.08);
+      circle(0,0,mn*.15);line(x+w*.15,y+h*.78,x+w*.85,y+h*.78);break;
+    }
     case 'aquarium': { rrFill(x, y, w, h, body * 0.4); circle(-w * 0.15, 0, 44); circle(w * 0.18, h * 0.12, 34); break; }
     case 'pool': { rrFill(x, y, w, h, mn * 0.25); rrStroke(x + w * 0.06, y + h * 0.08, w * 0.88, h * 0.84, mn * 0.2); break; }
     case 'car':

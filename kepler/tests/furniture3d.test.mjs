@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createItem, createLevel, createOpening, createProject, createRoom } from '../core/model.js';
-import { buildHouseMesh, shownLevelIds } from '../core/mesh3d.js';
+import { buildHouseMesh, furnitureVolumes, shownLevelIds } from '../core/mesh3d.js';
+import { FURNITURE } from '../core/catalog.js';
 import { furniture3d } from '../core/furniture3d.js';
 import { compositeParts, withDefaultComp } from '../core/composite.js';
 import { pickBoxes, pickFaces, pickObject } from '../core/pick3d.js';
@@ -24,6 +25,33 @@ function house() {
   p.rooms.push(r);
   return p;
 }
+
+test('камины: отдельные модели с топкой, поворотом и ограничением высоты',()=>{
+  for(const kind of ['fireplace','fireplace-built-in','fireplace-corner','fireplace-island']){
+    const def=FURNITURE[kind];
+    const spec=furniture3d(kind);
+    const item=createItem(kind,2000,1500,def.w,def.h,90);
+    const volumes=furnitureVolumes([item],3000,true);
+    assert.ok(volumes.length>=4,kind);
+    assert.ok(new Set(volumes.map(volume=>volume.color)).size>=2,'stone surround and dark firebox');
+    assert.equal(Math.min(...volumes.map(volume=>volume.z0)),spec.z0);
+    assert.equal(Math.max(...volumes.map(volume=>volume.z1)),spec.z0+spec.h);
+    for(const volume of volumes){
+      assert.equal(volume.itemId,item.id);
+      assert.ok(volume.z1>volume.z0);
+      for(const point of volume.poly){
+        assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y));
+        assert.ok(Math.abs(point.x-item.x)<=def.h/2+1e-6 && Math.abs(point.y-item.y)<=def.w/2+1e-6,kind);
+      }
+    }
+    assert.equal(furnitureVolumes([item],3000,false).length,1,'shadows keep a simple footprint');
+    assert.ok(furnitureVolumes([item],800,true).every(volume=>volume.z1<=800),'ceiling clips all parts');
+    const project=house();project.items.push(item);
+    const faces=buildHouseMesh(project,{furniture:true}).filter(face=>face.itemId===item.id);
+    assert.ok(faces.length>=20,kind);
+    assert.ok(faces.every(face=>face.pts.every(point=>Number.isFinite(point.x+point.y+point.z))));
+  }
+});
 
 test('мягкая кровать — основание, матрас, изголовье и подушки в одном габарите', () => {
   const p = house();
