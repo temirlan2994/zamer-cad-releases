@@ -93,7 +93,7 @@ import {
   gridDragEnd, gridDragMove, gridHoverTarget, gridPointerDown, gridToolClick, gridToolHover,
 } from './grids.js';
 import { eatersOf, liftRoom } from '../core/v7/eat-bridge.js';
-import { materializeRailings, moveRailingEnd } from '../core/railings.js';
+import { materializeRailings, moveRailingEnd, remapRoomRailings } from '../core/railings.js';
 import { state } from './state.js';
 import { registerEditGestureCancel } from './edit-guard.js';
 import { afterChange, mutate, pushHistory, refreshDerived, reflowLayoutChanges, restoreFrom, snapshot } from './store.js';
@@ -1223,6 +1223,7 @@ export function bindCanvasInput() {
       }
       // Ручная стена выбирается по ключу: её начало (from) меняется при правке.
       selectObject({ type: 'wall', key: wall.key, from: manual ? undefined : wall.from, at: wall.orient === 'h' ? plan.x : plan.y });
+      if(wall.kind==='outline')return;
       drag = {
         kind: 'wall', key: wall.key, from: wall.from, wall: structuredClone(wall),
         plan, before: snapshot(), moved: false, valid: true,
@@ -1520,9 +1521,11 @@ export function bindCanvasInput() {
       }
       const snap = (value) => Math.round(value / gridStep()) * gridStep();
       const target = { x: snap(plan.x), y: snap(plan.y) };
+      const railingBefore=isOpenRoom(room) && Array.isArray(room.railings)?structuredClone(room):null;
       const result = applyRoomShapeHandle(room, drag.handle, target, {
         mergeTolerance: Math.max(gridStep(), 14 / state.view.scale),
       });
+      if(railingBefore)remapRoomRailings(room,railingBefore,{sameVertices:railingBefore.outline?.length===room.outline?.length});
       drag.merged = result.merged;
       drag.clamped = reanchorOpenings(state.project, room, drag.anchors).clamped;
       if (result.merged) reconcileOpenings();

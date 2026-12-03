@@ -86,6 +86,7 @@ function contentForSelection(sel) {
   if (sel.type === 'wall') {
     const wall = findWall(sel.key, sel.from);
     if (!wall) return null;
+    if(wall.kind==='outline') return {label:'Сторона площадки',html:button('split-wall','⌜','Разделить')};
     if (wall.kind === 'manual') {
       const divides = wallsInsideRooms(state.project).find((q) => q.wallId === wall.wallId && q.divides);
       return {
@@ -138,8 +139,9 @@ function contentForSelection(sel) {
     if (!hit) return null;
     return {
       label: `Перила · ${railingTypeTitle(hit.seg.type).toLowerCase()} · ${Math.round(hit.seg.to - hit.seg.from)} мм`,
-      html: `${button('railing-type', '◇', 'Тип')}
-        ${button('railing-split', '⌜', 'Разделить')}
+      html: `${button('outline-split', '⌜', 'Разделить сторону')}
+        ${button('railing-type', '◇', 'Тип')}
+        ${button('railing-split', '⌜', 'Разделить перила')}
         ${button('delete', '⌫', 'Удалить', 'Del', 'class="danger"')}`,
     };
   }
@@ -259,6 +261,7 @@ export function bindSelectionToolbar() {
   // Модули грузим заранее: иначе первый клик выполняется с задержкой загрузки.
   const actionsReady = import('./plan-actions.js');
   const toolsReady = import('./tools.js');
+  const railingsReady = import('./railing-actions.js');
   el('selectionToolbar')?.addEventListener('click', async (event) => {
     const target = event.target.closest('[data-selection-action]');
     if (!target || target.disabled) return;
@@ -315,9 +318,10 @@ export function bindSelectionToolbar() {
       (await import('./grids.js')).focusGridLabel();
       return;
     }
-    if (action === 'railing-type' || action === 'railing-split') {
-      const ra = await import('./railing-actions.js');
-      if (action === 'railing-type') ra.cycleSelectedRailingType(); else ra.splitSelectedRailing();
+    if (action === 'railing-type' || action === 'railing-split' || action === 'outline-split') {
+      const ra = await railingsReady;
+      if (action === 'outline-split') ra.splitSelectedRailingOutline();
+      else if (action === 'railing-type') ra.cycleSelectedRailingType(); else ra.splitSelectedRailing();
       return;
     }
     if (action === 'roof' || action === 'roof-plan') {

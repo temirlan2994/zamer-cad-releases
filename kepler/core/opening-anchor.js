@@ -14,6 +14,7 @@
 
 import { finalizeRoomOutline, roomBoundaryEdges, roomPolygon } from './room-shape.js';
 import { sideEdge } from './walls.js';
+import { remapRoomRailings } from './railings.js';
 
 const EPS = 0.5;
 const alongBase = (room, orient) => (orient === 'h' ? room.x : room.y);
@@ -117,5 +118,8 @@ export function keepOpenings(project, room, fn, map) {
 // finalizeRoomOutline меняет room.x/y (габарит) и номера сторон контура —
 // проёмы остаются на месте.
 export function finalizeRoomOutlineKeepOpenings(project, room) {
-  return keepOpenings(project, room, () => finalizeRoomOutline(room)).result;
+  const before=Array.isArray(room.railings)?structuredClone(room):null;
+  const result=keepOpenings(project, room, () => finalizeRoomOutline(room)).result;
+  if(before)remapRoomRailings(room,before);
+  return result;
 }

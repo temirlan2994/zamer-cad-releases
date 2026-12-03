@@ -36,6 +36,7 @@ import { itemBounds } from './core/clearance.js';
 import { roomNetAreaM2 } from './core/rooms.js';
 import { isOpenRoom, isRoundItem, isShaft, isStructural, roomColors } from './core/catalog.js';
 import { RAILING_INSET, roomRailings } from './core/railings.js';
+import { openRoomOutlineWalls } from './core/open-room-outline.js';
 import {
   buildZonePolygon, neighborBuffers, neighborRectCorners, polygonAreaM2, sunPosition,
   polylineMidpoints, shadowVector, shadowPolygonFromCorners,
@@ -1096,7 +1097,7 @@ export function createRenderer(canvas) {
     }
     state._wallUI = null;
     const selWall = state.selection?.type === 'wall'
-      ? walls.find((wall) => wall.key === state.selection.key &&
+      ? [...walls,...(String(state.selection.key).startsWith('outline|')?openRoomOutlineWalls(state.project):[])].find((wall) => wall.key === state.selection.key &&
         (state.selection.from === undefined || Math.abs(wall.from - state.selection.from) < 1))
       : null;
     if (selWall) drawSelectedWallUI(ctx, state, selWall, p2s, tokens);
@@ -3326,6 +3327,12 @@ function drawSelectedOpeningUI(ctx, state, opening, walls, w2s, scale, tokens) {
 // У общей стены показываются оба помещения. Подписи кликабельны и используют
 // тот же инлайн-ввод, что размеры дверей и окон.
 function drawSelectedWallUI(ctx, state, wall, w2s, tokens) {
+  if(wall.kind==='outline') {
+    const a=w2s(wall.center.x1,wall.center.y1),b=w2s(wall.center.x2,wall.center.y2);
+    ctx.save();ctx.strokeStyle=tokens.accent;ctx.lineWidth=5;
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();
+    return;
+  }
   const ui = { dims: [] };
   ctx.save();
   ctx.strokeStyle = tokens.accent;

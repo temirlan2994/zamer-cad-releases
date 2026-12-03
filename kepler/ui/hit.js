@@ -12,6 +12,7 @@ import { openingRect, wallContains, wallDistance } from '../core/walls.js';
 import { openingContainsPoint } from '../core/wall-frame.js';
 import { roomContainsPoint } from '../core/room-shape.js';
 import { RAILING_INSET, roomRailings } from '../core/railings.js';
+import { openRoomOutlineWalls } from '../core/open-room-outline.js';
 import {
   HANDLE_SIZE, SITE_INSERT_HANDLE_MIN_EDGE_PX, itemCorners, itemRotators, neighborCorners, neighborRotators, openingHandles,
   roomHandles, rotateVec, underlayCenter, underlayHandles, underlayRotators,
@@ -334,7 +335,8 @@ export function hitSiteObject(world) {
 }
 
 export function findWall(key, from) {
-  return state.walls.find((w) => w.key === key && (from === undefined || Math.abs(w.from - from) < 1)) || null;
+  const match=w=>w.key===key && (from===undefined || Math.abs(w.from-from)<1);
+  return state.walls.find(match) || (String(key).startsWith('outline|')?openRoomOutlineWalls(state.project).find(match):null) || null;
 }
 
 export function nearestWall(p, maxScreenDist = 26) {

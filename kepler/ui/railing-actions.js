@@ -11,6 +11,19 @@ import { toast } from './dom.js';
 import { state } from './state.js';
 import { mutate } from './store.js';
 import { selectObject } from './tools.js';
+import { openRoomOutlineWalls } from '../core/open-room-outline.js';
+import { openSplitInput } from './split-input.js';
+
+export function splitSelectedRailingOutline() {
+  const hit=selectedRailing();
+  if(!hit)return;
+  const at=hit.seg.sideFrom+(state.selection.at??(hit.seg.from+hit.seg.to)/2);
+  const edge=openRoomOutlineWalls(state.project).find(edge=>edge.rooms[0]===hit.room.id &&
+    edge.orient===hit.seg.orient && Math.abs(edge.edge-hit.seg.edge)<1 && at>=edge.from && at<=edge.to);
+  if(!edge)return;
+  selectObject({type:'wall',key:edge.key,from:edge.from,at});
+  openSplitInput(edge,at);
+}
 
 // Выбранный сегмент: { room, seg } (seg — с геометрией) или null.
 export function selectedRailing(sel = state.selection) {

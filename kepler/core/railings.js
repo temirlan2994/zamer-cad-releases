@@ -1,7 +1,9 @@
 // Перила открытых помещений (терраса, балкон, крыльцо) — объект плана.
 //
 // room.railings (необязательно) — сегменты вдоль сторон габарита комнаты:
-//   { id, side: 0..3, from, to, type, height }
+//   { id, side: 0..3 | 'edge-N', from, to, type, height }
+// For a custom outline edge-N names its polygon edge; offsets are local to
+// that edge, so railings also follow the inside edges of an L-shaped platform.
 // from/to — мм от начала стороны (левого конца у горизонтальной 0/2,
 // верхнего у вертикальной 1/3), type — RAILING_TYPES, height — мм.
 // Поля нет (старые проекты, новые террасы) — перила по умолчанию: свободные
@@ -14,6 +16,7 @@
 
 import { DEFAULT_EXTERIOR, isOpenRoom } from './catalog.js';
 import { openRoomRailingSegments, sideEdge } from './walls.js';
+import { roomBoundaryEdges, roomPolygon } from './room-shape.js';
 
 export const RAILING_TYPES = [
   { id: 'rails', title: 'Поручни' },
@@ -31,7 +34,17 @@ const TYPE_IDS = new Set(RAILING_TYPES.map((t) => t.id));
 const SIDES = [0, 1, 2, 3];
 const round = (v) => Math.round(v);
 
-export const sideLength = (room, side) => (side % 2 === 0 ? room.w : room.h);
+const isContourSide=side=>typeof side==='string' && /^edge-\d+$/.test(side);
+export function railingSideEdge(room,side) {
+  return isContourSide(side)?roomBoundaryEdges(room).find(edge=>`edge-${edge.index}`===side):sideEdge(room,side);
+}
+export const sideLength = (room, side) => isContourSide(side)
+  ? ((edge)=>edge?edge.to-edge.from:0)(railingSideEdge(room,side))
+  : (side % 2 === 0 ? room.w : room.h);
+export const railingSideTitle=side=>isContourSide(side)?`Сторона ${Number(side.slice(5))+1}`:['Сверху','Справа','Снизу','Слева'][side];
+export function roomRailingSides(room) {
+  return roomBoundaryEdges(room).map(edge=>({side:room.outline||room.notch?`edge-${edge.index}`:edge.side}));
+}
 export const railingTypeTitle = (type) => RAILING_TYPES.find((t) => t.id === type)?.title || type;
 
 export function clampRailingHeight(h) {
@@ -54,8 +67,8 @@ export function normalizeRailingList(list) {
   const ids = new Set();
   for (const s of list) {
     if (!s || typeof s !== 'object') continue;
-    const side = Number(s.side);
-    if (!SIDES.includes(side)) continue;
+    const side = isContourSide(s.side)?s.side:Number(s.side);
+    if (!SIDES.includes(side) && !isContourSide(side)) continue;
     let from = Number(s.from);
     let to = Number(s.to);
     if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
@@ -78,9 +91,10 @@ export function normalizeRailingList(list) {
 export function defaultRailings(room, rooms, settings) {
   const exterior = Number(settings?.exterior) || DEFAULT_EXTERIOR;
   return openRoomRailingSegments(room, rooms, { exterior }).map((s) => {
-    const base = s.orient === 'h' ? room.x : room.y;
+    const base = isContourSide(s.side)?s.sideFrom:s.orient === 'h' ? room.x : room.y;
     const from = round(s.from - base);
-    return { id: `auto-${s.side}-${from}`, side: s.side, from, to: round(s.to - base), type: 'rails', height: RAILING_HEIGHT };
+    return { id: `auto-${s.side}-${from}`, side: s.side, from, to: round(s.to - base), type: 'rails', height: RAILING_HEIGHT,
+      ...(isContourSide(s.side)?{edgeOrient:s.orient,edgeLength:s.sideTo-s.sideFrom}:{}) };
   });
 }
 
@@ -99,12 +113,28 @@ function clampToRoom(room, seg) {
 export function railingList(room, rooms, settings) {
   if (!room || !isOpenRoom(room)) return [];
   const list = hasOwnRailings(room) ? room.railings : defaultRailings(room, rooms, settings);
-  return list.map((s) => clampToRoom(room, s)).filter(Boolean);
+  const pieces=[];
+  for(const seg of list) {
+    if((room.outline||room.notch) && !isContourSide(seg.side)) {
+      const original=sideEdge(room,seg.side);
+      let part=0;
+      for(const edge of roomBoundaryEdges(room).filter(edge=>edge.side===seg.side)) {
+        const from=Math.max(edge.from,original.from+seg.from),to=Math.min(edge.to,original.from+seg.to);
+        if(to-from<RAILING_MIN_LEN)continue;
+        pieces.push({...seg,id:part++?`${seg.id}:${edge.index}`:seg.id,side:`edge-${edge.index}`,from:from-edge.from,to:to-edge.from,
+          edgeOrient:edge.orient,edgeLength:edge.to-edge.from});
+      }
+    } else {
+      const piece=clampToRoom(room,seg);
+      if(piece)pieces.push(piece);
+    }
+  }
+  return pieces;
 }
 
 // Геометрия сегмента в плане: ориентация, линия грани, наружу, концы a…b.
 export function railingGeometry(room, seg) {
-  const e = sideEdge(room, seg.side);
+  const e = railingSideEdge(room, seg.side);
   return {
     ...seg, orient: e.orient, edge: e.edge, outward: e.outward,
     a: e.from + seg.from, b: e.from + seg.to, sideFrom: e.from, sideTo: e.to,
@@ -127,7 +157,7 @@ export function projectRailings(project) {
 
 export function materializeRailings(room, rooms, settings) {
   if (!hasOwnRailings(room)) room.railings = defaultRailings(room, rooms, settings);
-  else room.railings = room.railings.map((s) => clampToRoom(room, s)).filter(Boolean);
+  else room.railings = railingList(room,rooms,settings);
   return room.railings;
 }
 
@@ -214,9 +244,10 @@ export function setSideRailing(room, rooms, settings, side, on) {
   const seg = {
     id: railingId(), side, from: 0, to: round(sideLength(room, side)),
     type: sample?.type || 'rails', height: sample?.height || RAILING_HEIGHT,
+    ...(isContourSide(side)?{edgeOrient:railingSideEdge(room,side).orient,edgeLength:sideLength(room,side)}:{}),
   };
   room.railings.push(seg);
-  room.railings.sort((p, q) => p.side - q.side || p.from - q.from);
+  room.railings.sort((p, q) => String(p.side).localeCompare(String(q.side),undefined,{numeric:true}) || p.from - q.from);
   return seg.id;
 }
 
@@ -226,9 +257,54 @@ export function setSideRailing(room, rooms, settings, side, on) {
 // комнаты до поворота).
 export function turnRailings(list, oldH) {
   if (!Array.isArray(list)) return list;
-  return list.map((s) => (s.side % 2 === 0
+  return list.map((s) => isContourSide(s.side)
+    ? {...s,edgeOrient:s.edgeOrient==='h'?'v':'h',...(s.edgeOrient==='v'?{from:round(s.edgeLength-s.to),to:round(s.edgeLength-s.from)}:{})}
+    : (s.side % 2 === 0
     ? { ...s, side: (s.side + 1) % 4 }
     : { ...s, side: (s.side + 1) % 4, from: round(oldH - s.to), to: round(oldH - s.from) }));
+}
+
+// Preserve edited railing styles and gaps when an outline is split, moved or
+// simplified. Index correspondence is used only during a vertex/edge gesture.
+export function remapRoomRailings(room,before,{sameVertices=false}={}) {
+  if(!isOpenRoom(room) || !hasOwnRailings(before))return;
+  const old=roomRailings(before,[],{}),edges=roomBoundaryEdges(room);
+  const contour=Boolean(room.outline||room.notch);
+  const used=new Set(),out=[];
+  const append=(seg,edge,from,to,id)=>{
+    if(to-from<RAILING_MIN_LEN)return;
+    const side=contour?`edge-${edge.index}`:edge.side;
+    const stored={...seg};
+    for(const key of ['orient','edge','outward','a','b','sideFrom','sideTo'])delete stored[key];
+    out.push({...stored,id,side,from:round(from),to:round(to),edgeOrient:edge.orient,edgeLength:edge.to-edge.from});
+    used.add(edge.index);
+  };
+  for(const seg of old) {
+    const original=railingSideEdge(before,seg.side);
+    const edgeIndex=isContourSide(seg.side)?Number(seg.side.slice(5)):original.index;
+    if(sameVertices && isContourSide(seg.side)) {
+      const edge=edges.find(edge=>edge.index===edgeIndex);
+      if(edge)append(seg,edge,Math.min(seg.from,edge.to-edge.from),
+        Math.abs(seg.to-(original.to-original.from))<1?edge.to-edge.from:Math.min(seg.to,edge.to-edge.from),seg.id);
+      continue;
+    }
+    let part=0;
+    for(const edge of edges) {
+      if(edge.orient!==seg.orient || edge.outward!==seg.outward || Math.abs(edge.edge-seg.edge)>.5)continue;
+      const from=Math.max(seg.a,edge.from),to=Math.min(seg.b,edge.to);
+      append(seg,edge,from-edge.from,to-edge.from,part++?`${seg.id}:${edge.index}`:seg.id);
+    }
+  }
+  if(sameVertices && old.length) {
+    const previousIndices=new Set(roomBoundaryEdges(before).map(edge=>edge.index));
+    const count=roomPolygon(room).length;
+    for(const edge of edges)if(!previousIndices.has(edge.index) && !used.has(edge.index)) {
+      const neighbor=old.find(seg=>isContourSide(seg.side) &&
+        [((edge.index-1+count)%count),((edge.index+1)%count)].includes(Number(seg.side.slice(5))));
+      if(neighbor)append(neighbor,edge,0,edge.to-edge.from,railingId());
+    }
+  }
+  room.railings=out;
 }
 
 // Попадание точки p (мм плана) в перила комнаты: полоса между наружной и
