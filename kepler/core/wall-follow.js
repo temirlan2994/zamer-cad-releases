@@ -25,7 +25,7 @@
 //   Остаток грани у конца короче зазора + 100 мм или сосед — шахта — как
 //   раньше: грань целиком.
 
-import { isShaft } from './catalog.js';
+import { isOpenRoom, isShaft } from './catalog.js';
 import { captureOpeningAnchors, reanchorOpenings } from './opening-anchor.js';
 import { clampRoomNotch, roomBoundaryEdges, roomPolygon, WALL_SPLIT_MIN_GAP } from './room-shape.js';
 import { MIN_ROOM_SIZE, MIN_SHAFT_SIZE, validateRoomPlacement } from './rooms.js';
@@ -61,9 +61,9 @@ export function edgeAtPoint(room, point) {
 // (stepLo/stepHi — грань соседа выходит за этот конец, там ступенька).
 export function findFollowers(rooms, movingId, movingEdges, { shapeOf = (r) => r, maxGap = MAX_SHARED_GAP } = {}) {
   const moving = rooms.find((r) => r.id === movingId);
-  if (!moving || !movingEdges?.length) return [];
+  if (!moving || isOpenRoom(moving) || !movingEdges?.length) return [];
   const ctx = moving.parentId || null;
-  const others = rooms.filter((r) => r.id !== movingId && (r.parentId || null) === ctx)
+  const others = rooms.filter((r) => r.id !== movingId && !isOpenRoom(r) && (r.parentId || null) === ctx)
     .map((r) => ({ id: r.id, shaft: isShaft(r), edges: roomBoundaryEdges(shapeOf(r)) }));
   const picked = new Map(); // id → edges
   const seen = new Set();

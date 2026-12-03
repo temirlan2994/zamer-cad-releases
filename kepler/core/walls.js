@@ -176,13 +176,13 @@ export function projectAdjacencies(project) {
 // или снаружи не дальше MAX_SHARED_GAP.
 export function openRoomRailingSegments(room, rooms, { exterior = DEFAULT_EXTERIOR } = {}) {
   if (!isOpenRoom(room)) return [];
+  const edges=roomBoundaryEdges(room);
   const cutsBySide = new Map();
   for (const other of rooms) {
     if (other.id === room.id || isShaft(other) || (other.parentId || null) !== (room.parentId || null)) continue;
     const wallT = isOpenRoom(other) ? 0 : (Number(other.walls?.exterior) || exterior);
     for (const o of roomRects(other)) {
-      for (const side of [0, 1, 2, 3]) {
-        const edge = sideEdge(room, side);
+      for (const edge of edges) {
         const lo = edge.orient === 'h' ? o.y : o.x;
         const hi = edge.orient === 'h' ? o.y + o.h : o.x + o.w;
         if (edge.edge < lo - MAX_SHARED_GAP || edge.edge > hi + MAX_SHARED_GAP) continue;
@@ -192,16 +192,16 @@ export function openRoomRailingSegments(room, rooms, { exterior = DEFAULT_EXTERI
         const aHi = (edge.orient === 'h' ? o.x + o.w : o.y + o.h) + wallT;
         const span = overlap1d(edge.from, edge.to, aLo, aHi);
         if (!span) continue;
-        if (!cutsBySide.has(side)) cutsBySide.set(side, []);
-        cutsBySide.get(side).push(span);
+        if (!cutsBySide.has(edge.index)) cutsBySide.set(edge.index, []);
+        cutsBySide.get(edge.index).push(span);
       }
     }
   }
   const result = [];
-  for (const side of [0, 1, 2, 3]) {
-    const edge = sideEdge(room, side);
-    for (const segment of subtractIntervals(edge.from, edge.to, cutsBySide.get(side) || [])) {
-      result.push({ side, ...edge, from: segment.from, to: segment.to });
+  for (const edge of edges) {
+    const side=room.outline||room.notch?`edge-${edge.index}`:edge.side;
+    for (const segment of subtractIntervals(edge.from, edge.to, cutsBySide.get(edge.index) || [])) {
+      result.push({ ...edge, side, sideFrom:edge.from, sideTo:edge.to, from: segment.from, to: segment.to });
     }
   }
   return result;

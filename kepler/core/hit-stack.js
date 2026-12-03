@@ -9,6 +9,7 @@ import { roomContainsPoint } from './room-shape.js';
 import { openingRect, wallContains } from './walls.js';
 import { openingContainsPoint } from './wall-frame.js';
 import { railingHit } from './railings.js';
+import { openRoomOutlineHit } from './open-room-outline.js';
 
 // Мебель реагирует на мышь только при крупном плане (знаменатель масштаба ≤ 80,
 // как в строке состояния «≈ 1:80»): издали мышь работает с помещением, и мебель
@@ -56,6 +57,10 @@ export function planHitStack(project, walls, scale, point) {
   const underHouse = rail && project.rooms.some((r) => !isOpenRoom(r) && !isShaft(r) && roomContainsPoint(r, point.x, point.y));
   if (rail && !underHouse && !walls.some((wall) => wall.kind !== 'joint' && wall.kind !== 'chamfer' && wallContains(wall, point))) {
     hits.push({ type: 'railing', roomId: rail.room.id, id: rail.seg.id, at: rail.at, entity: rail.seg });
+  }
+  for(const edge of openRoomOutlineHit(project,point,scale>0?6/scale:60)) {
+    if(project.rooms.some(room=>!isOpenRoom(room) && !isShaft(room) && roomContainsPoint(room,point.x,point.y)))continue;
+    hits.push({type:'wall',key:edge.key,from:edge.from,entity:edge});
   }
   const roomLayer = (room) => (isShaft(room) ? 3 : room.parentId ? 2 : isOpenRoom(room) ? 0 : 1);
   const roomOrder = project.rooms.map((room, index) => ({ room, index }))

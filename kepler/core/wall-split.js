@@ -7,11 +7,12 @@
 // Атомарно: сначала проверка на копиях, потом правка; если правка задела
 // проёмы (точка деления на двери/окне) — всё возвращается как было.
 
-import { isShaft } from './catalog.js';
+import { isOpenRoom, isShaft } from './catalog.js';
 import { keepOpenings } from './opening-anchor.js';
 import { roomBoundaryEdges, roomPolygon, WALL_SPLIT_MIN_GAP } from './room-shape.js';
 import { liftRoom, nominalShape } from './v7/eat-bridge.js';
 import { restoreRoom } from './wall-edit.js';
+import { remapRoomRailings } from './railings.js';
 
 const EPS = 0.5;
 const clone = (value) => structuredClone(value);
@@ -40,6 +41,7 @@ export function wallFaceAt(shape, wall, at, minGap = WALL_SPLIT_MIN_GAP) {
 // Две совпадающие вершины в точке at на ребре линии line (строго: точка не
 // ближе minGap к концам ребра, иначе false и комната не меняется).
 export function insertSplitVertices(room, orient, line, at, minGap = WALL_SPLIT_MIN_GAP) {
+  const before=isOpenRoom(room) && Array.isArray(room.railings)?clone(room):null;
   const points = roomPolygon(room);
   for (let i = 0; i < points.length; i += 1) {
     const a = points[i]; const b = points[(i + 1) % points.length];
@@ -54,6 +56,7 @@ export function insertSplitVertices(room, orient, line, at, minGap = WALL_SPLIT_
     points.splice(i + 1, 0, { ...p }, { ...p });
     room.outline = points.map((q) => ({ x: q.x - room.x, y: q.y - room.y }));
     delete room.notch;
+    if(before)remapRoomRailings(room,before);
     return true;
   }
   return false;
@@ -63,11 +66,12 @@ export function insertSplitVertices(room, orient, line, at, minGap = WALL_SPLIT_
 // в осях дома). Съеденные комнаты поднимаются до номинала (как в жесте).
 // → { ok: true, roomIds } | { ok: false, reason } (при отказе проект не тронут).
 export function splitWallRooms(project, wall, at, { minGap = WALL_SPLIT_MIN_GAP } = {}) {
-  if (!wall || !['own', 'shared'].includes(wall.kind) || !Number.isFinite(at)) {
+  if (!wall || !['own', 'shared','outline'].includes(wall.kind) || !Number.isFinite(at)) {
     return { ok: false, reason: 'Эту стену разделить нельзя' };
   }
   const rooms = (wall.rooms || []).map((id) => project.rooms.find((r) => r.id === id));
   if (!rooms.length || rooms.some((r) => !r)) return { ok: false, reason: 'Помещение стены не найдено' };
+  if(wall.kind==='outline' && (rooms.length!==1 || !isOpenRoom(rooms[0])))return {ok:false,reason:'Контур площадки не найден'};
   const shared = wall.kind === 'shared';
   if (shared && rooms.length !== 2) return { ok: false, reason: 'Эту стену разделить нельзя' };
   if (shared) {

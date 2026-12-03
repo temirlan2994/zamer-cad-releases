@@ -18,7 +18,7 @@ import { planToScreen, requestDraw } from './view.js';
 
 const STEP = 50;
 // Собственная стена — одна комната, общая — обе (core/wall-split.js).
-const isSplittable = (wall) => Boolean(wall && (wall.kind === 'own' || wall.kind === 'shared') &&
+const isSplittable = (wall) => Boolean(wall && ['own','shared','outline'].includes(wall.kind) &&
   wall.rooms?.length && wall.rooms.every((id) => roomById(state.project, id)));
 
 function editWall() {
@@ -64,7 +64,9 @@ export function openSplitInput(wall, at) {
   }
   state.splitEdit = { key: wall.key, from: wall.from, along: snapAlong(wall, Number.isFinite(at) ? at : (lo + hi) / 2), typed: '' };
   requestDraw();
-  toast('Ведите вдоль стены и нажмите — стена разделится. Цифры — точный размер, Esc — отмена');
+  toast(wall.kind==='outline'
+    ? 'Укажите точку на стороне площадки. Цифры — точный размер, Enter — разделить, Esc — отмена'
+    : 'Ведите вдоль стены и нажмите — стена разделится. Цифры — точный размер, Esc — отмена');
 }
 
 export function hideSplitInput() {
@@ -151,6 +153,7 @@ export function splitWallAt(wall, along) {
   selectObject({ type: 'room', id: roomId });
   toast(ids.length > 1
     ? 'Общая стена разделена в обеих комнатах — тяните половину за круглую точку, соседняя комната поедет вместе (Alt — оторвать)'
+    : wall.kind==='outline' ? 'Сторона разделена — тяните половину за круглую точку, чтобы изменить контур площадки'
     : 'Стена разделена без изменения формы — тяните любую половину за круглую точку');
   return true;
 }

@@ -665,6 +665,13 @@ function renderRoomProps(panel, room) {
 
 function renderWallProps(panel, wall) {
   if (!wall) { renderProjectProps(panel); return; }
+  if(wall.kind==='outline') {
+    const room=roomById(state.project,wall.rooms[0]);
+    panel.innerHTML=`<h2>Сторона площадки</h2><p class="subtitle">${escapeHtml(room?.name||'')}</p>
+      <div class="prop-block"><div class="prop-row"><span>Длина</span><strong>${Math.round(wall.to-wall.from)} мм</strong></div>
+      <p class="empty-hint">Нажмите «Разделить», укажите точку и потяните половину стороны за круглую ручку.</p></div>`;
+    return;
+  }
   if (wall.kind === 'manual') { renderManualWallProps(panel, wall); return; }
   const roomA = roomById(state.project, wall.rooms[0]);
   const roomB = wall.rooms[1] ? roomById(state.project, wall.rooms[1]) : null;
