@@ -873,6 +873,30 @@ export function furnitureVolumes(items, top = Infinity, detailed = false) {
     const lift = Number(item.elev3d) || 0;
     const lo = Math.min(top - 1, Math.max(0, (spec.z0 || 0) + lift));
     const hi = Math.min(top, lo + Math.max(1, spec.h));
+    if (detailed && spec.model === 'fireplace') {
+      const height=hi-lo;
+      const base=lo+height*.12, cap=hi-height*.1;
+      const rect=(x0,y0,x1,y1)=>localRect(p,x0*p.w,y0*p.h,x1*p.w,y1*p.h);
+      if(spec.corner){
+        const triangle=rect(-.5,-.5,.5,.5).filter((_,index)=>index!==2);
+        box(triangle,lo,base,item,spec.color);box(triangle,cap,hi,item,spec.color);
+        box(rect(-.5,-.5,.5,-.38),base,cap,item,spec.color);
+        box(rect(-.5,-.38,-.38,.5),base,cap,item,spec.color);
+        box(rect(-.38,-.38,.38,.38).filter((_,index)=>index!==2),base,cap,item,'#303336');
+      } else if(spec.island){
+        box(rect(-.5,-.5,.5,.5),lo,base,item,spec.color);
+        box(rect(-.42,-.42,.42,.42),base,lo+height*.58,item,'#303336');
+        box(rect(-.5,-.5,.5,.5),lo+height*.58,lo+height*.65,item,spec.color);
+        box(rect(-.14,-.14,.14,.14),lo+height*.65,hi,item,'#494b4c');
+      } else {
+        box(rect(-.5,-.5,.5,.5),lo,base,item,spec.color);
+        box(rect(-.5,-.5,.5,.5),cap,hi,item,spec.color);
+        box(rect(-.5,-.5,-.35,.5),base,cap,item,spec.color);
+        box(rect(.35,-.5,.5,.5),base,cap,item,spec.color);
+        box(rect(-.35,-.5,.35,.44),base,cap,item,'#303336');
+      }
+      return;
+    }
     if (spec.model === 'upholstered-bed') {
       const d = spec.design;
       const sx = p.w / d.w;

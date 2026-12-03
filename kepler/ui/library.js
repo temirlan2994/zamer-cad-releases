@@ -21,6 +21,7 @@ import { closeSheets, isPhone, openLibrarySheet } from './mobile.js';
 
 let furnitureCat = 'seating';
 let furnitureFilter = 'all';
+let furnitureSubcategory = '';
 let projectLibraryBound = false;
 // Карточки помещений зависят от программы дома, поэтому после правки проекта
 // их нужно обновить. Но закрытый каталог не должен ради этого заново запускать
@@ -68,8 +69,9 @@ function syncCatalogTabs() {
   }
 }
 
-function chooseCategory(id) {
+function chooseCategory(id, subcategory = '') {
   furnitureCat = id;
+  furnitureSubcategory = subcategory;
   lastCategory.set(furnitureFilter, id);
   el('furnSearch').value = '';
   el('objectCatalogTabs').classList.remove('search-open');
@@ -480,7 +482,8 @@ function furnitureList() {
     const allowed = new Set(furnitureForRoomCategory(furnitureFilter).map(item => item.kind));
     return searchRoomFurniture(q).filter(item => allowed.has(item.kind));
   }
-  return furnitureCategoryGroups(furnitureFilter).find(group => group.id === furnitureCat)?.items || [];
+  const items = furnitureCategoryGroups(furnitureFilter).find(group => group.id === furnitureCat)?.items || [];
+  return furnitureSubcategory ? items.filter(item=>item.subcat===furnitureSubcategory) : items;
 }
 
 function renderFurnitureItems() {
@@ -497,9 +500,20 @@ function renderFurnitureItems() {
       button.dataset.category=group.id; button.textContent=group.title;
       button.addEventListener('click',()=>chooseCategory(group.id));
       rail.append(button);
+      if(group.id === 'decor' && group.items.some(item=>item.subcat==='fireplaces')) {
+        const child=document.createElement('button');child.type='button';
+        child.className='catalog-subcategory';child.dataset.subcategory='fireplaces';child.dataset.parentCategory=group.id;
+        child.textContent='Камины';child.addEventListener('click',()=>chooseCategory(group.id,'fireplaces'));
+        rail.append(child);
+      }
     }
   }
-  for (const button of rail.children) button.setAttribute('aria-pressed',String(button.dataset.category===furnitureCat));
+  for (const button of rail.children) {
+    const active = button.dataset.subcategory
+      ? button.dataset.parentCategory===furnitureCat && button.dataset.subcategory===furnitureSubcategory
+      : button.dataset.category===furnitureCat && !furnitureSubcategory;
+    button.setAttribute('aria-pressed',String(active));
+  }
   rail.hidden = searching;
   syncCatalogTabs();
   const stroke = getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || '#33443b';

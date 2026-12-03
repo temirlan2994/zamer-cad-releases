@@ -46,7 +46,9 @@ export const FURNITURE_3D = Object.freeze({
   fridge: { h: 1900 }, 'fridge-side': { h: 1800 }, washer: { h: 850 }, dryer: { h: 850 }, dishwasher: { h: 850 },
   tv: { h: 750, z0: 700 }, boiler: { h: 800, z0: 1000 }, hood: { h: 400, z0: 1700 }, 'ac-unit': { h: 300, z0: 2200 },
   'coffee-table-2': { h: 450 }, plant: { h: 1000 }, 'floor-lamp': { h: 1600 }, rug: { h: 10 }, 'rug-round': { h: 10 },
-  piano: { h: 1250 }, fireplace: { h: 1100 }, aquarium: { h: 1300 }, chandelier: { h: 400, z0: 2000 }, curtain: { h: 2500 },
+  piano: { h: 1250 }, fireplace: { h: 1100 }, 'fireplace-built-in': { h: 700, z0: 400 },
+  'fireplace-corner': { h: 1100 }, 'fireplace-island': { h: 1800 },
+  aquarium: { h: 1300 }, chandelier: { h: 400, z0: 2000 }, curtain: { h: 2500 },
   'coat-rack': { h: 2000 }, 'shoe-bench': { h: 500 }, mirror: { h: 900, z0: 900 }, 'umbrella-stand': { h: 600 },
   car: { h: 1500 }, 'car-suv': { h: 1800 }, motorcycle: { h: 1100 }, workbench: { h: 900 }, 'garden-set': { h: 750 },
   'garden-lounger': { h: 400 }, bbq: { h: 900 }, pool: { h: 30 }, gazebo: { h: 2700 }, trampoline: { h: 900 },
@@ -102,6 +104,9 @@ export function furniture3d(kind, layer) {
   }
   const cat = CAT_3D[FURNITURE[kind]?.cat] || DEFAULT_3D;
   const own = FURNITURE_3D[kind];
+  if (FURNITURE[kind]?.subcat === 'fireplaces') {
+    return {h:own.h,z0:own.z0 || 0,color:'#a59e94',model:'fireplace',corner:kind==='fireplace-corner',island:kind==='fireplace-island'};
+  }
   const bed = bedDesign(kind);
   if (bed) return { h: bed.headboardH, z0: 0, color: cat.color, model: 'upholstered-bed', design: bed };
   if (kind === 'coffee-table' || kind === 'coffee-table-2') {

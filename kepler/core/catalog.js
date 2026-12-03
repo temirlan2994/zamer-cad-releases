@@ -138,7 +138,10 @@ export const FURNITURE = {
   'floor-lamp': { title: 'Торшер', cat: 'decor', w: 400, h: 400, rules: { center: false, priority: 9 } },
   rug: { title: 'Ковёр', cat: 'decor', w: 2000, h: 1400, rules: { center: true, priority: 10 } },
   piano: { title: 'Пианино', cat: 'decor', w: 1500, h: 600, rules: { wall: true, clearFront: 800, tall: true, priority: 3 } },
-  fireplace: { title: 'Камин', cat: 'decor', w: 1200, h: 500, rules: { wall: true, clearFront: 900, tall: true, priority: 2 } },
+  fireplace: { title: 'Камин пристенный', cat: 'decor', subcat: 'fireplaces', w: 1200, h: 500, rules: { wall: true, clearFront: 900, tall: true, priority: 2 } },
+  'fireplace-built-in': { title: 'Камин встроенный', cat: 'decor', subcat: 'fireplaces', w: 1600, h: 300, rules: { wall: true, clearFront: 900, tall: true, priority: 2 } },
+  'fireplace-corner': { title: 'Камин угловой', cat: 'decor', subcat: 'fireplaces', w: 900, h: 900, rules: { wall: true, clearFront: 900, tall: true, priority: 2 } },
+  'fireplace-island': { title: 'Камин островной', cat: 'decor', subcat: 'fireplaces', w: 900, h: 800, rules: { center: true, clearFront: 900, tall: true, priority: 2 } },
   aquarium: { title: 'Аквариум', cat: 'decor', w: 1200, h: 450, rules: { wall: true, clearFront: 500, priority: 5 } },
 
   // --- Прихожая ---

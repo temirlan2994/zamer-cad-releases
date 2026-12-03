@@ -106,6 +106,10 @@
   color: var(--desk-accent);
   font-weight: 700;
 }
+.library .catalog-category-list .catalog-subcategory {
+  min-height:36px; margin-left:7px; padding-left:12px; border-left:2px solid var(--desk-line); font-size:12px;
+}
+.library .catalog-category-list .catalog-subcategory[aria-pressed="true"] { border-left-color:var(--desk-accent); }
 .library .furniture-items { overscroll-behavior: contain; }
 /* Explicit native scrollbars stay visible and can be grabbed with the mouse,
    including on systems that otherwise hide overlay scrollbars. */

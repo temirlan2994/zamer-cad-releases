@@ -50,3 +50,12 @@ test('global search still finds furniture by name and millimetre dimensions',()=
   assert.ok(searchRoomFurniture('холодильник').some(f=>f.kind==='fridge'));
   assert.deepEqual(searchRoomFurniture('нет-такого-предмета'),[]);
 });
+
+test('four fireplaces belong to living decor and are searchable without entering bathroom filters',()=>{
+  const kinds=['fireplace','fireplace-built-in','fireplace-corner','fireplace-island'];
+  const fireplaces=items=>items.filter(item=>item.subcat==='fireplaces').map(item=>item.kind);
+  assert.deepEqual(fireplaces(furnitureForRoomCategory('living')),kinds);
+  assert.deepEqual(fireplaces(furnitureCategoryGroups('living').find(group=>group.id==='decor').items),kinds);
+  assert.deepEqual(fireplaces(searchRoomFurniture('камин')),kinds);
+  assert.deepEqual(fireplaces(furnitureForRoomCategory('wet')),[]);
+});

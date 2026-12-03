@@ -3,6 +3,7 @@
 import { allFurniture, FURNITURE_CATEGORIES, ROOM_TYPES, normalizeCatalogText } from './catalog.js';
 
 const families = [
+  ['fireplace','fireplace-built-in','fireplace-corner','fireplace-island'],
   ['sofa','sofa-2','sofa-corner','sofa-u','loveseat','daybed','sofa-bed'],
   ['armchair','armchair-lounge','recliner','pouf','bean-bag'],
   ['bed-double','bed-king','bed-queen','bed-single','bed-bunk'],
