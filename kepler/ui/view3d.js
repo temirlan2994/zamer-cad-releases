@@ -23,7 +23,7 @@
 import { W, LIGHT, EDGE_KINDS, createSceneGL, dot, drawSceneGL, hexRgb, polyNormal, sceneBuffers, sub } from './scene-gl.js';
 import { GRID_STEP, isStructural } from '../core/catalog.js';
 import {
-  boxFaces, buildHouseMesh, buildLevelWalls, furnitureFaces, massFaces, massVoidFaces, shownLevelIds, facadeLevelBounds, terrainHeightFn,
+  boxFaces, buildHouseMesh, buildLevelWalls, entranceDrawingFaces, furnitureFaces, massFaces, massVoidFaces, shownLevelIds, facadeLevelBounds, terrainHeightFn,
 } from '../core/mesh3d.js';
 import { massGroundFaces } from '../core/mass-ground.js';
 import { activeLevel, levelProject, LEVEL_KEYS, sortedLevels } from '../core/model.js';
@@ -360,12 +360,17 @@ function sceneColor(face) {
   return mixHex(color, '#1c2542', 0.58);
 }
 
+function drawingFaces() {
+  const selected = state.selection;
+  return entranceDrawingFaces(faces, selected?.type === 'entrance' && selected.part ? selected.id : null);
+}
+
 function uploadGeometry() {
   if (!gl) return;
   geomDirty = false;
   for (const set of [glState.buffers, glState.under]) if (set) for (const b of Object.values(set)) gl.deleteBuffer(b.buf);
   // Подземная часть масс — отдельно: рисуется сквозь землю (GREATER).
-  glState.buffers = sceneBuffers(gl, faces.filter((f) => f.kind !== 'massUnder' && groundShown(f)), sceneColor, faceAlpha);
+  glState.buffers = sceneBuffers(gl, drawingFaces().filter((f) => f.kind !== 'massUnder' && groundShown(f)), sceneColor, faceAlpha);
   glState.under = sceneBuffers(gl, faces.filter((f) => f.kind === 'massUnder' && groundShown(f)), faceColor, faceAlpha);
   uploadOverlay();
 }
@@ -411,9 +416,22 @@ function render2d(canvas) {
 
   const c = camera(width, height);
   const near = 100;
+  const walking = Boolean(walk?.active);
+  const depthAt = (p) => dot(sub(p, c.eye), c.f);
+  const toScreen = (p) => projectPoint(cam, width, height, p);
+  const projectEdge = ([a, b]) => {
+    if (!walking) return [toScreen(a), toScreen(b)];
+    const da = depthAt(W(a));
+    const db = depthAt(W(b));
+    if (da < near && db < near) return null;
+    if (da >= near && db >= near) return [toScreen(a), toScreen(b)];
+    const t = (near - da) / (db - da);
+    const clipped = toScreen({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
+    return da < near ? [clipped, toScreen(b)] : [toScreen(a), clipped];
+  };
   const list = [];
   geomDirty = false;
-  for (const face of faces.concat(overlays())) {
+  for (const face of drawingFaces().concat(overlays())) {
     if (!groundShown(face)) continue; // подземная часть — только у выбранной массы
     let P = face.pts.map(W);
     const centroid = P.reduce((s, p) => ({ x: s.x + p.x / P.length, y: s.y + p.y / P.length, z: s.z + p.z / P.length }), { x: 0, y: 0, z: 0 });
@@ -431,11 +449,11 @@ function render2d(canvas) {
     let behind = false;
     // Внутри комнаты большие стены пересекают ближнюю плоскость камеры.
     // В Canvas-fallback обрезаем многоугольник, сохраняя видимую часть стены.
-    if (walk?.active) {
+    if (walking) {
       const clipped = [];
       for (let i = 0; i < P.length; i++) {
         const a = P[i], b = P[(i + 1) % P.length];
-        const da = dot(sub(a, c.eye), c.f), db = dot(sub(b, c.eye), c.f);
+        const da = depthAt(a), db = depthAt(b);
         if (da >= near) clipped.push(a);
         if ((da >= near) !== (db >= near)) {
           const t = (near - da) / (db - da);
@@ -446,18 +464,16 @@ function render2d(canvas) {
       if (P.length < 3) continue;
     }
     for (const p of P) {
-      const d = sub(p, c.eye);
-      const zc = dot(d, c.f);
+      const zc = depthAt(p);
       if (zc < near - 0.001) { behind = true; break; }
-      pts.push(projectPoint(cam, width, height, W(p)));
+      pts.push(toScreen(W(p)));
       depth += zc;
     }
     if (behind) continue;
     const light = face.flat ? 1 : 0.6 + 0.4 * Math.max(0, dot(n, LIGHT));
     const [r, g, b] = hexRgb(sceneColor(face));
-    const edgePts = !walk?.active && Array.isArray(face.edges) ? face.edges.map(([a0, b0]) => [a0, b0].map((raw) => {
-      return projectPoint(cam, width, height, raw);
-    })) : null;
+    const edgePts = Array.isArray(face.edges) && (!walking || (face.entranceId && face.stairPart))
+      ? face.edges.map(projectEdge).filter(Boolean) : null;
     const er = face.edgeRgba;
     list.push({
       pts, edgePts, noEdges: face.noEdges, depth: depth / P.length, kind: face.kind, onTop: face.onTop, order: list.length,
@@ -470,6 +486,13 @@ function render2d(canvas) {
   const layer = (it) => (it.onTop ? 4 : it.kind === 'ground' ? 0 : it.kind === 'massUnder' ? 1 : it.kind === 'boundary' ? 2 : 3);
   list.sort((a, b) => layer(a) - layer(b) || (a.onTop ? a.order - b.order : b.depth - a.depth));
   ctx.lineJoin = 'round';
+  const strokeSegments = (segments, color, width) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (const [a, b] of segments) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
+    ctx.stroke();
+  };
   for (const it of list) {
     ctx.beginPath();
     it.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
@@ -477,11 +500,7 @@ function render2d(canvas) {
     ctx.fillStyle = it.fill;
     ctx.fill();
     if (it.edgePts) {
-      ctx.strokeStyle = it.stroke || 'rgba(30,38,48,0.48)';
-      ctx.lineWidth = 0.75;
-      ctx.beginPath();
-      for (const [a, b] of it.edgePts) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
-      ctx.stroke();
+      strokeSegments(it.edgePts, it.stroke || 'rgba(30,38,48,0.48)', 0.75);
     } else if (EDGE_KINDS.has(it.kind) && !it.noEdges) {
       ctx.strokeStyle = 'rgba(30,38,48,0.22)';
       ctx.lineWidth = 0.6;

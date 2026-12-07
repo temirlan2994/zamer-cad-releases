@@ -72,8 +72,12 @@ function faceArrays(list, faceColor, faceAlpha) {
     const [r, g, b] = hexRgb(faceColor(face)).map((c) => c * k);
     const a = faceAlpha(face);
     const out = a < 1 ? glass : opaque;
-    for (let i = 1; i < P.length - 1; i += 1) {
-      for (const p of [P[0], P[i], P[i + 1]]) out.push(p.x, p.y, p.z, r, g, b, a);
+    if (face.triangles) {
+      for (const triangle of face.triangles) for (const p of triangle) out.push(p.x, -p.y, p.z, r, g, b, a);
+    } else {
+      for (let i = 1; i < P.length - 1; i += 1) {
+        for (const p of [P[0], P[i], P[i + 1]]) out.push(p.x, p.y, p.z, r, g, b, a);
+      }
     }
     if (Array.isArray(face.edges)) {
       const [er, eg, eb, ea] = face.edgeRgba || [0.12, 0.16, 0.21, 0.48];

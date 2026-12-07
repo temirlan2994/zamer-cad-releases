@@ -1662,6 +1662,117 @@ function rampComponentFaces(ramp, color = ENTRANCE_COLOR) {
   return faces;
 }
 
+const STAIR_JOIN_EPS = 0.01;
+const stairPointAt = (p, z) => v(p.x, p.y, z);
+
+function exposedStairSpan(part, neighbor) {
+  const spans = neighbor ? [[part.z0, neighbor.z0], [neighbor.z, part.z]] : [[part.z0, part.z]];
+  return spans.filter(([low, high]) => high - low > STAIR_JOIN_EPS);
+}
+
+function joinEntranceSide(parts, walls, back, front, side) {
+  const [first] = parts;
+  const origin = first.polygon[back];
+  const axis = first.yAxis;
+  const along = (p) => (p.x - origin.x) * axis.x + (p.y - origin.y) * axis.y;
+  const point = ({ x, y }) => v(origin.x + axis.x * x, origin.y + axis.y * x, y);
+  const lower = [];
+  const upper = [];
+  const horizontal = new Map();
+  const edges = [];
+  parts.forEach((part, i) => {
+    const a = i ? lower.at(-1).x : 0;
+    const b = along(part.polygon[front]);
+    lower.push({ x: a, y: part.z0 }, { x: b, y: part.z0 });
+    upper.push({ x: a, y: part.z }, { x: b, y: part.z });
+    const face = walls[i][side];
+    for (const [p, q] of face.edges) {
+      if (p.z !== q.z) { edges.push([p, q]); continue; }
+      const ranges = horizontal.get(p.z) || [];
+      ranges.push([a, b]);
+      horizontal.set(p.z, ranges);
+    }
+    face.stairDrawing = [];
+  });
+  for (const [z, [[start, end], ...ranges]] of horizontal) {
+    let a = start;
+    let b = end;
+    for (const [low, high] of ranges) {
+      if (low > b + STAIR_JOIN_EPS) {
+        edges.push([point({ x: a, y: z }), point({ x: b, y: z })]);
+        a = low;
+      }
+      b = high;
+    }
+    edges.push([point({ x: a, y: z }), point({ x: b, y: z })]);
+  }
+  const contour = lower.concat(upper.reverse());
+  walls[0][side].stairDrawing = [{ pts: contour.map(point), triangles: triangulate(contour).map((face) => face.map(point)), edges }];
+}
+
+function entranceStairEdges(parts, meshes) {
+  const walls = meshes.map((faces) => {
+    faces[0].edges = []; // Снимаем общий контур призмы с верхней грани.
+    const vertical = faces.filter((face) => face.normal.z === 0);
+    for (const face of vertical) {
+      const [a0, b0, b1, a1] = face.pts;
+      face.edges = [[a0, b0], [a1, b1]];
+    }
+    return vertical;
+  });
+  const joinsBySide = [];
+  // Порядок вершин прямоугольника: задняя левая, задняя правая, передняя правая, передняя левая.
+  for (const [back, front, side] of [[0, 3, 3], [1, 2, 1]]) {
+    const joins = parts.slice(1).map((part, i) => {
+      const prev = parts[i];
+      const a = prev.polygon[front];
+      const b = part.polygon[back];
+      return Math.hypot(a.x - b.x, a.y - b.y) < STAIR_JOIN_EPS
+        && Math.min(part.z, prev.z) - Math.max(part.z0, prev.z0) > STAIR_JOIN_EPS;
+    });
+    joinsBySide.push(joins);
+    let seams = [];
+    for (let i = parts.length - 1; i >= 0; i -= 1) {
+      const part = parts[i];
+      const a = part.polygon[back];
+      const b = part.polygon[front];
+      const { edges } = walls[i][side];
+      for (const [low, high] of exposedStairSpan(part, joins[i - 1] ? parts[i - 1] : null)) edges.push([stairPointAt(a, low), stairPointAt(a, high)]);
+      for (const [low, high] of exposedStairSpan(part, joins[i] ? parts[i + 1] : null)) edges.push([stairPointAt(b, low), stairPointAt(b, high)]);
+      // Продлеваем швы вверх по маршу, пока боковые грани совпадают в стыке.
+      seams = joins[i] ? seams.filter((z) => z > part.z0 + STAIR_JOIN_EPS && z < part.z - STAIR_JOIN_EPS) : [];
+      for (const z of seams) edges.push([stairPointAt(a, z), stairPointAt(b, z)]);
+      seams.push(part.z);
+    }
+    let start = 0;
+    for (let i = 0; i < parts.length; i += 1) {
+      if (joins[i]) continue;
+      if (i > start) joinEntranceSide(parts.slice(start, i + 1), walls.slice(start, i + 1), back, front, side);
+      start = i + 1;
+    }
+  }
+  // Общая часть торцов внутри марша закрыта. На рисунке остаётся подступенок.
+  const [left, right] = joinsBySide;
+  for (let i = 0; i < left.length; i += 1) {
+    if (!(left[i] && right[i])) continue;
+    for (const [index, side, neighbor] of [[i, 2, parts[i + 1]], [i + 1, 0, parts[i]]]) {
+      const face = walls[index][side];
+      const [a, b] = face.pts;
+      face.stairDrawing = exposedStairSpan(parts[index], neighbor).map(([low, high]) => {
+        const a0 = stairPointAt(a, low); const b0 = stairPointAt(b, low);
+        const a1 = stairPointAt(a, high); const b1 = stairPointAt(b, high);
+        return { pts: [a0, b0, b1, a1], edges: [[a0, b0], [a1, b1]] };
+      });
+    }
+  }
+}
+
+// У деталей сохраняются собственные грани для выбора, ручек и разрезов.
+export function entranceDrawingFaces(faces, editedOpening = null) {
+  return faces.flatMap((face) => !face.stairDrawing || face.openingId === editedOpening
+    ? [face] : face.stairDrawing.map((drawing) => ({ ...face, ...drawing })));
+}
+
 // Производное крыльцо главного наружного входа. В проекте хранится только
 // дверь и параметры оболочки; площадка, ступени и пандус следуют за ними.
 export function entranceFaces(project, options = {}) {
@@ -1678,13 +1789,17 @@ export function entranceFaces(project, options = {}) {
       level: entrance.levelId,
       entranceSource: 'linked',
     }));
-    for (const part of entranceParts(entrance)) {
+    const parts = entranceParts(entrance);
+    const meshes = parts.map((part) => polySlabFaces(part.polygon, part.z0, part.z, color,
+      part.key === 'landing' ? 'entrance' : 'stairs', { bottom: true }));
+    if (parts.length > 1) entranceStairEdges(parts, meshes);
+    parts.forEach((part, i) => {
       const landing = part.key === 'landing';
       const base = part.z0;
       const component = { id: landing ? entrance.landing.id : `${entrance.steps.id}:${part.key.slice(5)}`, kind: landing ? 'landing' : 'steps' };
-      faces.push(...tag(polySlabFaces(part.polygon, base, part.z, color, landing ? 'entrance' : 'stairs', { bottom: true })
+      faces.push(...tag(meshes[i]
         .map((face) => ({ ...face, stairPart: part.key, ...(face.normal.z > 0.5 ? { cutZ0: base } : {}) })), component));
-    }
+    });
     if (entrance.ramp?.enabled) faces.push(...tag(rampComponentFaces(entrance.ramp, color), entrance.ramp));
   }
   return faces;

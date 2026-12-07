@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { deriveEntrances } from '../core/entrance.js';
+import { deriveEntrances, entranceParts } from '../core/entrance.js';
+import { entranceDrawingFaces, entranceFaces } from '../core/mesh3d.js';
 import { createLevel, createOpening, createProject, createRoom, levelProject, serializeProject, deserializeProject } from '../core/model.js';
 import { deriveWalls } from '../core/walls.js';
 
@@ -71,6 +72,50 @@ test('главная наружная дверь даёт стабильную �
 
   assert.equal(JSON.stringify(project), before, 'deriveEntrances не пишет производные объекты в project');
   assert.deepEqual(deriveEntrances(project), [entrance], 'повторный расчёт детерминирован');
+});
+
+test('швы на боках крыльца идут по уровням ступеней, через стык с площадкой', () => {
+  const { project, door } = house({ side: 1 });
+  const [landing, upper, lower] = entranceParts(deriveEntrances(project)[0]);
+  const edges = (key) => entranceFaces(project).filter((f) => f.stairPart === key).flatMap((f) => f.edges);
+  const same = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 0.01;
+  const hasSeam = (part, z, a, b) => edges(part.key).some(([p, q]) =>
+    p.z === z && q.z === z && ((same(p, a) && same(q, b)) || (same(p, b) && same(q, a))));
+  for (const [back, front] of [[0, 3], [1, 2]]) {
+    assert.ok(hasSeam(landing, lower.z, landing.polygon[back], landing.polygon[front]));
+    assert.ok(hasSeam(upper, lower.z, upper.polygon[back], upper.polygon[front]));
+    const join = upper.polygon[front];
+    const vertical = [...edges(upper.key), ...edges(lower.key)]
+      .filter(([a, b]) => same(a, join) && same(b, join) && a.z !== b.z);
+    assert.equal(vertical.length, 1);
+    assert.deepEqual(vertical[0].map((p) => p.z).sort((a, b) => a - b), [lower.z, upper.z]);
+  }
+  door.entrance = { shapeEdits: { 'step-2': { left: -300 } } };
+  assert.ok(!hasSeam(upper, lower.z, upper.polygon[0], upper.polygon[3]), 'шов обрывается у смещённого края');
+  assert.ok(hasSeam(upper, lower.z, upper.polygon[1], upper.polygon[2]), 'выровненный край сохраняет шов');
+});
+
+test('совпадающие боковины крыльца рисуются сплошной поверхностью', () => {
+  const { project, door } = house({ side: 1 });
+  const [landing, upper, lower] = entranceParts(deriveEntrances(project)[0]);
+  const original = entranceFaces(project);
+  const drawing = entranceDrawingFaces(original);
+  const sides = drawing.filter((f) => f.triangles);
+  assert.equal(sides.length, 2);
+  const depth = (p) => p.x * landing.yAxis.x + p.y * landing.yAxis.y;
+  const triangleArea = ([a, b, c]) => Math.abs((depth(b) - depth(a)) * (c.z - a.z) - (depth(c) - depth(a)) * (b.z - a.z)) / 2;
+  const sideArea = entranceParts(deriveEntrances(project)[0]).reduce((area, part) =>
+    area + (part.rect.front - part.rect.back) * (part.z - part.z0), 0);
+  for (const side of sides) {
+    assert.ok(Math.abs(side.triangles.reduce((area, triangle) => area + triangleArea(triangle), 0) - sideArea) < 0.01);
+    assert.ok(side.edges.some(([a, b]) => a.z === lower.z && b.z === lower.z &&
+      Math.abs(depth(a) - depth(landing.polygon[0])) < 0.01 && Math.abs(depth(b) - depth(lower.polygon[3])) < 0.01));
+  }
+  const risers = drawing.filter((f) => f.stairPart === upper.key &&
+    f.normal.x * upper.yAxis.x + f.normal.y * upper.yAxis.y > 0.99);
+  assert.equal(risers.length, 1);
+  assert.equal(Math.min(...risers[0].pts.map((p) => p.z)), lower.z);
+  assert.deepEqual(entranceDrawingFaces(original, door.id), original, 'при редактировании ступени доступны её грани');
 });
 
 test('готовые стены этажа переиспользуются без изменения результата входа', () => {
