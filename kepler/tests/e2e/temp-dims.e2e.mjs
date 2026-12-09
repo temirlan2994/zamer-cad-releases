@@ -2,7 +2,7 @@
 // соседней мебели; клик по подписи — ввод расстояния, предмет сдвигается.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { settleView, startApp, openNew, zoomToItems } from './helpers.mjs';
+import { settleView, startApp, openNew, setPlanDimensions, zoomToItems } from './helpers.mjs';
 
 // Комната 5×4 м, стол 1200×800 в (1500, 2000), диван справа 1000×800 в (3700, 2000).
 async function scene(page) {
@@ -38,6 +38,7 @@ it('стена, нарисованная через W, останавливае�
   const app = await startApp({width:1400,height:900}); const {page} = app;
   try {
     await openNew(page);
+    await setPlanDimensions(page, 'all');
     const id = await page.evaluate(async () => {
       const {createRoom,createItem} = await import('./core/model.js');
       const {mutate} = await import('./ui/store.js');
@@ -85,6 +86,7 @@ describe('временные размеры мебели (мышь)', () => {
   before(async () => {
     app = await startApp({ width: 1400, height: 900 });
     await openNew(app.page);
+    await setPlanDimensions(app.page, 'all');
     ids = await scene(app.page);
   });
   after(async () => { await app?.close(); });
@@ -167,6 +169,7 @@ describe('временные размеры мебели (телефон)', () =
   before(async () => {
     app = await startApp({ mobile: true });
     await openNew(app.page);
+    await setPlanDimensions(app.page, 'all');
     ids = await scene(app.page);
   });
   after(async () => { await app?.close(); });
@@ -201,6 +204,7 @@ describe('временные размеры кровати с тумбами', (
   before(async () => {
     app = await startApp({ width: 1400, height: 900 });
     await openNew(app.page);
+    await setPlanDimensions(app.page, 'all');
     ids = await app.page.evaluate(async () => {
       const { createRoom, createItem } = await import('./core/model.js');
       const { mutate } = await import('./ui/store.js');

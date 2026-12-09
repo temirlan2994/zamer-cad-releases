@@ -1,6 +1,6 @@
 import {it} from 'node:test';
 import assert from 'node:assert/strict';
-import {startApp,openSample} from './helpers.mjs';
+import { openNew, openSample, setPlanDimensions, startApp } from './helpers.mjs';
 
 for(const mobile of [false,true])it(`${mobile?'телефон':'компьютер'}: отображение в верхней строке, настройки своего вида и закрытие меню`,async()=>{
   const app=await startApp(mobile?{mobile:true}:{width:1600,height:900});const {page}=app;
@@ -70,6 +70,77 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
     }
     assert.deepEqual(app.errors,[]);
   }finally{await app.close();}
+});
+
+it('три режима размеров различаются на плане с мебелью, окном и дверью', async () => {
+  const app = await startApp({ width: 1500, height: 900 });
+  try {
+    const { page } = app;
+    await openNew(page);
+    await page.evaluate(async () => {
+      const { createItem, createOpening, createRoom } = await import('./core/model.js');
+      const { mutate } = await import('./ui/store.js');
+      const { project } = window.__kepler.state;
+      const room = createRoom('living', 0, 0, 6400, 4200);
+      const bedroom = createRoom('bedroom', 6500, 0, 3000, 4200);
+      mutate(() => {
+        project.rooms.push(room, bedroom);
+        project.openings.push(
+          createOpening('window', room.id, 0, 2600, 1750),
+          createOpening('door', room.id, 2, 5200, 950),
+          createOpening('door', room.id, 1, 2850, 850),
+        );
+        project.items.push(createItem('table', 1850, 2300, 1200, 700), createItem('sofa', 4500, 2300, 1400, 900));
+      });
+    });
+    const readLabels = () => page.evaluate(async () => {
+      const { createRenderer } = await import('./render.js');
+      const { project, modeName } = window.__kepler.state;
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const labels = [];
+      ctx.fillText = (text, x, y) => {
+        const position = ctx.getTransform().transformPoint({ x, y });
+        labels.push({ text, x: position.x, y: position.y, color: ctx.fillStyle });
+      };
+      createRenderer(canvas).draw({ project, modeName, view: { scale: 0.1, panX: 200, panY: 200 } },
+        { width: 1400, height: 900, dpr: 1, site: false });
+      return labels;
+    });
+    const architecture = ['10000', '4700', '6400', '4200', '1750', '950', '2425', '850', '925'];
+    const furniture = ['1200 × 700', '1400 × 900', '1350', '1250'];
+    const checkOpenings = (labels) => {
+      const get = (value) => labels.filter(({ text }) => text === value);
+      assert.equal(get('1750').length, 1, 'одно измерение окна');
+      assert.equal(get('950').length, 1, 'одно измерение наружной двери');
+      assert.ok(get('1750')[0].y < 175, 'окно измеряется за наружной гранью верхней стены');
+      assert.ok(get('950')[0].y > 645, 'наружная дверь измеряется снаружи нижней стены');
+      for (const value of ['2425', '850', '925']) assert.equal(get(value).length, 1, value);
+      const chain = ['2425', '850', '925'].map((value) => get(value)[0]);
+      assert.ok(chain.every(({ x }) => x > 850 && x < 905), 'цепочка на стороне примыкающей комнаты');
+      assert.ok(chain[0].y < chain[1].y && chain[1].y < chain[2].y, 'размеры идут от угла через дверной проём');
+    };
+
+    await setPlanDimensions(page, 'all');
+    const all = await readLabels();
+    for (const label of [...architecture, ...furniture]) assert.ok(all.some(({ text }) => text === label), label);
+    const furnitureGap = all.filter(({ text }) => text === '1350');
+    assert.equal(furnitureGap.length, 1);
+    assert.equal(furnitureGap[0].color, all.find(({ text }) => text === '1750').color);
+    checkOpenings(all);
+
+    await setPlanDimensions(page, 'auto');
+    const minimum = await readLabels();
+    for (const label of architecture) assert.ok(minimum.some(({ text }) => text === label), label);
+    for (const label of furniture) assert.ok(!minimum.some(({ text }) => text === label), label);
+    checkOpenings(minimum);
+    assert.ok(minimum.find(({ text }) => text === '1750').y > all.find(({ text }) => text === '1750').y);
+
+    await setPlanDimensions(page, 'none');
+    const hidden = (await readLabels()).map(({ text }) => text);
+    for (const label of [...architecture, ...furniture]) assert.ok(!hidden.includes(label), label);
+    assert.ok(hidden.includes('Гостиная'));
+  } finally { await app.close(); }
 });
 
 it('наружные размеры в старом проекте привязаны к внешнему углу стены', async () => {

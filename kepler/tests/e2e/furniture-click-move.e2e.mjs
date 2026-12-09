@@ -1,8 +1,9 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openNew, settleView, zoomToItems } from './helpers.mjs';
+import { startApp, openNew, setPlanDimensions, settleView, zoomToItems } from './helpers.mjs';
 
 async function scene(page, grouped = false) {
+  await setPlanDimensions(page, 'all');
   const ids = await page.evaluate(async (grouped) => {
     const { createRoom, createItem } = await import('./core/model.js');
     const { mutate } = await import('./ui/store.js');

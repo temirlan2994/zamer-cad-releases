@@ -3,7 +3,9 @@
 // внутренних стен, которые примыкают к этому фасаду.
 
 import { cornerWindowProjections } from './corner-windows.js';
-import { hostOpeningRoom, openingRect, wallBounds, wallRects } from './walls.js';
+import { isGlazedAssembly } from './glazed-openings.js';
+import { levelWindowOpenings } from './spanning-windows.js';
+import { openingRect, wallBounds, wallRects } from './walls.js';
 
 const EPS = 2;
 
@@ -15,11 +17,25 @@ function addClipped(points, value, from, to) {
   if (inside(value, from, to)) points.push(Math.max(from, Math.min(to, value)));
 }
 
-// edge — ребро наружного контура стен.
-// Возвращает координаты вдоль фасада: крайние точки, косяки окон/дверей и
-// оси примыкающих внутренних стен. Координаты отсортированы и без дублей.
-export function facadeDimensionStations(project, walls, edge) {
-  const points = [edge.from, edge.to];
+export function planDimensionOpenings(project, walls) {
+  const assemblies = (project.openings || []).filter(isGlazedAssembly);
+  const openings = levelWindowOpenings(project, walls).filter((opening) => !opening.assemblyPart);
+  return placeDimensionOpenings(project, walls, [...openings, ...assemblies]);
+}
+
+function placeDimensionOpenings(project, walls, openings) {
+  return openings.flatMap((opening) => {
+    const placed = openingRect(project, opening, walls);
+    if (!placed || placed.wall.hidden) return [];
+    const { wall, localRect } = placed;
+    const rect = localRect || placed.rect;
+    const h = wall.orient !== 'v';
+    const from = h ? rect.x : rect.y;
+    return [{ opening, wall, rect, from, to: from + (h ? rect.w : rect.h) }];
+  });
+}
+
+function facadeFaces(walls, edge) {
   const horizontal = edge.orient === 'h';
   const along = horizontal ? 'x' : 'y';
   const across = horizontal ? 'y' : 'x';
@@ -37,17 +53,27 @@ export function facadeDimensionStations(project, walls, edge) {
       if (to > from) facade.push({ wall, from, to, inner });
     }
   }
-  const rooms = new Map(project.rooms.map((room) => [room.id, room]));
-  for (const opening of cornerWindowProjections(project, project.openings || [], walls)) {
-    const room = opening.host ? hostOpeningRoom(project, opening, walls)?.room : rooms.get(opening.roomId);
-    if (!room || room.parentId) continue;
-    const placed = openingRect(project, opening, walls);
-    if (!placed) continue;
-    const start = placed.rect[along];
-    const end = start + placed.rect[length];
-    if (!facade.some((f) => f.wall === placed.wall && Math.min(end, f.to) > Math.max(start, f.from))) continue;
-    addClipped(points, start, edge.from, edge.to);
-    addClipped(points, end, edge.from, edge.to);
+  return facade;
+}
+
+export function facadeOpeningDimensions(walls, edge, openings, facade = openings.length ? facadeFaces(walls, edge) : []) {
+  return openings.filter(({ wall, from, to }) =>
+    inside(from, edge.from, edge.to) && inside(to, edge.from, edge.to) &&
+    facade.some((f) => f.wall === wall && Math.min(to, f.to) > Math.max(from, f.from)));
+}
+
+// Крайние точки фасада, косяки окон/дверей и оси примыкающих перегородок.
+export function facadeDimensionStations(project, walls, edge, openings = null) {
+  const points = [edge.from, edge.to];
+  const horizontal = edge.orient === 'h';
+  const along = horizontal ? 'x' : 'y';
+  const across = horizontal ? 'y' : 'x';
+  const depth = horizontal ? 'h' : 'w';
+  const facade = facadeFaces(walls, edge);
+  const spans = openings ?? placeDimensionOpenings(project, walls, cornerWindowProjections(project, project.openings || [], walls));
+  for (const { from, to } of facadeOpeningDimensions(walls, edge, spans, facade)) {
+    addClipped(points, from, edge.from, edge.to);
+    addClipped(points, to, edge.from, edge.to);
   }
 
   for (const wall of walls) {
@@ -62,4 +88,31 @@ export function facadeDimensionStations(project, walls, edge) {
   }
   points.sort((a, b) => a - b);
   return points.filter((point, index) => index === 0 || Math.abs(point - points[index - 1]) > EPS);
+}
+
+// Один внутренний пояс на проём. При двух подходящих комнатах выбираем
+// сторону, где перегородка уже служит верхней или левой линией размера.
+export function roomDoorDimensions(roomEdges, openings) {
+  const dimensions = new Map();
+  for (const { opening, wall, rect, from, to } of openings) {
+    if (opening.kind !== 'door' || wall.orient === 'a' || (wall.wallType === 'exterior' && wall.kind !== 'shared')) continue;
+    const horizontal = wall.orient === 'h';
+    const min = horizontal ? rect.y : rect.x;
+    const max = min + (horizontal ? rect.h : rect.w);
+    let target;
+    for (const edge of roomEdges) {
+      const face = edge.inSide > 0 ? max : min;
+      if (edge.orient !== wall.orient || Math.abs(edge.at - face) > EPS ||
+          !inside(from, edge.from, edge.to) || !inside(to, edge.from, edge.to)) continue;
+      if (!target || edge.inSide > target.inSide) target = edge;
+    }
+    if (!target) continue;
+    if (!dimensions.has(target)) dimensions.set(target, [target.from, target.to]);
+    for (const point of [from, to]) addClipped(dimensions.get(target), point, target.from, target.to);
+  }
+  for (const [edge, points] of dimensions) {
+    points.sort((a, b) => a - b);
+    dimensions.set(edge, points.filter((point, index) => index === 0 || point - points[index - 1] > EPS));
+  }
+  return dimensions;
 }
