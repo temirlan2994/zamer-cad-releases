@@ -1080,7 +1080,12 @@ export function createRenderer(canvas) {
     const annotations = print ? 'all' : vd.annotations;
     const showDimensions = annotations !== 'none';
     const planDimensions = !print && !thumbnail && state.modeName === 'plan' && !state.roofPlan;
-    const showFurnitureDimensions = planDimensions && annotations === 'all';
+    const selItem = state.selection?.type === 'item'
+      ? state.project.items.find((item) => item.id === state.selection.id) : null;
+    const groupId = groupHandleId(state.selection);
+    const members = groupId ? groupItems(state.project, state.selection) : [];
+    const groupBox = groupBounds(members);
+    state._tempDimsUI = null;
     state._labelBoxes = [];
     if (detail) {
       if (text.labels && (planDimensions || showDimensions)) {
@@ -1090,7 +1095,9 @@ export function createRenderer(canvas) {
       // Полупрозрачные размерные линии у всех комнат: внутренние и габаритные.
       if (text.dims && showDimensions && (!thumbnail || planSnapshot)) {
         drawAllRoomDims(ctx, state, walls, p2s, tokens, visibleRooms, planDimensions ? annotations : null);
-        if (showFurnitureDimensions) drawPlanFurnitureDimensions(ctx, state, walls, visibleItems, p2s, tokens);
+        if (planDimensions && annotations === 'all') {
+          drawPlanFurnitureDimensions(ctx, state, walls, visibleItems, p2s, tokens, { selItem, groupBox, groupId, members });
+        }
       }
     }
     // Маркеры нестандартных зазоров «≠ N мм» (core/gaps.js) — только на экране
@@ -1242,15 +1249,12 @@ export function createRenderer(canvas) {
       }
     }
 
-    const selItem = state.selection?.type === 'item'
-      ? state.project.items.find((i) => i.id === state.selection.id) : null;
     state._sofaUI = null;
     state._kitchenUI = null;
     state._stairUI = null;
     state._bedsideUI = null;
-    state._tempDimsUI = null;
     if (selItem) {
-      // Рамка, подпись размера, угловые квадраты (размер) и круги (поворот).
+      // Рамка, угловые квадраты (размер) и круги (поворот).
       const corners = itemCorners(selItem);
       ctx.strokeStyle = tokens.accent;
       ctx.lineWidth = 1.5;
@@ -1261,20 +1265,7 @@ export function createRenderer(canvas) {
       });
       ctx.closePath();
       ctx.stroke();
-      // Подпись размера — над верхней (на экране) точкой объекта, вне его,
-      // на подложке: не сливается с именем комнаты.
-      const sc = corners.map((c) => p2s(c.x, c.y));
-      const topY = Math.min(...sc.map((p) => p.y));
-      const midX = sc.reduce((sum, p) => sum + p.x, 0) / sc.length;
-      const sizeLabel = `${selItem.w} × ${selItem.h} мм · ${Math.round(selItem.rotation || 0)}°`;
-      if (showFurnitureDimensions) drawTextPill(ctx, sizeLabel, midX, topY - 12, tokens, tokens.accent);
       const handleMode = itemHandleMode(state.itemHandle, selItem.id);
-      // Временные размеры до стен и соседней мебели (в режиме поворота — нет).
-      if (showFurnitureDimensions && handleMode !== 'rotate') {
-        const sizeW = ctx.measureText(sizeLabel).width + 10;
-        drawTempDims(ctx, state, selItem, p2s, tokens,
-          { x: midX - sizeW / 2, y: topY - 24, w: sizeW, h: 16 });
-      }
       const rotatorsPx = [];
       for (const r of handleMode === 'rotate' ? itemRotators(selItem, 20, scale) : []) {
         const p = p2s(r.x, r.y);
@@ -1296,10 +1287,8 @@ export function createRenderer(canvas) {
       else if (handleMode === 'stretch') for (const e of itemEdgeHandles(selItem)) drawHandleSquare(ctx, p2s(e.x, e.y), tokens);
     }
 
-    // Группа мебели: общая рамка, подпись и ручки режима (как у одного предмета).
-    const groupId = groupHandleId(state.selection);
-    const groupBox = groupId ? groupBounds(groupItems(state.project, state.selection)) : null;
-    if (groupBox && !print) drawGroupFrame(ctx, state, groupBox, groupId, p2s, tokens, scale, showFurnitureDimensions);
+    // Группа мебели: общая рамка и ручки режима (как у одного предмета).
+    if (groupBox && !print) drawGroupFrame(ctx, state, groupBox, groupId, p2s, tokens, scale);
     if (!print) {
       const bed = selectedBedsideBed(state);
       if (bed) drawBedsidePlus(ctx, state, bed, p2s, tokens);
@@ -2952,6 +2941,10 @@ function dimLabel(state, len) {
   return state.project.settings?.units === 'm' ? (len / 1000).toFixed(2).replace('.', ',') : String(len);
 }
 
+function dimensionFits(ctx, label, length) {
+  return length >= Math.max(28, ctx.measureText(label).width + 12);
+}
+
 function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms, planMode) {
   ctx.lineWidth = 1;
   ctx.font = '10px system-ui, sans-serif';
@@ -2974,10 +2967,8 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms, planMode)
 
   const edgePoint = (edge) => (station, at) => edge.orient === 'h' ? w2s(station, at) : w2s(at, station);
   const drawChain = (point, face, perp, normal, stations) => {
-    for (const station of stations) {
-      const onChain = point(station, perp);
-      drawWitness(ctx, point(station, face), { x: onChain.x + normal.x * 16, y: onChain.y + normal.y * 16 });
-    }
+    const segments = [];
+    const witnesses = new Set(planMode ? [] : stations);
     for (let i = 1; i < stations.length; i += 1) {
       const start = stations[i - 1];
       const end = stations[i];
@@ -2986,7 +2977,17 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms, planMode)
       const a = point(start, perp);
       const b = point(end, perp);
       const screenLen = Math.hypot(b.x - a.x, b.y - a.y);
-      drawDim(ctx, a, b, normal, 13, screenLen >= (planMode ? 18 : 28) ? dimLabel(state, len) : '', state._annotationLayout);
+      const label = dimLabel(state, len);
+      if (planMode && !dimensionFits(ctx, label, screenLen)) continue;
+      witnesses.add(start).add(end);
+      segments.push({ a, b, label: planMode || screenLen >= 28 ? label : '' });
+    }
+    for (const station of witnesses) {
+      const onChain = point(station, perp);
+      drawWitness(ctx, point(station, face), { x: onChain.x + normal.x * 16, y: onChain.y + normal.y * 16 });
+    }
+    for (const { a, b, label } of segments) {
+      drawDim(ctx, a, b, normal, 13, label, state._annotationLayout);
     }
   };
 
@@ -3135,33 +3136,71 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms, planMode)
   ctx.globalAlpha = 1;
 }
 
-function drawPlanFurnitureDimensions(ctx, state, walls, items, p2s, tokens) {
-  const sel = state.selection;
-  const selected = new Set(sel?.type === 'item' ? [sel.id] : sel?.itemIds);
-  const drawn = new Set();
-  const coordKey = ({ x, y }) => `${Math.round(x * 2)},${Math.round(y * 2)}`;
+function drawFurnitureSize(ctx, size, center, corners, tokens, suffix = '') {
+  const label = `${size}${suffix}`;
+  const width = ctx.measureText(label).width;
+  const spanX = Math.max(...corners.map((p) => p.x)) - Math.min(...corners.map((p) => p.x));
+  const spanY = Math.max(...corners.map((p) => p.y)) - Math.min(...corners.map((p) => p.y));
+  if (spanX < width + 6 || spanY < 14) return null;
   ctx.save();
+  ctx.fillStyle = tokens.muted;
+  ctx.globalAlpha = 0.42; // Как у внутренних размеров комнат.
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, center.x, center.y);
+  ctx.restore();
+  return { x: center.x - width / 2 - 3, y: center.y - 7, w: width + 6, h: 14 };
+}
+
+function drawPlanFurnitureDimensions(ctx, state, walls, items, p2s, tokens, { selItem, groupBox, groupId, members }) {
+  const selected = new Set(selItem ? [selItem.id] : members.map((member) => member.id));
+  const drawn = new Set();
+  const owner = (id) => groupId && selected.has(id) ? groupId : id;
+  const halfMm = (n) => Math.round(n * 2);
+  const coordKey = ({ x, y }) => `${halfMm(x)},${halfMm(y)}`;
+  const claimGap = (id, { dir, from, to, targetId, targetKind }) => {
+    const segment = [coordKey(from), coordKey(to)].sort().join('|');
+    // Встречные замеры до разных частей составной мебели могут лежать
+    // на параллельных линиях. Совпадающий интервал между теми же предметами — один размер.
+    const axis = dir === 'left' || dir === 'right' ? 'x' : 'y';
+    const pair = targetKind === 'item' && JSON.stringify([
+      ...[owner(id), owner(targetId)].sort(), axis, halfMm(Math.min(from[axis], to[axis])), halfMm(Math.max(from[axis], to[axis])),
+    ]);
+    if (drawn.has(segment) || (pair && drawn.has(pair))) return false;
+    drawn.add(segment);
+    if (pair) drawn.add(pair);
+    return true;
+  };
+  const size = ({ w, h }) => `${dimLabel(state, Math.round(w))} × ${dimLabel(state, Math.round(h))}`;
+  const screen = ({ x, y }) => p2s(x, y);
+  ctx.save();
+  ctx.font = '10px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  const selectedId = selItem?.id ?? groupId;
+  if (selItem || groupBox) {
+    const mode = itemHandleMode(state.itemHandle, selectedId);
+    const angle = selItem?.rotation ?? state.groupRotateDeg;
+    const suffix = mode === 'rotate' && angle != null ? ` · ${Math.round(angle)}°` : '';
+    const corners = (selItem ? itemCorners(selItem) : groupCorners(groupBox)).map(screen);
+    const center = selItem ? screen(selItem) : p2s(groupBox.x + groupBox.w / 2, groupBox.y + groupBox.h / 2);
+    const avoid = drawFurnitureSize(ctx, size(selItem || groupBox), center, corners, tokens, suffix);
+    if (mode !== 'rotate') {
+      drawTempDims(ctx, state, selItem || members, p2s, tokens, avoid, (dim) => claimGap(selectedId, dim));
+    }
+  }
+  ctx.strokeStyle = tokens.line;
+  ctx.fillStyle = tokens.line;
+  ctx.lineWidth = 0.8;
   for (const item of items) {
     if (item.kind === 'stairs' || isStructural(item.kind) || selected.has(item.id)) continue;
-    ctx.font = '10px system-ui, sans-serif';
-    const corners = itemCorners(item).map((p) => p2s(p.x, p.y));
-    const center = p2s(item.x, item.y);
-    const top = Math.min(...corners.map((p) => p.y));
-    const label = `${dimLabel(state, Math.round(item.w))} × ${dimLabel(state, Math.round(item.h))}`;
-    drawTextPill(ctx, label, center.x, top - 2, tokens, tokens.accent, ctx.font);
-    ctx.strokeStyle = tokens.line;
-    ctx.fillStyle = tokens.line;
-    ctx.lineWidth = 0.8;
-    for (const { from, to, value } of tempDimensions(state.project, item, { walls, maxDist: Infinity })) {
-      const key = [coordKey(from), coordKey(to)].sort().join('|');
-      if (drawn.has(key)) continue;
-      drawn.add(key);
-      const a = p2s(from.x, from.y);
-      const b = p2s(to.x, to.y);
+    drawFurnitureSize(ctx, size(item), screen(item), itemCorners(item).map(screen), tokens);
+    for (const dim of tempDimensions(state.project, item, { walls, maxDist: Infinity })) {
+      const a = screen(dim.from);
+      const b = screen(dim.to);
       const length = Math.hypot(b.x - a.x, b.y - a.y);
-      if (length < 5) continue;
+      const label = dimLabel(state, Math.round(dim.value));
+      if (!dimensionFits(ctx, label, length) || !claimGap(item.id, dim)) continue;
       const normal = { x: (a.y - b.y) / length, y: (b.x - a.x) / length };
-      drawDim(ctx, a, b, normal, 0, dimLabel(state, Math.round(value)));
+      drawDim(ctx, a, b, normal, 0, label);
     }
   }
   ctx.restore();
@@ -3625,9 +3664,8 @@ function lsHandleOverlay(state, objects, print) {
   return info ? { mode: info.mode, frame: info.frame, deg: state.lsHandleDeg ?? null } : null;
 }
 
-// Рамка группы мебели в осях дома (box — описывающий прямоугольник),
-// подпись «N предм. · W × H мм» и ручки текущего режима.
-function drawGroupFrame(ctx, state, box, groupId, p2s, tokens, scale, showDimensions) {
+// Рамка группы мебели в осях дома и ручки текущего режима.
+function drawGroupFrame(ctx, state, box, groupId, p2s, tokens, scale) {
   const sc = groupCorners(box).map((c) => p2s(c.x, c.y));
   ctx.strokeStyle = tokens.accent;
   ctx.lineWidth = 1.5;
@@ -3636,17 +3674,6 @@ function drawGroupFrame(ctx, state, box, groupId, p2s, tokens, scale, showDimens
   ctx.closePath();
   ctx.stroke();
   const mode = itemHandleMode(state.itemHandle, groupId);
-  const deg = state.groupRotateDeg;
-  const label = `${state.selection.itemIds.length} предм. · ${Math.round(box.w)} × ${Math.round(box.h)} мм`
-    + (mode === 'rotate' && deg != null ? ` · ${Math.round(deg)}°` : '');
-  const topY = Math.min(...sc.map((p) => p.y));
-  const midX = sc.reduce((sum, p) => sum + p.x, 0) / sc.length;
-  if (showDimensions) drawTextPill(ctx, label, midX, topY - 12, tokens, tokens.accent);
-  if (showDimensions && mode !== 'rotate') {
-    const labelWidth = ctx.measureText(label).width + 10;
-    drawTempDims(ctx, state, groupItems(state.project, state.selection), p2s, tokens,
-      { x: midX - labelWidth / 2, y: topY - 24, w: labelWidth, h: 16 });
-  }
   if (mode === 'rotate') {
     for (const r of groupRotators(box, 20, scale)) {
       const p = p2s(r.x, r.y);
@@ -3725,13 +3752,13 @@ function drawDim(ctx, p, q, n, off, label, layout = null) {
 // Временные размеры выбранного предмета (core/temp-dims.js): линия с
 // засечками от грани до цели и кликабельная подпись. Рамки подписей (экран)
 // — в state._tempDimsUI для ui/temp-dims.js. avoid — рамка подписи габарита.
-function drawTempDims(ctx, state, item, p2s, tokens, avoid) {
+function drawTempDims(ctx, state, item, p2s, tokens, avoid, claimGap) {
   const dims = tempDimensions(state.project, item, { walls: state.walls });
   const ui = { ...(Array.isArray(item) ? { itemIds: item.map((member) => member.id) } : { itemId: item.id }), dims: [] };
   state._tempDimsUI = ui;
   if (!dims.length) return;
   const minHit = state.coarsePointer ? 36 : 20;
-  const boxes = [avoid];
+  const boxes = avoid ? [avoid] : [];
   const overlaps = (r) => boxes.some((b) => r.x < b.x + b.w && b.x < r.x + r.w && r.y < b.y + b.h && b.y < r.y + r.h);
   ctx.save();
   ctx.font = '600 12px system-ui, sans-serif';
@@ -3741,7 +3768,8 @@ function drawTempDims(ctx, state, item, p2s, tokens, avoid) {
     const a = p2s(dim.from.x, dim.from.y);
     const b = p2s(dim.to.x, dim.to.y);
     const len = Math.hypot(b.x - a.x, b.y - a.y);
-    if (len < 2) continue;
+    const label = String(Math.round(dim.value));
+    if (!dimensionFits(ctx, label, len) || !claimGap(dim)) continue;
     const ux = (b.x - a.x) / len;
     const uy = (b.y - a.y) / len;
     ctx.strokeStyle = tokens.line;
@@ -3756,7 +3784,6 @@ function drawTempDims(ctx, state, item, p2s, tokens, avoid) {
     ctx.beginPath();
     for (const p of [a, b]) { ctx.moveTo(p.x - tx, p.y - ty); ctx.lineTo(p.x + tx, p.y + ty); }
     ctx.stroke();
-    const label = String(Math.round(dim.value));
     const w = ctx.measureText(label).width + 10;
     const h = 18;
     // Подпись — в середине; короткая линия — подпись за целью.
