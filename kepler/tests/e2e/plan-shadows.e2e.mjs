@@ -1,7 +1,7 @@
 // e2e теней на плане (ui/plan-shadows.js, core/plan-shadows.js) и настроек вида
 // (core/view-display.js): пол у стены по направлению тени темнее, стена — нет;
 // слой из кеша — сдвиг плана его не перестраивает, правка — перестраивает;
-// пока тянут комнату — тени нет; «Отображение» и «Освещение» — у каждого вида свои.
+// пока тянут комнату — тени нет; настройки «Отображения» свои у каждого вида.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openSample, openNew, settleView } from './helpers.mjs';
@@ -18,6 +18,15 @@ const lum = (page, x, y) => page.evaluate(async ([px, py]) => {
   let s = 0;
   for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
   return s / (d.length / 4);
+}, [x, y]);
+const pixel = (page, x, y) => page.evaluate(async ([px, py]) => {
+  const { renderer } = await import('./ui/dom.js');
+  renderer.draw(window.__kepler.state);
+  const canvas = document.getElementById('canvas');
+  const dpr = canvas.width / canvas.clientWidth;
+  const q = window.__kepler.planToScreen(px, py);
+  const { data } = canvas.getContext('2d').getImageData(Math.round(q.x * dpr), Math.round(q.y * dpr), 1, 1);
+  return Array.from(data).slice(0, 3);
 }, [x, y]);
 const builds = (page) => page.evaluate(() => window.__kepler.state._planShadow?.builds || 0);
 const setOn = (page, on) => page.evaluate(async (v) => {
@@ -38,12 +47,14 @@ describe('тени на плане', () => {
       const { landscapeShadow } = await import('./ui/render-landscape.js');
       const dir = planShadowDir(landscapeShadow(st.project.site), st.project.building);
       const r = st.project.rooms.find((x) => x.name === 'Гостиная');
+      const bed = st.project.items.find((item) => /^bed(?:-|$)/.test(item.kind));
       const wall = st.walls.find((w) => !w.hidden && w.thickness >= 200 && w.polys?.length);
       const poly = wall.polys[0];
       const cx = poly.reduce((s, p) => s + p.x, 0) / poly.length;
       const cy = poly.reduce((s, p) => s + p.y, 0) / poly.length;
       // Тень падает вверх (−y): пол Гостиной у её нижней стены.
-      return { dir, floor: { x: r.x + r.w * 0.7, y: r.y + r.h - 200 }, wall: { x: cx, y: cy } };
+      return { dir, floor: { x: r.x + r.w * 0.7, y: r.y + r.h - 200 }, wall: { x: cx, y: cy },
+        furniture: { x: bed.x + bed.w * 0.13, y: bed.y + bed.h * 0.2 } };
     });
   });
   after(async () => { await app?.close(); });
@@ -108,51 +119,51 @@ describe('тени на плане', () => {
     await page.evaluate(() => document.getElementById('undoBtn').click());
   });
 
-  it('«Отображение»: тени выключаются для этого вида, в проекте', async () => {
+  it('«Тень» выключает тени вида, сохраняя заливку мебели', async () => {
     const { page } = app;
     await page.evaluate(() => window.__kepler.select(null));
     await page.click('#propsTabMain');
     await page.click('#viewAppearanceToggle');
-    assert.equal(await page.isChecked('#viewsShadows'), true);
+    const shadow = page.getByRole('checkbox', { name: 'Тень', exact: true });
+    assert.equal(await shadow.isChecked(), true);
     const on = await lum(page, probe.floor.x, probe.floor.y);
-    await page.uncheck('#viewsShadows');
+    const furnitureOn = await pixel(page, probe.furniture.x, probe.furniture.y);
+    assert.deepEqual(furnitureOn, [255, 255, 255], 'светлая заливка мебели');
+    await shadow.uncheck();
     const off = await lum(page, probe.floor.x, probe.floor.y);
     assert.ok(off - on >= 10, `выключили — пол светлее: ${on.toFixed(1)} → ${off.toFixed(1)}`);
+    assert.deepEqual(await pixel(page, probe.furniture.x, probe.furniture.y), furnitureOn);
     assert.deepEqual(await page.evaluate(() => window.__kepler.state.project.viewDisplay), { 'plan:L1': { shadows: false } });
-    assert.equal(await page.isVisible('#viewsShadowLength'), false, 'без теней — свет и длина скрыты');
-    await page.check('#viewsShadows');
-    await page.click('input[name="viewsLight"][value="fixed"] + span');
+    assert.equal(await page.isVisible('#viewsShadowLength'), false, 'без теней длина скрыта');
+    await shadow.check();
     await page.locator('#viewsShadowLength').focus();await page.keyboard.press('End');
-    assert.deepEqual(await page.evaluate(() => window.__kepler.state.project.viewDisplay), { 'plan:L1': { light: 'fixed', length: 'long' } });
+    assert.deepEqual(await page.evaluate(() => window.__kepler.state.project.viewDisplay), { 'plan:L1': { length: 'long' } });
     await page.click('#viewAppearanceToggle');
     assert.deepEqual(app.errors, []);
   });
 
-  it('«Отображение»: помещения серые — только в этом виде; тень дома по солнцу — своя у вида', async () => {
+  it('помещения и тени на плане и участке настраиваются независимо', async () => {
     const { page } = app;
-    const sat = async () => page.evaluate(async ([px, py]) => {
-      const { renderer } = await import('./ui/dom.js');
-      renderer.draw(window.__kepler.state);
-      const c = document.getElementById('canvas');
-      const dpr = c.width / c.clientWidth;
-      const q = window.__kepler.planToScreen(px, py);
-      const [r, g, b] = c.getContext('2d').getImageData(Math.round(q.x * dpr), Math.round(q.y * dpr), 1, 1).data;
-      return Math.max(r, g, b) - Math.min(r, g, b);
-    }, [probe.floor.x, probe.floor.y - 1500]);
+    const sat = async () => {
+      const rgb = await pixel(page, probe.floor.x, probe.floor.y - 1500);
+      return Math.max(...rgb) - Math.min(...rgb);
+    };
     const colored = await sat();
     await page.click('#viewAppearanceToggle');
-    await page.click('input[name="viewsRooms"][value="gray"] + span');
+    await page.getByRole('radio', { name: 'Серые' }).click();
     assert.ok(await sat() <= 4 && colored > 4, `серые: насыщенность ${colored} → ${await sat()}`);
     assert.equal(await page.evaluate(() => window.__kepler.state.project.viewDisplay['plan:L1'].rooms), 'gray');
-    await page.uncheck('#viewsSunShadow');
-    assert.equal(await page.evaluate(() => window.__kepler.state.project.viewDisplay['plan:L1'].sunShadow), false);
-    // «Участок» — свой вид: помещения цветные, тень дома по солнцу есть.
+    const shadow = page.getByRole('checkbox', { name: 'Тень', exact: true });
+    await shadow.uncheck();
     await page.evaluate(() => window.__kepler.setEditorMode('site'));
     await page.click('#propsTabMain');
     await page.evaluate(() => { const d = document.getElementById('viewSection'); if (d) d.open = true; });
     await page.click('#viewAppearanceToggle');
     assert.equal(await page.isChecked('input[name="viewsRooms"][value="color"]'), true);
-    assert.equal(await page.isChecked('#viewsSunShadow'), true);
+    assert.equal(await shadow.isChecked(), true);
+    await shadow.uncheck();
+    await shadow.check();
+    assert.equal(await page.evaluate(() => window.__kepler.state.project.viewDisplay['plan:L1'].shadows), false);
     await page.click('#viewAppearanceToggle');
     await page.evaluate(() => window.__kepler.setEditorMode('plan'));
     assert.deepEqual(app.errors, []);

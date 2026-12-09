@@ -413,6 +413,8 @@ export function createRenderer(canvas) {
         state.project,
         state.analyticalView?.id || viewIdOf(state.project, state.modeName),
       );
+    const landscape = state.modeName === 'landscape';
+    const showSunShadow = vd.sunShadow && (landscape || vd.shadows);
 
     const underlay = site?.underlay;
     const image = state.underlayImg;
@@ -447,12 +449,11 @@ export function createRenderer(canvas) {
         target.restore();
       }
       if (site) drawTerrainUnder(target, state, site, px, tokens.canvas);
-      if (site) drawSiteUnder(target, state, site, tokens, px, { sunShadow: vd.sunShadow });
+      if (site) drawSiteUnder(target, state, site, tokens, px, { sunShadow: showSunShadow });
     }
 
     // Ландшафт (core/landscape.js, ui/render-landscape.js): в «Ландшафте» —
     // для правки, в «Участке» — для контекста. Покрытия — под домом.
-    const landscape = state.modeName === 'landscape';
     // Слои ландшафта (панель «Ландшафт»): скрытые группы не рисуются.
     const lsVis = state.lsVis || null;
     // В «Плане» (не на печати) — приглушённо под домом, по настройке вида
@@ -475,7 +476,8 @@ export function createRenderer(canvas) {
     // Тени (плашка «Тени» в «Ландшафте»): 'off' — нет, 'default' — условные
     // (как раньше), 'sun' — по солнцу (core/landscape-shadow.js, кеш в ui/landscape-sun.js).
     const sunMode = landscape ? (state.lsSun?.mode || 'default') : 'default';
-    const shadowsOn = planLs ? planLs.shadows === true : lsVis?.shadows !== false && sunMode !== 'off';
+    const shadowsOn = (landscape || vd.shadows)
+      && (planLs ? planLs.shadows === true : lsVis?.shadows !== false && sunMode !== 'off');
     const sunFrame = landscape && shadowsOn && sunMode === 'sun' ? landscapeSunFrame(state.project, lsObjects) : null;
     const sunDir = sunFrame?.sun.up ? { x: sunFrame.sun.dir.x, y: sunFrame.sun.dir.y, k: 0.3 } : null;
     const lsOpts = {
@@ -504,9 +506,9 @@ export function createRenderer(canvas) {
       const hover = state.hover?.type === 'site-obj' ? state.hover : null;
       // Сетка, топосъёмка, рельеф и полупрозрачный ландшафт компонуются один
       // раз, чтобы браузер не смешивал большие изображения на каждом кадре.
-      const sunWalls = site?.sun?.enabled && vd.sunShadow ? state.walls : null;
+      const sunWalls = site?.sun?.enabled && showSunShadow ? state.walls : null;
       const key = [
-        state.drawingRevision, state.project.activeLevel, planEntranceCount, canvas.width, canvas.height, dpr, lsStyle, tokens.canvas, lsOpts.noShadows, vd.sunShadow,
+        state.drawingRevision, state.project.activeLevel, planEntranceCount, canvas.width, canvas.height, dpr, lsStyle, tokens.canvas, lsOpts.noShadows, showSunShadow,
         lsOpts.shadow?.x, lsOpts.shadow?.y, lsOpts.shadow?.k, document.fonts?.status,
         underlay?.x, underlay?.y, underlay?.mmPerPx, underlay?.rot, underlay?.opacity,
         selection?.kind, selection?.id, hover?.kind, hover?.id,
@@ -593,8 +595,8 @@ export function createRenderer(canvas) {
     const visibleItems = !detail ? [] : opts.cull === false
       ? state.project.items
       : state.project.items.filter((item) => rectInPlanViewport(itemBounds(item), planViewport));
-    const planShadows = !landscape && state.modeName === 'plan' && vd.shadows
-      && (thumbnail || (!print && opts.site !== false));
+    const onScreenPlan = state.modeName === 'plan' && (thumbnail || (!print && opts.site !== false));
+    const planShadows = onScreenPlan && vd.shadows;
     const shadowScope = !planShadows || opts.cull === false || thumbnail ? null
       : planShadowCullScope(state._planShadowCull, planViewport, state.project, state.project.activeLevel);
     if (shadowScope) state._planShadowCull = shadowScope;
@@ -719,7 +721,7 @@ export function createRenderer(canvas) {
         }
       }
 
-      // Тени от стен и мебели (ui/plan-shadows.js) по настройке вида «Освещение»:
+      // Тени от стен и мебели (ui/plan-shadows.js) по настройке вида «Тень»:
       // готовый слой из кеша — поверх полов и стен (места стен в слое прозрачные),
       // под проёмами, мебелью и подписями.
       if (planShadows) drawPlanShadows(ctx, {
@@ -816,9 +818,8 @@ export function createRenderer(canvas) {
         drawOpening(ctx, state, opening, walls, houseTokens, px);
       }
 
-      // 6. Мебель (на генплане — без неё: opts.detail === false). С тенями — объёмная:
-      // светлый непрозрачный верх, тень и ореол вокруг — из слоя теней.
-      const itemTokens = planShadows ? { ...tokens, furnitureFill: lsDark ? '#454d58' : '#ffffff' } : tokens;
+      // 6. Непрозрачная заливка мебели на экране независима от слоя теней.
+      const itemTokens = onScreenPlan ? { ...tokens, furnitureFill: lsDark ? '#454d58' : '#ffffff' } : tokens;
       const hoveredItems = hoveredFurnitureIds(state.project.items, state.hover);
       for (const item of visibleItems) {
         const selected = (state.selection?.type === 'item' && state.selection.id === item.id) ||
@@ -1489,7 +1490,7 @@ function drawSiteUnder(ctx, state, site, tokens, px, { sunShadow = true } = {}) 
   // совпадают со стенами при любом повороте дома и вида.
   // В «Ландшафте» при тенях «Солнце»/«Выкл» тени инсоляции участка не дублируются.
   const lsMode = state.modeName === 'landscape' ? (state.lsSun?.mode || 'default') : 'default';
-  // Настройка вида «Тень дома по солнцу» (core/view-display.js) — у каждого вида своя.
+  // Настройка теней (core/view-display.js) — у каждого вида своя.
   if (site.sun?.enabled && lsMode === 'default' && sunShadow) {
     const sun = sunPosition(site.location.lat, site.location.lon, site.location.tz, site.sun.date, site.sun.time);
     const vector = shadowVector(sun, site.north, site.buildingHeight || 6000);
