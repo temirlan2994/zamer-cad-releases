@@ -129,9 +129,9 @@ export async function openNew(page) {
 }
 
 export async function setPlanDimensions(page, mode) {
-  await page.click('#viewDisplayToggle');
+  await page.click('#viewAppearanceToggle');
   await page.selectOption('#viewsAnnotations', mode);
-  await page.click('#viewDisplayClose');
+  await page.click('#viewAppearanceClose');
 }
 
 // Плановые инструменты с общей родительской иконкой. На компьютере дочерняя

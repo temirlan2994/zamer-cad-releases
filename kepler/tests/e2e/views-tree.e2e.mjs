@@ -97,10 +97,8 @@ describe('дерево видов, свойства вида, листы, ТЭП
     for (const id of ['#viewsAngleInput', '#viewsAlignBtn', '#viewsLsOn']) {
       assert.equal(await page.isVisible(id), true, id);
     }
-    await page.click('#viewDisplayToggle');
-    assert.equal(await page.isVisible('#viewsAnnotations'),true);
-    await page.click('#viewDisplayToggle');
     await page.click('#viewAppearanceToggle');
+    assert.equal(await page.isVisible('#viewsAnnotations'),true);
     assert.equal(await page.isVisible('#viewsShadows'),true);
     await page.click('#viewAppearanceToggle');
     assert.equal(await page.$eval('#projectSection', (n) => n.open), false, '«Проект» — свёрнут внизу');
