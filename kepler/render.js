@@ -41,7 +41,7 @@ import {
   buildZonePolygon, neighborBuffers, neighborRectCorners, polygonAreaM2, sunPosition,
   polylineMidpoints, shadowVector, shadowPolygonFromCorners,
 } from './core/site.js';
-import { computeRoomEdges, computeBuildingOutline } from './core/rooms.js';
+import { computeRoomEdges, exteriorDimensionOutline } from './core/rooms.js';
 import { composeView, rectCornersWorld } from './core/building.js';
 import { buildingSiteCheck } from './core/site-check.js';
 import { formatDuration } from './core/insolation.js';
@@ -3000,12 +3000,8 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
   // Наружные размеры ломаных помещений — общей логикой ниже (контур дома по их реальной форме).
   // Наружные размеры — только для ДЕЙСТВИТЕЛЬНО внешних сторон дома.
   // Ближний пояс разбивает фасад по окнам, дверям и осям примыкающих
-  // перегородок; дальний пояс показывает общий габарит по осям стен.
-  const expand = (state.project.settings?.exterior || 250) / 2;
-  const outline = computeBuildingOutline(state.project, expand, walls);
-  // Реальная форма комнат (Г, ступени, контур), а не габарит: иначе вырез считается занятым.
-  const rects = state.project.rooms.filter((r) => !r.parentId && !isOpenRoom(r))
-    .flatMap((r) => roomRects(r).map((rc) => ({ x: rc.x - expand, y: rc.y - expand, w: rc.w + 2 * expand, h: rc.h + 2 * expand })));
+  // перегородок; дальний пояс показывает общий габарит по внешним граням стен.
+  const { rects, outline } = exteriorDimensionOutline(state.project, walls);
   if (outline.length && rects.length) {
     const detailOff = 450;
     const outOff = 850;
@@ -3045,7 +3041,7 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
       // Второй, ближний к фасаду пояс: косяки наружных проёмов и оси
       // внутренних стен. Если фасад не разбит ни одним элементом, не
       // дублируем на нём общий габарит.
-      const stations = facadeDimensionStations(state.project, walls, edge, expand);
+      const stations = facadeDimensionStations(state.project, walls, edge);
       if (stations.length > 2) {
         const detailPerp = edge.at + (horiz ? dir.y : dir.x) * detailOff;
         const detailN = horiz
