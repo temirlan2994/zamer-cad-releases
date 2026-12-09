@@ -98,7 +98,7 @@ describe('дерево видов, свойства вида, листы, ТЭП
       assert.equal(await page.isVisible(id), true, id);
     }
     await page.click('#viewAppearanceToggle');
-    assert.equal(await page.isVisible('#viewsAnnotations'),true);
+    assert.equal(await page.getByRole('radiogroup',{name:'Размеры'}).isVisible(),true);
     assert.equal(await page.isVisible('#viewsShadows'),true);
     await page.click('#viewAppearanceToggle');
     assert.equal(await page.$eval('#projectSection', (n) => n.open), false, '«Проект» — свёрнут внизу');

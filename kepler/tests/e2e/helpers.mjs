@@ -130,7 +130,7 @@ export async function openNew(page) {
 
 export async function setPlanDimensions(page, mode) {
   await page.click('#viewAppearanceToggle');
-  await page.selectOption('#viewsAnnotations', mode);
+  await page.click(`#viewAppearanceMenu input[name="viewsAnnotations"][value="${mode}"]`);
   await page.click('#viewAppearanceClose');
 }
 
