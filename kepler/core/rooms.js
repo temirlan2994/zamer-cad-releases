@@ -626,6 +626,19 @@ function wallAreaRects(project, walls) {
   return list.flatMap((w) => wallRects(w)).filter((r) => r.w > 0 && r.h > 0);
 }
 
+// Контур размерного пояса по реальному телу стен, включая углы и уступы.
+export function exteriorDimensionOutline(project, walls) {
+  const rooms = footprintRooms(project);
+  const ids = new Set(rooms.map((room) => room.id));
+  const rects = rooms.flatMap((room) => roomRects(room));
+  if (!rects.length) return { rects, outline: [] };
+  for (const wall of walls) {
+    if (wall.hidden || (wall.rooms?.length && !wall.rooms.some((id) => ids.has(id)))) continue;
+    rects.push(...wallRects(wall));
+  }
+  return { rects, outline: cachedUnionEdges(project, 'exterior-dimensions', rects) };
+}
+
 export function buildingFootprintM2(project, walls = null) {
   const own = wallAreaRects(project, walls);
   if (own) {

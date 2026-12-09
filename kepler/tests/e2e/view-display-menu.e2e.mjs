@@ -72,27 +72,35 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
   }finally{await app.close();}
 });
 
-it('старый проект с наружными размерами показывает габарит по осям стен', async () => {
+it('наружные размеры в старом проекте привязаны к внешнему углу стены', async () => {
   const app = await startApp();
   try {
-    const { legacySetting, labels } = await app.page.evaluate(async () => {
+    const { legacySetting, labels, witnessStarts } = await app.page.evaluate(async () => {
       const { createProject, createRoom, deserializeProject, serializeProject } = await import('./core/model.js');
       const { createRenderer } = await import('./render.js');
       const saved = createProject();
-      saved.settings.dimOuter = true;
+      saved.settings.dimOuter = false;
       saved.settings.exterior = 250;
       saved.rooms.push(createRoom('living', 0, 0, 5000, 4000));
       const project = deserializeProject(serializeProject(saved));
       const canvas = document.createElement('canvas');
       const labels = [];
-      canvas.getContext('2d').fillText = (label) => labels.push(label);
+      const witnessStarts = [];
+      const ctx = canvas.getContext('2d');
+      const moveTo = ctx.moveTo.bind(ctx);
+      ctx.fillText = (label) => labels.push(label);
+      ctx.moveTo = (x, y) => {
+        if (Math.abs(ctx.globalAlpha - 0.3) < 0.001) witnessStarts.push([x, y]);
+        moveTo(x, y);
+      };
       createRenderer(canvas).draw({
         modeName: 'plan', project, view: { scale: 0.1, panX: 200, panY: 200 },
       }, { width: 1000, height: 800, dpr: 1, print: true, site: false });
-      return { legacySetting: Object.hasOwn(project.settings, 'dimOuter'), labels };
+      return { legacySetting: Object.hasOwn(project.settings, 'dimOuter'), labels, witnessStarts };
     });
     assert.equal(legacySetting, false);
-    for (const label of ['5000', '4000', '5250', '4250']) assert.ok(labels.includes(label), label);
-    for (const label of ['5500', '4500']) assert.ok(!labels.includes(label), label);
+    for (const label of ['5000', '4000', '5500', '4500']) assert.ok(labels.includes(label), label);
+    for (const label of ['5250', '4250']) assert.ok(!labels.includes(label), label);
+    assert.equal(witnessStarts.filter(([x, y]) => x === 725 && y === 175).length, 2, 'обе выноски идут от внешнего угла');
   } finally { await app.close(); }
 });
