@@ -51,6 +51,10 @@ export function pwaAssetData(root = ROOT, requestedVersion = null) {
 
 export function writePwaAssets(output = join(ROOT, 'pwa-assets.js'), version = null, root = ROOT) {
   const data = pwaAssetData(root, version);
+  return writePwaAssetData(output, data);
+}
+
+export function writePwaAssetData(output, data) {
   const code = `// Сгенерировано scripts/build-pwa-assets.mjs.\n` +
     `globalThis.KEPLER_PWA = Object.freeze(${JSON.stringify(data, null, 2)});\n`;
   writeFileSync(output, code);

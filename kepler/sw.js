@@ -1,7 +1,11 @@
-// kep•ler 3D: сеть всегда новее кэша, а полный список приложения остаётся
-// офлайн-резервом. pwa-assets.js меняется на каждом деплое GitHub Pages.
+// kep•ler 3D: страницы обновляются из сети, файлы конкретной сборки можно
+// брать из офлайн-кэша. pwa-assets.js меняется на каждом деплое GitHub Pages.
 
-self.importScripts('./pwa-assets.js');
+const release = new URL(self.location.href).searchParams.get('build');
+const versioned = release && /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(release);
+self.importScripts(versioned
+  ? `./builds/${release}/pwa-assets.js`
+  : './pwa-assets.js');
 
 const build = self.KEPLER_PWA || { version: 'source', assets: ['./', './index.html', './app.js', './styles.css'] };
 const CACHE_PREFIX = 'kepler-pwa-';
@@ -35,6 +39,10 @@ async function networkFirst(request) {
   }
 }
 
+async function loadBuildAsset(request) {
+  return (await caches.match(request)) || fetchAndCache(request);
+}
+
 async function cacheBuild() {
   const cache = await caches.open(CACHE);
   const assets = [...new Set(build.assets || [])];
@@ -66,7 +74,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || request.headers.has('range')) return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  event.respondWith(networkFirst(request));
+  // Адрес файла содержит версию. Старая вкладка может взять свой файл из
+  // кэша даже после того, как GitHub Pages перестал обслуживать эту папку.
+  const buildUrl = new URL('./builds/', self.registration.scope);
+  event.respondWith(url.href.startsWith(buildUrl.href) ? loadBuildAsset(request) : networkFirst(request));
 });
 
 self.addEventListener('message', (event) => {
