@@ -21,12 +21,12 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
     assert.equal(await appearance.isVisible(),true);
     const dimensions=appearance.getByRole('radiogroup',{name:'Размеры'});
     assert.equal(await dimensions.count(),1);
-    const [shadowBox,dimensionsBox]=await Promise.all([appearance.locator('#viewsLight').boundingBox(),dimensions.boundingBox()]);
+    const [shadowBox,dimensionsBox]=await Promise.all([appearance.locator('#viewsShadowSettings').boundingBox(),dimensions.boundingBox()]);
     assert.ok(dimensionsBox.y>=shadowBox.y+shadowBox.height,'размеры находятся под тенями');
     assert.equal(await page.locator('#viewsDimOuter, #dimModeBtn').count(),0);
-    assert.deepEqual(await dimensions.locator('.views-dimension-name').allTextContents(),['Все','Минимум','Скрыть']);
+    assert.deepEqual(await dimensions.locator('.views-icon-title').allTextContents(),['Все','Минимум','Скрыть']);
     assert.equal(await dimensions.locator('svg').count(),3);
-    const [nameBox,iconBox]=await Promise.all([dimensions.locator('.views-dimension-name').first().boundingBox(),dimensions.locator('svg').first().boundingBox()]);
+    const [nameBox,iconBox]=await Promise.all([dimensions.locator('.views-icon-title').first().boundingBox(),dimensions.locator('svg').first().boundingBox()]);
     assert.ok(nameBox.y+nameBox.height<=iconBox.y,'названия находятся над иконками');
     const hide=dimensions.getByRole('radio',{name:'Скрыть'});
     await hide.click();
@@ -38,12 +38,18 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
       assert.equal(await minimum.evaluate(input=>input===document.activeElement),true);
       await hide.click();
     }
-    assert.equal(await appearance.locator('input[name="viewsRooms"]').count(),2);
+    const rooms=appearance.getByRole('radiogroup',{name:'Помещения'});
+    assert.deepEqual(await rooms.locator('.views-icon-title').allTextContents(),['Цветные','Серые']);
+    assert.equal(await rooms.locator('svg').count(),2);
+    assert.equal(await appearance.getByRole('radiogroup',{name:'Свет'}).count(),0);
+    assert.equal(await appearance.getByRole('checkbox',{name:'Тень дома по солнцу'}).count(),0);
+    const shadow=appearance.getByRole('checkbox',{name:'Тень',exact:true});
+    assert.equal(await appearance.locator('.views-shadow-toggle svg').isVisible(),true);
+    assert.equal(await appearance.locator('label[for="viewsShadowLength"] svg').isVisible(),true);
     assert.equal(await page.locator('#propsBody #viewsShadows').count(),0);
-    await page.uncheck('#viewsShadows');
+    await shadow.uncheck();
     assert.equal(await page.locator('#viewsShadowLength').count(),0,'shadow options hide when shadows are off');
-    await page.check('#viewsShadows');
-    await page.click('input[name="viewsLight"][value="fixed"] + span');
+    await shadow.check();
     await page.locator('#viewsShadowLength').focus();await page.keyboard.press('End');
     if(!mobile){
       const slider=await page.locator('#viewsShadowLength').elementHandle();
@@ -55,10 +61,9 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
       assert.equal(await slider.evaluate(node=>node.isConnected),true,'slider stays under the pointer during live updates');
       assert.equal(await page.inputValue('#viewsShadowLength'),'2');
     }
-    await page.click('input[name="viewsRooms"][value="gray"] + span');
+    await rooms.getByRole('radio',{name:'Серые'}).click();
     const id=await page.evaluate(()=>`plan:${window.__kepler.state.project.activeLevel}`);
     assert.equal(await page.evaluate(id=>window.__kepler.state.project.viewDisplay[id].rooms,id),'gray');
-    assert.equal(await page.evaluate(id=>window.__kepler.state.project.viewDisplay[id].light,id),'fixed');
     assert.equal(await page.evaluate(id=>window.__kepler.state.project.viewDisplay[id].length,id),'long');
     assert.equal(await page.evaluate(()=>JSON.stringify(window.__kepler.state.selection)),selection,'view settings preserve object selection');
     await page.keyboard.press('Escape');

@@ -302,7 +302,7 @@ export function viewSettingsHtml() {
   return `
     <div id="viewsSettings">
     ${state.workbench ? section('display', displayBlock(mode)) : ''}
-    ${state.workbench && mode !== 'landscape' ? section('light', lightBlock(mode)) : ''}
+    ${state.workbench ? section('light', shadowSettingsBlock(mode)) : ''}
     ${section('rotation', `
     <h3>Поворот вида</h3>
     <div class="prop-block" id="viewsRotation">
@@ -358,16 +358,32 @@ const DIMENSION_MODES = [
   ['all', 'Все', 'M5 3v16M2 6l3-3 3 3M2 16l3 3 3-3 M10 19h15m-12-3-3 3 3 3m9-6 3 3-3 3'],
   ['auto', 'Минимум', 'M4 12h20M8 8l-4 4 4 4m12-8 4 4-4 4'],
   ['none', 'Скрыть', 'M4 12h6m8 0h6M8 8l-4 4 4 4m12-8 4 4-4 4M8 20 20 4'],
-];
+].map(([value, title, path]) => [value, title, `<path d="${path}"/>`]);
 
-const dimensionsPicker = (current) => `<div class="views-dimensions" role="radiogroup" aria-label="Размеры">${DIMENSION_MODES.map(([value, title, path]) => `
-  <label class="views-dimension-mode">
-    <input type="radio" name="viewsAnnotations" value="${value}"${current === value ? ' checked' : ''}>
-    <span class="views-dimension-name">${title}</span>
-    <span class="views-dimension-icon" aria-hidden="true"><svg viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg></span>
+const viewIcon = (content) => `<svg class="views-setting-icon" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${content}</svg>`;
+
+const iconPicker = (name, label, options, current) => `<div class="views-icon-options" role="radiogroup" aria-label="${label}">${options.map(([value, title, icon]) => `
+  <label class="views-icon-option">
+    <input type="radio" name="${name}" value="${value}"${current === value ? ' checked' : ''}>
+    <span class="views-icon-title">${title}</span>
+    <span class="views-option-icon">${viewIcon(icon)}</span>
   </label>`).join('')}</div>`;
 
-const roomColorsRow = (rooms) => `<div class="views-row"><span>Помещения</span>${seg('viewsRooms', [['color', 'Цветные'], ['gray', 'Серые']], rooms)}</div>`;
+const roomPlanIcon = (left, right) => `
+  <path d="M2 4h14v17H2z" fill="${left}" stroke="none"/>
+  <path d="M16 4h10v17H16z" fill="${right}" stroke="none"/>
+  <path d="M20 21H2V4h24v17h-1M16 4v11M10 21a6 6 0 0 1 6-6v6m4 0a5 5 0 0 1 5-5v5" stroke="var(--text)"/>`;
+
+const ROOM_DISPLAY_MODES = [
+  ['color', 'Цветные', roomPlanIcon('#bed8c6', '#efdfba')],
+  ['gray', 'Серые', roomPlanIcon('#d1d4d8', '#eaebed')],
+];
+
+const shadowsIcon = viewIcon('<rect x="11" y="8" width="13" height="13" rx="3" fill="currentColor" fill-opacity=".3" stroke="none"/><rect x="4" y="3" width="14" height="14" rx="3" fill="var(--surface-2)"/>');
+const shadowLengthIcon = viewIcon('<path d="M9 19h5l12-7h-8z" fill="currentColor" fill-opacity=".4" stroke="none"/><path d="M2 19v-8l4-3h5v8l-4 3zm5 0v-8l4-3M2 11h5"/>');
+
+const dimensionsPicker = (current) => iconPicker('viewsAnnotations', 'Размеры', DIMENSION_MODES, current);
+const roomColorsPicker = (current) => iconPicker('viewsRooms', 'Помещения', ROOM_DISPLAY_MODES, current);
 
 const underlayField = (project) => project.site?.underlay
   ? `<label class="check-row"><input type="checkbox" id="viewsUnderlay" ${state.underlayHidden ? '' : 'checked'}><span>Подложка (съёмка)</span></label>`
@@ -381,7 +397,7 @@ function displayBlock(mode) {
     <div class="prop-block" id="viewsDisplay">
       <span class="prop-field">Размеры</span>
       ${dimensionsPicker(vd.annotations)}
-      ${mode !== 'landscape' ? roomColorsRow(vd.rooms) : ''}
+      ${mode !== 'landscape' ? `<span class="prop-field">Помещения</span>${roomColorsPicker(vd.rooms)}` : ''}
       ${underlayField(project)}
     </div>`;
 }
@@ -392,7 +408,7 @@ export function viewAppearanceSettingsHtml() {
   const mode = state.modeName || 'plan';
   const vd = viewDisplay(project, currentViewId());
   return `
-    ${mode !== 'landscape' ? `<div class="prop-block">${roomColorsRow(vd.rooms)}</div>${lightBlock(mode)}` : ''}
+    ${mode !== 'landscape' ? `<h3>Помещения</h3><div class="prop-block">${roomColorsPicker(vd.rooms)}</div>${shadowSettingsBlock(mode)}` : ''}
     <h3>Размеры</h3>
     <div class="prop-block">
       ${dimensionsPicker(vd.annotations)}
@@ -400,29 +416,24 @@ export function viewAppearanceSettingsHtml() {
     </div>`;
 }
 
-// «Освещение»: план — тени от стен и мебели (свет, длина), у всех видов —
-// тень дома по солнцу участка; «Ландшафт» — его тени (как на плашке «Тени»).
-function lightBlock(mode) {
+// На плане можно менять длину тени. На участке переключатель управляет
+// тенью дома, когда включено солнце. У ландшафта своя плашка «Тени».
+function shadowSettingsBlock(mode) {
   const project = state.project;
+  const plan = mode === 'plan';
+  if (!plan && (mode !== 'site' || !project.site?.sun?.enabled)) return '';
   const vd = viewDisplay(project, currentViewId());
-  const sunOn = Boolean(project.site?.sun?.enabled);
-  const sunRow = sunOn
-    ? `<label class="check-row"><input type="checkbox" id="viewsSunShadow" ${vd.sunShadow ? 'checked' : ''}><span>Тень дома по солнцу</span></label>`
-    : '';
+  const on = vd.shadows && (plan || vd.sunShadow);
   return `
     <h3>Тени вида</h3>
-    <div class="prop-block" id="viewsLight">
-      ${mode === 'plan' ? `
-      <label class="check-row"><input type="checkbox" id="viewsShadows" ${vd.shadows ? 'checked' : ''}><span>Тени от стен и мебели</span></label>
-      ${vd.shadows ? `
-      <div class="views-row"><span>Свет</span>${seg('viewsLight', [['sun', 'По солнцу'], ['fixed', 'Условный']], vd.light)}</div>
-      ${state.workbench ? `<div class="views-row"><span>Длина</span>${seg('viewsLength', SHADOW_LENGTHS, vd.length)}</div>` : `
+    <div class="prop-block" id="viewsShadowSettings">
+      <label class="check-row views-shadow-toggle"><input type="checkbox" id="viewsShadows" ${on ? 'checked' : ''}><span>Тень</span>${shadowsIcon}</label>
+      ${plan && on ? state.workbench ? `<div class="views-row"><span>Длина</span>${seg('viewsLength', SHADOW_LENGTHS, vd.length)}</div>` : `
       <div class="views-row views-shadow-length">
-        <label for="viewsShadowLength">Длина</label>
+        <label for="viewsShadowLength">${shadowLengthIcon}Длина</label>
         <input id="viewsShadowLength" type="range" min="0" max="2" step="1" value="${SHADOW_LENGTHS.findIndex(([value])=>value===vd.length)}" aria-valuetext="${SHADOW_LENGTHS.find(([value])=>value===vd.length)[1]}">
         <output id="viewsShadowLengthValue" for="viewsShadowLength">${SHADOW_LENGTHS.find(([value])=>value===vd.length)[1]}</output>
-      </div>`}` : ''}` : ''}
-      ${sunRow}
+      </div>` : ''}
     </div>`;
 }
 
@@ -478,20 +489,22 @@ export function bindViewSettings(panel, rerender) {
   showRoofCount();
   layers?.addEventListener('toggle', showRoofCount);
   panel.querySelectorAll('details.vs-sec').forEach((d) => d.addEventListener('toggle', () => setSectionOpen(d.dataset.sec, d.open)));
-  // Отображение и освещение вида (core/view-display.js) — у каждого вида свои.
+  // Настройки отображения (core/view-display.js) — у каждого вида свои.
   const display = (patch) => {
     tweak(() => setViewDisplay(state.project, currentViewId(), patch));
     rerender();
   };
-  panel.querySelector('#viewsShadows')?.addEventListener('change', (e) => display({ shadows: e.target.checked }));
-  panel.querySelector('#viewsSunShadow')?.addEventListener('change', (e) => display({ sunShadow: e.target.checked }));
+  panel.querySelector('#viewsShadows')?.addEventListener('change', (e) => {
+    const shadows = e.target.checked;
+    display(shadows && state.modeName === 'site' ? { shadows, sunShadow: true } : { shadows });
+  });
   panel.querySelector('#viewsShadowLength')?.addEventListener('input', (event) => {
     const [length, label] = SHADOW_LENGTHS[Number(event.currentTarget.value)];
     event.currentTarget.setAttribute('aria-valuetext', label);
     panel.querySelector('#viewsShadowLengthValue').textContent = label;
     tweak(() => setViewDisplay(state.project, currentViewId(), { length }));
   });
-  for (const [name, key] of [['viewsAnnotations', 'annotations'], ['viewsRooms', 'rooms'], ['viewsLight', 'light'], ['viewsLength', 'length']]) {
+  for (const [name, key] of [['viewsAnnotations', 'annotations'], ['viewsRooms', 'rooms'], ['viewsLength', 'length']]) {
     panel.querySelectorAll(`input[name="${name}"]`).forEach((r) => r.addEventListener('change', () => { if (r.checked) display({ [key]: r.value }); }));
   }
   panel.querySelector('#viewsLsOn')?.addEventListener('change', (e) => {
