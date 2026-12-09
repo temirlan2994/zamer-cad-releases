@@ -143,6 +143,77 @@ it('три режима размеров различаются на плане 
   } finally { await app.close(); }
 });
 
+it('габарит мебели по центру, встречный зазор показан один раз и исчезает при отдалении', async () => {
+  const app = await startApp();
+  try {
+    const { page } = app;
+    await openNew(page);
+    await page.evaluate(async () => {
+      const { createItem, createRoom } = await import('./core/model.js');
+      const { withDefaultComp } = await import('./core/composite.js');
+      const { mutate } = await import('./ui/store.js');
+      const { project } = window.__kepler.state;
+      mutate(() => {
+        project.rooms.push(createRoom('living', 0, 0, 9000, 6600));
+        project.items.push(withDefaultComp(createItem('sofa-corner', 2000, 3000)),
+          withDefaultComp(createItem('sofa-corner', 5750, 2700)));
+      });
+    });
+    await setPlanDimensions(page, 'all');
+
+    const draw = (scale, select = false) => page.evaluate(async ({ scale, select }) => {
+      const { createRenderer } = await import('./render.js');
+      const { tempDimensions } = await import('./core/temp-dims.js');
+      const { project, modeName } = window.__kepler.state;
+      const [first, second] = project.items;
+      const forward = tempDimensions(project, first).find((dim) => dim.targetId === second.id);
+      const backward = tempDimensions(project, second).find((dim) => dim.targetId === first.id);
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const labels = [];
+      ctx.fillText = (text, x, y) => {
+        const point = ctx.getTransform().transformPoint({ x, y });
+        labels.push({ text, x: point.x, y: point.y, color: ctx.fillStyle, alpha: ctx.globalAlpha, baseline: ctx.textBaseline });
+      };
+      const lineTo = ctx.lineTo.bind(ctx);
+      let lines = 0;
+      ctx.lineTo = (x, y) => {
+        for (const gap of [forward, backward]) {
+          const end = Math.max(gap.from.x, gap.to.x) * scale + 200 + 6;
+          const start = Math.min(gap.from.x, gap.to.x) * scale + 200 - 6;
+          if (Math.abs(y - (gap.from.y * scale + 200)) < 0.001 &&
+              (Math.abs(x - end) < 0.001 || Math.abs(x - start) < 0.001)) lines += 1;
+        }
+        lineTo(x, y);
+      };
+      const state = { project, modeName, view: { scale, panX: 200, panY: 200 },
+        selection: select ? { type: 'item', id: first.id } : null };
+      createRenderer(canvas).draw(state, { width: 1600, height: 1200, dpr: 1, site: false });
+      return { labels, lines, editable: state._tempDimsUI?.dims, gapY: [forward.from.y, backward.from.y] };
+    }, { scale, select });
+
+    const near = await draw(0.14);
+    assert.notEqual(...near.gapY, 'встречные замеры попадают на разные модули дивана');
+    assert.equal(near.labels.filter(({ text }) => text === '350').length, 1);
+    assert.equal(near.lines, 1);
+    const [size] = near.labels.filter(({ text }) => text === '3400 × 2400');
+    const roomSize = near.labels.find(({ text }) => text === '9000');
+    assert.deepEqual(size, { text: '3400 × 2400', x: 480, y: 620, color: roomSize.color, alpha: roomSize.alpha, baseline: 'middle' });
+
+    const selected = await draw(0.14, true);
+    assert.equal(selected.labels.filter(({ text }) => text === '350').length, 1);
+    assert.ok(selected.editable.some(({ value }) => value === 350));
+    assert.deepEqual(selected.labels.find(({ text }) => text === '3400 × 2400'), size);
+    const distant = await draw(0.05);
+    assert.equal(distant.lines, 0);
+    assert.ok(!distant.labels.some(({ text }) => text === '350'));
+    assert.ok(distant.labels.some(({ text }) => text === '9500'), 'общий габарит сохраняется');
+    const distantSelected = await draw(0.05, true);
+    assert.ok(!distantSelected.editable.some(({ value }) => value === 350));
+    assert.equal((await draw(0.14)).lines, 1);
+  } finally { await app.close(); }
+});
+
 it('наружные размеры в старом проекте привязаны к внешнему углу стены', async () => {
   const app = await startApp();
   try {
