@@ -1,6 +1,6 @@
 // Сгенерировано scripts/build-pwa-assets.mjs.
 globalThis.KEPLER_PWA = Object.freeze({
-  "version": "e1652b9c298a53ad",
+  "version": "9e8013bd9489c147",
   "assets": [
     "./",
     "./analysis-panels.css",

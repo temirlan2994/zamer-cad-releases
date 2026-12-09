@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, existsSync, writeFileSync, mkdtempSync, rmSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, PAGE, moduleGraph, applicationPages, applicationModuleGraph, artifactPage, buildArtifact } from '../scripts/build-artifact.mjs';
+import { buildPages } from '../scripts/build-pages.mjs';
 
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
 
@@ -81,6 +82,29 @@ test('сборка кладёт страницу, стили, модули и м
     for (const f of files) assert.ok(existsSync(join(out, f)), f);
     const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'));
     assert.deepEqual(manifest.files, files);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('GitHub Pages загружает код и офлайн-файлы из каталога одной версии', () => {
+  const out = mkdtempSync(join(tmpdir(), 'kepler-pages-'));
+  try {
+    const version = 'test-release';
+    const prefix = `builds/${version}`;
+    const { assets, versioned } = buildPages(out, version);
+    assert.equal(versioned, true);
+    const mainPage = readFileSync(join(out, 'index.html'), 'utf8');
+    assert.ok(mainPage.includes(`src="./${prefix}/app.js"`));
+    assert.ok(mainPage.includes(`src="./${prefix}/pwa-assets.js"`));
+    assert.ok(mainPage.includes('href="./manifest.webmanifest"'));
+    const review = readFileSync(join(out, 'review.html'), 'utf8');
+    assert.ok(review.includes(`src="./${prefix}/ui/review-client.js"`));
+    assert.ok(readFileSync(join(out, prefix, 'review.html'), 'utf8').includes('src="./ui/review-client.js"'));
+    assert.ok(!assets.includes('./render.js'));
+    for (const file of applicationModuleGraph()) assert.ok(assets.includes(`./${prefix}/${file}`), file);
+    assert.deepEqual(readFileSync(join(out, 'pwa-assets.js')), readFileSync(join(out, prefix, 'pwa-assets.js')));
+    for (const asset of assets) assert.ok(existsSync(join(out, asset)), asset);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

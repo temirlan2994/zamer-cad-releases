@@ -139,6 +139,7 @@ async function registerWorker() {
     const version = globalThis.KEPLER_PWA?.version || 'source';
     const workerUrl = new URL('./sw.js', location.href);
     workerUrl.searchParams.set('v', version);
+    if (globalThis.KEPLER_PWA?.versioned) workerUrl.searchParams.set('build', version);
     registration = await navigator.serviceWorker.register(workerUrl.href, { scope: './', updateViaCache: 'none' });
     registration.addEventListener('updatefound', () => {
       const worker = registration.installing;
