@@ -6,27 +6,29 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
   const app=await startApp(mobile?{mobile:true}:{width:1600,height:900});const {page}=app;
   try{
     await openSample(page);
-    await page.waitForSelector('#viewDisplayToggle:not([hidden])');
+    await page.waitForSelector('#viewAppearanceToggle:not([hidden])');
     assert.equal(await page.locator('#propsBody [data-sec="display"]').count(),0);
+    assert.equal(await page.getByRole('button',{name:'Размеры',exact:true}).count(),0);
     if(!mobile){
-      const [button,props,canvas]=await Promise.all(['#viewDisplayToggle','.props','#canvas'].map(selector=>page.locator(selector).boundingBox()));
+      const [button,props,canvas]=await Promise.all(['#viewAppearanceToggle','.props','#canvas'].map(selector=>page.locator(selector).boundingBox()));
       assert.ok(button.x+button.width<=props.x && button.y+button.height<=canvas.y,'display button is above the canvas, before properties');
     }
     const room=await page.evaluate(()=>window.__kepler.state.project.rooms[0].id);
     await page.evaluate(id=>window.__kepler.selectRoom(id),room);
     const selection=await page.evaluate(()=>JSON.stringify(window.__kepler.state.selection));
-    await page.click('#viewDisplayToggle');
-    assert.equal(await page.locator('#viewDisplayMenu').isVisible(),true);
-    assert.equal(await page.locator('#viewsAnnotations').count(),1);
+    await page.click('#viewAppearanceToggle');
+    const appearance=page.getByRole('dialog',{name:'Отображение'});
+    assert.equal(await appearance.isVisible(),true);
+    const dimensions=appearance.getByRole('combobox',{name:'Размеры'});
+    assert.equal(await dimensions.count(),1);
+    const [shadowBox,dimensionsBox]=await Promise.all([appearance.locator('#viewsLight').boundingBox(),dimensions.boundingBox()]);
+    assert.ok(dimensionsBox.y>=shadowBox.y+shadowBox.height,'размеры находятся под тенями');
     assert.equal(await page.locator('#viewsDimOuter, #dimModeBtn').count(),0);
     assert.deepEqual(await page.locator('#viewsAnnotations option').allTextContents(),['Все','Минимум','Скрыть']);
-    await page.selectOption('#viewsAnnotations','none');
-    assert.equal(await page.inputValue('#viewsAnnotations'),'none');
-    assert.equal(await page.locator('#viewDisplayBody input[name="viewsRooms"]').count(),0);
+    await dimensions.selectOption('none');
+    assert.equal(await dimensions.inputValue(),'none');
+    assert.equal(await appearance.locator('input[name="viewsRooms"]').count(),2);
     assert.equal(await page.locator('#propsBody #viewsShadows').count(),0);
-    await page.click('#viewAppearanceToggle');
-    assert.equal(await page.locator('#viewDisplayMenu').isVisible(),false,'opening appearance closes dimensions');
-    assert.equal(await page.locator('#viewAppearanceMenu').isVisible(),true);
     await page.uncheck('#viewsShadows');
     assert.equal(await page.locator('#viewsShadowLength').count(),0,'shadow options hide when shadows are off');
     await page.check('#viewsShadows');
@@ -51,20 +53,24 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#viewAppearanceMenu').isVisible(),false);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'viewAppearanceToggle');
-    await page.click('#modeSiteBtn');await page.click('#viewDisplayToggle');
+    await page.click('#modeSiteBtn');await page.click('#viewAppearanceToggle');
     assert.equal(await page.inputValue('#viewsAnnotations'),'auto','site has its own annotation preference');
-    await page.click('#viewAppearanceToggle');
     assert.equal(await page.isChecked('input[name="viewsRooms"][value="color"]'),true);
     await page.click('#viewAppearanceClose');
     assert.equal(await page.locator('#viewAppearanceMenu').isVisible(),false);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.evaluate(async()=> (await import('./ui/props-views.js')).openView('landscape'));
+    await page.click('#viewAppearanceToggle');
+    await dimensions.selectOption('all');
+    assert.equal(await page.evaluate(()=>window.__kepler.state.project.viewDisplay.landscape.annotations),'all');
+    await page.click('#viewAppearanceClose');
     await page.click('#view3dBtn');
-    await page.waitForSelector('#viewDisplayToggle[hidden]',{state:'attached'});
+    await page.waitForSelector('#viewAppearanceToggle[hidden]',{state:'attached'});
     assert.equal(await page.locator('#viewAppearanceToggle').isVisible(),false);
     await page.click('#modePlanBtn');
-    await page.waitForSelector('#viewDisplayToggle:not([hidden])');
+    await page.waitForSelector('#viewAppearanceToggle:not([hidden])');
     if(!mobile){
-      await page.click('#modePlanBtn');await page.click('#wallToolBtn');await page.click('#viewDisplayToggle');
+      await page.click('#modePlanBtn');await page.click('#wallToolBtn');await page.click('#viewAppearanceToggle');
       await page.keyboard.press('Escape');
       assert.equal(await page.evaluate(()=>window.__kepler.state.tool?.kind),'wall','Escape closes settings without cancelling the tool');
     }

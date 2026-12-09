@@ -211,10 +211,9 @@ describe('свойства вида — разделы по умолчанию',
     await page.click('#propsTabMain');
     const open = await page.$$eval('#propsBody details.vs-sec', (ns) => Object.fromEntries(ns.map((n) => [n.dataset.sec, n.open])));
     assert.equal(open.display, undefined);
-    assert.equal(await page.isVisible('#viewDisplayToggle'),true);
-    assert.equal(await page.isVisible('#viewDisplayMenu'),false);
     assert.equal(open.light, undefined);
     assert.equal(await page.isVisible('#viewAppearanceToggle'),true);
+    assert.equal(await page.isVisible('#viewAppearanceMenu'),false);
     assert.equal(open.sheet, false);
     assert.equal(open.layers, false);
     assert.equal(open.rotation, false);

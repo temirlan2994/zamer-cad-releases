@@ -1,18 +1,13 @@
 // Display settings belong to the active view and remain available while an
 // object is selected. The existing controls and storage handlers are reused.
-import { bindViewSettings, viewAppearanceSettingsHtml, viewDisplaySettingsHtml } from './props-views.js';
+import { bindViewSettings, viewAppearanceSettingsHtml } from './props-views.js';
 
 export function bindViewDisplayMenu() {
-  bindSettingsMenu('viewDisplay', viewDisplaySettingsHtml);
-  bindSettingsMenu('viewAppearance', viewAppearanceSettingsHtml);
-}
-
-function bindSettingsMenu(id, settingsHtml) {
-  const trigger = document.getElementById(`${id}Toggle`);
+  const trigger = document.getElementById('viewAppearanceToggle');
   if (!trigger || trigger.dataset.bound) return;
   trigger.dataset.bound = 'true';
-  const menu = document.getElementById(`${id}Menu`);
-  const body = document.getElementById(`${id}Body`);
+  const menu = document.getElementById('viewAppearanceMenu');
+  const body = document.getElementById('viewAppearanceBody');
   const isOpen = () => menu.matches(':popover-open');
   const close = (focus = false) => {
     if(isOpen()) menu.hidePopover();
@@ -32,7 +27,7 @@ function bindSettingsMenu(id, settingsHtml) {
     const focusId = focused?.id;
     const name = focused?.name;
     const value = focused?.value;
-    body.innerHTML = settingsHtml();
+    body.innerHTML = viewAppearanceSettingsHtml();
     bindViewSettings(body,render);
     const replacement = focusId ? body.querySelector(`#${CSS.escape(focusId)}`)
       : name ? [...body.querySelectorAll('input')].find(input=>input.name===name&&input.value===value) : null;
@@ -40,7 +35,7 @@ function bindSettingsMenu(id, settingsHtml) {
     if(isOpen()) position();
   }
   function sync() {
-    trigger.hidden = !settingsHtml();
+    trigger.hidden = !viewAppearanceSettingsHtml();
     if(trigger.hidden)close();
   }
   trigger.addEventListener('click',()=>{
@@ -53,7 +48,7 @@ function bindSettingsMenu(id, settingsHtml) {
   menu.addEventListener('keydown',event=>{
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(true);}
   });
-  document.getElementById(`${id}Close`).addEventListener('click',()=>close(true));
+  document.getElementById('viewAppearanceClose').addEventListener('click',()=>close(true));
   document.addEventListener('kepler:view',()=>{close();sync();});
   document.addEventListener('kepler:project-change',()=>{sync();if(isOpen())render();});
   document.addEventListener('kepler:project-replaced',()=>{close();sync();});
