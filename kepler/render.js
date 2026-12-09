@@ -2998,13 +2998,10 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
   }
 
   // Наружные размеры ломаных помещений — общей логикой ниже (контур дома по их реальной форме).
-  const exterior = state.project.settings?.exterior || 250;
-
   // Наружные размеры — только для ДЕЙСТВИТЕЛЬНО внешних сторон дома.
   // Ближний пояс разбивает фасад по окнам, дверям и осям примыкающих
-  // перегородок; дальний пояс показывает общий габарит.
-  const dimOuter = state.project.settings?.dimOuter !== false; // по умолчанию — снаружи
-  const expand = dimOuter ? exterior : exterior / 2;
+  // перегородок; дальний пояс показывает общий габарит по осям стен.
+  const expand = (state.project.settings?.exterior || 250) / 2;
   const outline = computeBuildingOutline(state.project, expand, walls);
   // Реальная форма комнат (Г, ступени, контур), а не габарит: иначе вырез считается занятым.
   const rects = state.project.rooms.filter((r) => !r.parentId && !isOpenRoom(r))

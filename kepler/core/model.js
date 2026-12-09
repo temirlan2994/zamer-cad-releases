@@ -180,7 +180,6 @@ export function createProject(name = 'Новый дом') {
       partition: DEFAULT_PARTITION,
       exterior: DEFAULT_EXTERIOR,
       bearing: DEFAULT_BEARING, // внутренняя несущая стена по умолчанию
-      dimOuter: true, // наружные размеры по внешней грани стен (иначе — по оси)
       units: 'mm', // подписи размеров на плане: 'mm' (5000) или 'm' (5,00)
       linkTallWindowsAcrossLevels: true,
     },
@@ -608,8 +607,9 @@ export function normalizeProject(data) {
   };
   data.settings = {
     partition: DEFAULT_PARTITION, exterior: DEFAULT_EXTERIOR, bearing: DEFAULT_BEARING,
-    dimOuter: true, units: 'mm', ...(isObj(data.settings) ? data.settings : {}),
+    units: 'mm', ...(isObj(data.settings) ? data.settings : {}),
   };
+  delete data.settings.dimOuter; // В старых проектах размеры могли привязываться к внешней грани.
   // Оболочка необязательна в старых файлах; после открытия всегда полная.
   data.envelope = normalizeEnvelope(data.envelope);
   // Движок стен (core/walls.js → wallsEngine): только 'v1' | 'v2'.

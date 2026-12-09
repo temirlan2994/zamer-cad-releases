@@ -22,23 +22,9 @@ import { bindElevInput } from './terrain.js';
 import { finishWallChain, startBoundRoomTool, startWallTool } from './wall-tool.js';
 import { closeSheets, isPhone, openLibrarySheet } from './mobile.js';
 import { cancelTool } from './tools.js';
-import { bindToolstrip, setTip } from './toolstrip.js';
+import { bindToolstrip } from './toolstrip.js';
 import { fitView, zoomAt } from './view.js';
 import { finishSlabOpeningTool } from './slab-ui.js';
-
-// Кнопка на панели инструментов: иконка и короткая подпись режима.
-export function updateDimModeBtn() {
-  const outer = state.project?.settings?.dimOuter !== false;
-  const b = el('dimModeBtn');
-  if (!b) return;
-  const label = b.querySelector('.tb-label');
-  if (label) label.textContent = outer ? 'Снаружи' : 'Ось';
-  setTip(b, 'Размеры', outer
-    ? 'наружные — по внешней грани стен (клик — по оси)'
-    : 'наружные — по оси стен (клик — по внешней грани)');
-  b.classList.toggle('active', outer);
-  b.setAttribute('aria-pressed', String(outer));
-}
 
 export function bindToolbar() {
   refs.modePlan.addEventListener('click', () => openView(refs.modePlan.dataset.workspaceView || `plan:${state.project.activeLevel}`));
@@ -87,12 +73,6 @@ export function bindToolbar() {
   bindToolstrip(); // остальные кнопки панели инструментов (ui/toolstrip.js)
   bindViewPanel(); // «Вид» на панели инструментов — поворот вида (ui/view-align.js)
   bindIssues(); // «⚠ N» — замечания и нормы в левом верхнем углу холста (ui/issues.js)
-  el('dimModeBtn').addEventListener('click', () => {
-    const cur = state.project.settings.dimOuter !== false;
-    tweak(() => { state.project.settings.dimOuter = !cur; });
-    updateDimModeBtn();
-    toast(cur ? 'Наружные размеры — по оси стен' : 'Наружные размеры — по внешней грани');
-  });
   el('zoomInBtn').addEventListener('click', () => zoomAt({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, 1.25));
   el('zoomOutBtn').addEventListener('click', () => zoomAt({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, 0.8));
   el('dimInputField').addEventListener('keydown', (e) => {

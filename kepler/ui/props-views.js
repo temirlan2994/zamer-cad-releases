@@ -18,7 +18,7 @@ import {
 import { planLinkedRoofs, setRoofPlanOpener } from './plan-roofs.js';
 import { setRoofPlan } from './roof-plan.js';
 import { customViewAngle, isPlanEmpty, viewAngle } from '../core/view-angles.js';
-import { el, escapeHtml } from './dom.js';
+import { escapeHtml } from './dom.js';
 import {
   closeElevation, elevationView, isElevationOpen, openElevation, openElevationId, setElevationMarks, setElevationScale,
 } from './elevation-view.js';
@@ -358,14 +358,12 @@ const currentViewId = () => state.analyticalView?.id
 function displayBlock(mode, scope = 'all') {
   const project = state.project;
   const vd = viewDisplay(project, currentViewId());
-  const outer = project.settings?.dimOuter !== false;
   return `
     <h3>Отображение</h3>
     <div class="prop-block" id="${scope === 'appearance' ? 'viewsAppearanceRooms' : 'viewsDisplay'}">
       ${scope !== 'appearance' ? `<label class="prop-field"><span>Размеры</span><select id="viewsAnnotations"><option value="all" ${vd.annotations === 'all' ? 'selected' : ''}>Все</option><option value="auto" ${vd.annotations === 'auto' ? 'selected' : ''}>Минимум</option><option value="none" ${vd.annotations === 'none' ? 'selected' : ''}>Скрыть</option></select></label>` : ''}
       ${scope !== 'dimensions' && mode !== 'landscape' ? `<div class="views-row"><span>Помещения</span>${seg('viewsRooms', [['color', 'Цветные'], ['gray', 'Серые']], vd.rooms)}</div>` : ''}
       ${scope !== 'appearance' && project.site?.underlay ? `<label class="check-row"><input type="checkbox" id="viewsUnderlay" ${state.underlayHidden ? '' : 'checked'}><span>Подложка (съёмка)</span></label>` : ''}
-      ${scope !== 'appearance' && mode !== 'landscape' ? `<label class="check-row"><input type="checkbox" id="viewsDimOuter" ${outer ? 'checked' : ''}><span>Наружные размеры — по внешней грани стен</span></label>` : ''}
     </div>`;
 }
 
@@ -444,11 +442,6 @@ export function bindViewSettings(panel, rerender) {
   panel.querySelector('#viewsUnderlay')?.addEventListener('change', (e) => {
     state.underlayHidden = !e.target.checked;
     requestDraw();
-  });
-  // Как кнопка «Размеры» на колонке инструментов — тот же обработчик.
-  panel.querySelector('#viewsDimOuter')?.addEventListener('change', (e) => {
-    const outer = state.project.settings?.dimOuter !== false;
-    if (outer !== e.target.checked) el('dimModeBtn')?.click();
   });
   // Контуры могут строиться впервые. В закрытой панели расчёт не нужен.
   const layers = panel.querySelector('[data-sec="layers"]');

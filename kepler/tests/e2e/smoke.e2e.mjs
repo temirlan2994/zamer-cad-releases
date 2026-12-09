@@ -1,7 +1,7 @@
 // Дымовые e2e: загрузка, панели, вкладки, переключатели.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseFurnitureRoom, clickToolbarTool, startApp, openSample } from './helpers.mjs';
+import { chooseFurnitureRoom, startApp, openSample } from './helpers.mjs';
 import { ROOM_CATEGORIES, ROOM_TYPES } from '../../core/catalog.js';
 
 describe('smoke', () => {
@@ -59,16 +59,6 @@ describe('smoke', () => {
     assert.ok(after.length > 0);
     await app.page.$eval('#libTabRooms', (n) => n.click());
     await app.page.click('#selectToolBtn'); // закрыть библиотеку
-  });
-
-  it('переключатель наружных размеров', async () => {
-    const btn = '#dimModeBtn';
-    const before = await app.page.textContent(btn);
-    await clickToolbarTool(app.page, 'dimModeBtn');
-    const after = await app.page.textContent(btn);
-    assert.notEqual(before, after);
-    await clickToolbarTool(app.page, 'dimModeBtn');
-    assert.equal(await app.page.textContent(btn), before);
   });
 
   it('режим «Участок» показывает инструменты участка', async () => {

@@ -12,11 +12,11 @@ import {
 
 const tool = (page) => page.evaluate(() => window.__kepler.state.tool?.kind || null);
 const active = (page, sel) => page.$eval(sel, (n) => n.classList.contains('active'));
-const MOVED = ['fitBtn', 'wallToolBtn', 'boundRoomBtn', 'dimModeBtn', 'viewBtn', 'stairsToolBtn'];
+const MOVED = ['fitBtn', 'wallToolBtn', 'boundRoomBtn', 'viewBtn', 'stairsToolBtn'];
 const FAMILIES = {
   openings: ['doorToolBtn', 'windowToolBtn', 'slabOpeningToolBtn'],
   mass: ['massToolBtn', 'massVoidToolBtn'],
-  docs: ['gridToolBtn', 'sectionToolBtn', 'dimModeBtn'],
+  docs: ['gridToolBtn', 'sectionToolBtn'],
 };
 
 describe('панель инструментов', () => {
@@ -36,7 +36,7 @@ describe('панель инструментов', () => {
     for (const id of ['undoBtn', 'redoBtn', 'themeBtn', 'helpBtn', 'projectsBtn', 'menuBtn', 'saveBtn', 'exportBtn', 'projectName']) {
       assert.equal(await page.$eval(`#${id}`, (n) => Boolean(n.closest('.topbar'))), true, `#${id} в шапке`);
     }
-    assert.equal(await page.$$eval('.topbar #fitBtn, .topbar #wallToolBtn, .topbar #dimModeBtn', (ns) => ns.length), 0);
+    assert.equal(await page.$$eval('.topbar #fitBtn, .topbar #wallToolBtn', (ns) => ns.length), 0);
     // Колонка — под шапкой, слева от холста.
     const [top, strip, canvas] = await Promise.all(['.topbar', '#toolStrip', '#canvas'].map((s) => page.locator(s).boundingBox()));
     assert.ok(strip.y >= top.y + top.height - 1 && canvas.x >= strip.x + strip.width - 1, 'шапка → колонка | холст');
@@ -108,7 +108,7 @@ describe('панель инструментов', () => {
     assert.equal(await page.getAttribute('#massGroupBtn', 'aria-expanded'), 'false', 'клик вне закрывает семейство');
   });
 
-  it('родитель отражает активный дочерний инструмент, но не режим размеров', async () => {
+  it('родитель отражает активный дочерний инструмент', async () => {
     const { page } = app;
     await clickToolbarTool(page, 'massVoidToolBtn');
     assert.equal(await active(page, '#massVoidToolBtn'), true);
@@ -116,9 +116,10 @@ describe('панель инструментов', () => {
     await page.keyboard.press('Escape');
     assert.equal(await active(page, '#massGroupBtn'), false);
 
-    await clickToolbarTool(page, 'dimModeBtn');
-    assert.equal(await active(page, '#docsGroupBtn'), false, 'режим наружных/осевых размеров не подсвечивает всё семейство');
-    await clickToolbarTool(page, 'dimModeBtn');
+    await clickToolbarTool(page, 'gridToolBtn');
+    assert.equal(await active(page, '#docsGroupBtn'), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await active(page, '#docsGroupBtn'), false);
   });
 
   it('активный инструмент подсвечен; Esc и «Выбор» снимают', async () => {
@@ -170,13 +171,6 @@ describe('панель инструментов', () => {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'viewsAngleInput');
     assert.equal(await page.$eval('#snapBar', (n) => Boolean(n.closest('.canvas-wrap .statusbar'))), true);
     assert.equal(await page.$$eval('#snapBar [data-snap]', (ns) => ns.length), 6, 'Орто, Полярка, Объекты, Выравнивание, Магнит блоков, Направляющие');
-    // Размеры: подпись и подсветка меняются.
-    assert.equal((await page.textContent('#dimModeBtn .tb-label')).trim(), 'Снаружи');
-    await clickToolbarTool(page, 'dimModeBtn');
-    assert.equal((await page.textContent('#dimModeBtn .tb-label')).trim(), 'Ось');
-    assert.equal(await active(page, '#dimModeBtn'), false);
-    await clickToolbarTool(page, 'dimModeBtn');
-    assert.equal(await active(page, '#dimModeBtn'), true);
   });
 
   it('режимы меняют набор: «Участок» — слои участка, «Ландшафт» — разрез, массив, выноска', async () => {

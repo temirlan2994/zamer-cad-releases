@@ -55,7 +55,7 @@ export function createProject7(name = 'Новый дом') {
     revision: 0,
     name,
     settings: {
-      partition: DEFAULT_PARTITION, exterior: DEFAULT_EXTERIOR, bearing: DEFAULT_BEARING, dimOuter: true, units: 'mm',
+      partition: DEFAULT_PARTITION, exterior: DEFAULT_EXTERIOR, bearing: DEFAULT_BEARING, units: 'mm',
     },
     building: { rotation: 0, origin: { x: 0, y: 0 } },
     site: null,

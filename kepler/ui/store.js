@@ -29,7 +29,6 @@ import { renderProps } from './props.js';
 import { history, state } from './state.js';
 import { issueGroupsEnabled, setIssues } from './issues.js';
 import { ergoFindings, ergoOn } from './render-ergonomics.js';
-import { updateDimModeBtn } from './toolbar.js';
 import { renderSelectionToolbar } from './selection-toolbar.js';
 import { syncUnderlayImage } from './underlay.js';
 import { requestDraw } from './view.js';
@@ -445,7 +444,6 @@ export function afterChange() {
   syncUnderlayImage();
   renderProps();
   renderSelectionToolbar();
-  updateDimModeBtn();
   renderLevelBar();
   refresh3d(); // открытый 3D-вид следует за правками
   renderViewPanel(); // угол вида режима (поле, «Сбросить», активная кнопка)
