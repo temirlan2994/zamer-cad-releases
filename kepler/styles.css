@@ -2553,7 +2553,6 @@ body.mode-roofplan .solar-legend, body.v3-open .solar-legend, body.elevation-ope
 .tool-options:has(.canvas-hint:not([hidden])) .to-keys { display: none; }
 /* Активный инструмент под курсором остаётся подсвеченным; «Размеры» — переключатель, не инструмент */
 .tb-btn.active:hover:not(:disabled) { color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
-#dimModeBtn.active, #dimModeBtn.active:hover { background: transparent; border-color: transparent; color: var(--accent); }
 
 /* --- Правая панель: пусто — подсказка и свёрнутая секция «Проект» внизу --- */
 .props-empty .empty-hint { margin: 0 0 8px; }

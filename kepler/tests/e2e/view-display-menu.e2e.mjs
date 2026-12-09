@@ -18,9 +18,8 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
     await page.click('#viewDisplayToggle');
     assert.equal(await page.locator('#viewDisplayMenu').isVisible(),true);
     assert.equal(await page.locator('#viewsAnnotations').count(),1);
-    await page.uncheck('#viewsDimOuter');
-    assert.equal(await page.evaluate(()=>window.__kepler.state.project.settings.dimOuter),false);
-    await page.check('#viewsDimOuter');
+    assert.equal(await page.locator('#viewsDimOuter, #dimModeBtn').count(),0);
+    assert.deepEqual(await page.locator('#viewsAnnotations option').allTextContents(),['Все','Минимум','Скрыть']);
     await page.selectOption('#viewsAnnotations','none');
     assert.equal(await page.inputValue('#viewsAnnotations'),'none');
     assert.equal(await page.locator('#viewDisplayBody input[name="viewsRooms"]').count(),0);
@@ -71,4 +70,29 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
     }
     assert.deepEqual(app.errors,[]);
   }finally{await app.close();}
+});
+
+it('старый проект с наружными размерами показывает габарит по осям стен', async () => {
+  const app = await startApp();
+  try {
+    const { legacySetting, labels } = await app.page.evaluate(async () => {
+      const { createProject, createRoom, deserializeProject, serializeProject } = await import('./core/model.js');
+      const { createRenderer } = await import('./render.js');
+      const saved = createProject();
+      saved.settings.dimOuter = true;
+      saved.settings.exterior = 250;
+      saved.rooms.push(createRoom('living', 0, 0, 5000, 4000));
+      const project = deserializeProject(serializeProject(saved));
+      const canvas = document.createElement('canvas');
+      const labels = [];
+      canvas.getContext('2d').fillText = (label) => labels.push(label);
+      createRenderer(canvas).draw({
+        modeName: 'plan', project, view: { scale: 0.1, panX: 200, panY: 200 },
+      }, { width: 1000, height: 800, dpr: 1, print: true, site: false });
+      return { legacySetting: Object.hasOwn(project.settings, 'dimOuter'), labels };
+    });
+    assert.equal(legacySetting, false);
+    for (const label of ['5000', '4000', '5250', '4250']) assert.ok(labels.includes(label), label);
+    for (const label of ['5500', '4500']) assert.ok(!labels.includes(label), label);
+  } finally { await app.close(); }
 });

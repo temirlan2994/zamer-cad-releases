@@ -98,7 +98,7 @@ describe('дерево видов, свойства вида, листы, ТЭП
       assert.equal(await page.isVisible(id), true, id);
     }
     await page.click('#viewDisplayToggle');
-    assert.equal(await page.isVisible('#viewsDimOuter'),true);
+    assert.equal(await page.isVisible('#viewsAnnotations'),true);
     await page.click('#viewDisplayToggle');
     await page.click('#viewAppearanceToggle');
     assert.equal(await page.isVisible('#viewsShadows'),true);

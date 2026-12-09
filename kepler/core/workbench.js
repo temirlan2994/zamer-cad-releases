@@ -85,7 +85,6 @@ for (const [id, title] of [['sheet-pdf', 'Альбом PDF'], ['sheet-png', 'Т�
 }
 add('annotations.grid', 'Координационная ось', 'house', 'Аннотации', 'button', 'gridToolBtn', { mode: 'plan' });
 add('annotations.section', 'Линия разреза дома', 'house', 'Аннотации', 'button', 'sectionToolBtn', { mode: 'plan' });
-add('annotations.dimensions', 'Наружные размеры', 'house', 'Аннотации', 'button', 'dimModeBtn', { mode: 'plan' });
 add('common.select', 'Выбрать объект', 'common', 'Редактирование', 'button', 'selectToolBtn', { aliases: 'отмена инструмента' });
 add('common.properties', 'Свойства выбранного объекта', 'common', 'Редактирование', 'props', 'props');
 for (const [id, title, target, types] of [

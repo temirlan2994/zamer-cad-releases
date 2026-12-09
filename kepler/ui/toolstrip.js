@@ -120,9 +120,8 @@ export const PLAN_TOOL_FAMILIES = Object.freeze([
     parentId: 'docsGroupBtn',
     flyoutId: 'docsToolFlyout',
     label: 'Документация',
-    note: 'оси, разрезы и размеры',
-    childIds: Object.freeze(['gridToolBtn', 'sectionToolBtn', 'dimModeBtn']),
-    activeChildIds: Object.freeze(['gridToolBtn', 'sectionToolBtn']),
+    note: 'оси и разрезы',
+    childIds: Object.freeze(['gridToolBtn', 'sectionToolBtn']),
   }),
 ]);
 
@@ -187,8 +186,7 @@ function openToolFamily(def, { pinned = false, focusFirst = false } = {}) {
 }
 
 function familyIsActive(def) {
-  const ids = def.activeChildIds || def.childIds;
-  return ids.some((id) => {
+  return def.childIds.some((id) => {
     const child = el(id);
     return child?.classList.contains('active') || child?.getAttribute('aria-pressed') === 'true';
   });
@@ -398,7 +396,7 @@ function syncGroup(box, defs, attr, isActive) {
 }
 
 // Подсказка кнопки — как у привязок (ui/draw-snap-ui.js): название · что делает · клавиша.
-export function setTip(btn, name, what, keys = '') {
+function setTip(btn, name, what, keys = '') {
   if (!btn) return;
   let tip = btn.querySelector('.tb-tip');
   if (!tip) {

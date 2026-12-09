@@ -140,7 +140,6 @@ export const TOOL_FAMILY_BY_CHILD = Object.freeze({
   massVoidToolBtn: 'mass',
   gridToolBtn: 'docs',
   sectionToolBtn: 'docs',
-  dimModeBtn: 'docs',
 });
 
 const TOOL_FAMILY_PARENT = Object.freeze({

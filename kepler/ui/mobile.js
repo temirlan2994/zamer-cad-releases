@@ -366,13 +366,7 @@ const toolFamily = (id) => getPlanToolFamilies().find((family) => family.id === 
 const familySources = (family) => (family?.childIds || []).filter((id) => toolContext() !== 'model' || availableModelTool(id)).map((id) => el(id)).filter(Boolean);
 
 function familyActive(family) {
-  const sources = familySources(family);
-  // «Размеры» — постоянная настройка, поэтому сами по себе не подсвечивают
-  // родителя «Документация». Состояние остаётся видно на дочерней кнопке.
-  const relevant = family?.activeChildIds
-    ? sources.filter((source) => family.activeChildIds.includes(source.id))
-    : sources;
-  return relevant.some((source) => source.classList.contains('active') || source.getAttribute('aria-pressed') === 'true');
+  return familySources(family).some((source) => source.classList.contains('active') || source.getAttribute('aria-pressed') === 'true');
 }
 
 function closeMobileToolFlyout({ restoreFocus = false } = {}) {
