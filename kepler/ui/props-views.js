@@ -354,9 +354,18 @@ const seg = (name, options, current, disabled = false) => `<div class="seg views
 const currentViewId = () => state.analyticalView?.id
   || viewIdOf(state.project, state.modeName || 'plan');
 
-const dimensionsSelect = (current) => `<select id="viewsAnnotations">${[
-  ['all', 'Все'], ['auto', 'Минимум'], ['none', 'Скрыть'],
-].map(([value, title]) => `<option value="${value}"${current === value ? ' selected' : ''}>${title}</option>`).join('')}</select>`;
+const DIMENSION_MODES = [
+  ['all', 'Все', 'M5 3v16M2 6l3-3 3 3M2 16l3 3 3-3 M10 19h15m-12-3-3 3 3 3m9-6 3 3-3 3'],
+  ['auto', 'Минимум', 'M4 12h20M8 8l-4 4 4 4m12-8 4 4-4 4'],
+  ['none', 'Скрыть', 'M4 12h6m8 0h6M8 8l-4 4 4 4m12-8 4 4-4 4M8 20 20 4'],
+];
+
+const dimensionsPicker = (current) => `<div class="views-dimensions" role="radiogroup" aria-label="Размеры">${DIMENSION_MODES.map(([value, title, path]) => `
+  <label class="views-dimension-mode">
+    <input type="radio" name="viewsAnnotations" value="${value}"${current === value ? ' checked' : ''}>
+    <span class="views-dimension-name">${title}</span>
+    <span class="views-dimension-icon" aria-hidden="true"><svg viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg></span>
+  </label>`).join('')}</div>`;
 
 const roomColorsRow = (rooms) => `<div class="views-row"><span>Помещения</span>${seg('viewsRooms', [['color', 'Цветные'], ['gray', 'Серые']], rooms)}</div>`;
 
@@ -370,7 +379,8 @@ function displayBlock(mode) {
   return `
     <h3>Отображение</h3>
     <div class="prop-block" id="viewsDisplay">
-      <label class="prop-field"><span>Размеры</span>${dimensionsSelect(vd.annotations)}</label>
+      <span class="prop-field">Размеры</span>
+      ${dimensionsPicker(vd.annotations)}
       ${mode !== 'landscape' ? roomColorsRow(vd.rooms) : ''}
       ${underlayField(project)}
     </div>`;
@@ -383,9 +393,9 @@ export function viewAppearanceSettingsHtml() {
   const vd = viewDisplay(project, currentViewId());
   return `
     ${mode !== 'landscape' ? `<div class="prop-block">${roomColorsRow(vd.rooms)}</div>${lightBlock(mode)}` : ''}
-    <h3><label for="viewsAnnotations">Размеры</label></h3>
+    <h3>Размеры</h3>
     <div class="prop-block">
-      <div class="prop-field">${dimensionsSelect(vd.annotations)}</div>
+      ${dimensionsPicker(vd.annotations)}
       ${underlayField(project)}
     </div>`;
 }
@@ -473,7 +483,6 @@ export function bindViewSettings(panel, rerender) {
     tweak(() => setViewDisplay(state.project, currentViewId(), patch));
     rerender();
   };
-  panel.querySelector('#viewsAnnotations')?.addEventListener('change', (e) => display({ annotations: e.target.value }));
   panel.querySelector('#viewsShadows')?.addEventListener('change', (e) => display({ shadows: e.target.checked }));
   panel.querySelector('#viewsSunShadow')?.addEventListener('change', (e) => display({ sunShadow: e.target.checked }));
   panel.querySelector('#viewsShadowLength')?.addEventListener('input', (event) => {
@@ -482,7 +491,7 @@ export function bindViewSettings(panel, rerender) {
     panel.querySelector('#viewsShadowLengthValue').textContent = label;
     tweak(() => setViewDisplay(state.project, currentViewId(), { length }));
   });
-  for (const [name, key] of [['viewsRooms', 'rooms'], ['viewsLight', 'light'], ['viewsLength', 'length']]) {
+  for (const [name, key] of [['viewsAnnotations', 'annotations'], ['viewsRooms', 'rooms'], ['viewsLight', 'light'], ['viewsLength', 'length']]) {
     panel.querySelectorAll(`input[name="${name}"]`).forEach((r) => r.addEventListener('change', () => { if (r.checked) display({ [key]: r.value }); }));
   }
   panel.querySelector('#viewsLsOn')?.addEventListener('change', (e) => {

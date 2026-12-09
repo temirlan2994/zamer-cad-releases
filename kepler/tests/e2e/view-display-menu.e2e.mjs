@@ -19,14 +19,25 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
     await page.click('#viewAppearanceToggle');
     const appearance=page.getByRole('dialog',{name:'Отображение'});
     assert.equal(await appearance.isVisible(),true);
-    const dimensions=appearance.getByRole('combobox',{name:'Размеры'});
+    const dimensions=appearance.getByRole('radiogroup',{name:'Размеры'});
     assert.equal(await dimensions.count(),1);
     const [shadowBox,dimensionsBox]=await Promise.all([appearance.locator('#viewsLight').boundingBox(),dimensions.boundingBox()]);
     assert.ok(dimensionsBox.y>=shadowBox.y+shadowBox.height,'размеры находятся под тенями');
     assert.equal(await page.locator('#viewsDimOuter, #dimModeBtn').count(),0);
-    assert.deepEqual(await page.locator('#viewsAnnotations option').allTextContents(),['Все','Минимум','Скрыть']);
-    await dimensions.selectOption('none');
-    assert.equal(await dimensions.inputValue(),'none');
+    assert.deepEqual(await dimensions.locator('.views-dimension-name').allTextContents(),['Все','Минимум','Скрыть']);
+    assert.equal(await dimensions.locator('svg').count(),3);
+    const [nameBox,iconBox]=await Promise.all([dimensions.locator('.views-dimension-name').first().boundingBox(),dimensions.locator('svg').first().boundingBox()]);
+    assert.ok(nameBox.y+nameBox.height<=iconBox.y,'названия находятся над иконками');
+    const hide=dimensions.getByRole('radio',{name:'Скрыть'});
+    await hide.click();
+    assert.equal(await hide.isChecked(),true);
+    if(!mobile){
+      await hide.press('ArrowLeft');
+      const minimum=dimensions.getByRole('radio',{name:'Минимум'});
+      assert.equal(await minimum.isChecked(),true);
+      assert.equal(await minimum.evaluate(input=>input===document.activeElement),true);
+      await hide.click();
+    }
     assert.equal(await appearance.locator('input[name="viewsRooms"]').count(),2);
     assert.equal(await page.locator('#propsBody #viewsShadows').count(),0);
     await page.uncheck('#viewsShadows');
@@ -54,14 +65,14 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
     assert.equal(await page.locator('#viewAppearanceMenu').isVisible(),false);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'viewAppearanceToggle');
     await page.click('#modeSiteBtn');await page.click('#viewAppearanceToggle');
-    assert.equal(await page.inputValue('#viewsAnnotations'),'auto','site has its own annotation preference');
+    assert.equal(await dimensions.getByRole('radio',{name:'Минимум'}).isChecked(),true,'site has its own annotation preference');
     assert.equal(await page.isChecked('input[name="viewsRooms"][value="color"]'),true);
     await page.click('#viewAppearanceClose');
     assert.equal(await page.locator('#viewAppearanceMenu').isVisible(),false);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.evaluate(async()=> (await import('./ui/props-views.js')).openView('landscape'));
     await page.click('#viewAppearanceToggle');
-    await dimensions.selectOption('all');
+    await dimensions.getByRole('radio',{name:'Все',exact:true}).click();
     assert.equal(await page.evaluate(()=>window.__kepler.state.project.viewDisplay.landscape.annotations),'all');
     await page.click('#viewAppearanceClose');
     await page.click('#view3dBtn');
