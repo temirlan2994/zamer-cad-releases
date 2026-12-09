@@ -128,6 +128,12 @@ export async function openNew(page) {
   await page.waitForFunction(() => document.getElementById('startScreen').hidden);
 }
 
+export async function setPlanDimensions(page, mode) {
+  await page.click('#viewDisplayToggle');
+  await page.selectOption('#viewsAnnotations', mode);
+  await page.click('#viewDisplayClose');
+}
+
 // Плановые инструменты с общей родительской иконкой. На компьютере дочерняя
 // кнопка появляется в flyout при наведении/фокусе; на телефоне — в общем
 // popup над строкой «Рисовать». Эти помощники проходят тот же путь, что и

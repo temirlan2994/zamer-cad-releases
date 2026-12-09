@@ -1,7 +1,7 @@
 // Регрессии ввода (аудит 2026-11b, П-11…П-18): касания через CDP, клики и клавиши.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openNew } from './helpers.mjs';
+import { startApp, openNew, setPlanDimensions } from './helpers.mjs';
 
 // Комнаты A 5×4 м и B 4×4 м; стол 1200×800 в (1500, 2000); два табурета в группе g1.
 async function scene(page) {
@@ -56,6 +56,7 @@ describe('касания: группа, участок, малые предме�
   before(async () => {
     app = await startApp({ mobile: true });
     await openNew(app.page);
+    await setPlanDimensions(app.page, 'all');
     ids = await scene(app.page);
     cdp = await app.page.context().newCDPSession(app.page);
   });
@@ -191,6 +192,7 @@ describe('мышь и клавиши: повторный клик, окна по
   before(async () => {
     app = await startApp({ width: 1400, height: 900 });
     await openNew(app.page);
+    await setPlanDimensions(app.page, 'all');
     ids = await scene(app.page);
   });
   after(async () => { await app?.close(); });

@@ -12,7 +12,7 @@ import { entryOpeningSymbol, entryParts, entrySpan, entryTitle, siteEntries } fr
 import { entryWorldPoint, siteEntryHandles } from './core/site-entry-handles.js';
 import { glazedOpeningParts, isGlazedAssembly } from './core/glazed-openings.js';
 import {
-  deriveWalls, doorLeaves, doorSymbol, openingRect, wallOutline, wallRects,
+  deriveWalls, doorLeaves, doorSymbol, hostOpeningRoom, openingRect, wallOutline, wallRects,
   wallsEngine,
 } from './core/walls.js';
 
@@ -52,7 +52,9 @@ import {
 import { furnitureBlock } from './core/blocks.js';
 import { drawTerrainLabels, drawTerrainUnder } from './ui/terrain-render.js';
 import { drawObjectGuides, drawSnapOverlay } from './ui/render-guides.js';
-import { facadeDimensionStations } from './core/dimensions.js';
+import {
+  facadeDimensionStations, facadeOpeningDimensions, planDimensionOpenings, roomDoorDimensions,
+} from './core/dimensions.js';
 import { openingGaps } from './core/opening-spacing.js';
 import { roomPolygon, roomRects, roomShapeArea, roomShapeHandles } from './core/room-shape.js';
 import { nominalShape } from './core/v7/eat-bridge.js';
@@ -1075,16 +1077,20 @@ export function createRenderer(canvas) {
     // Подписи и размеры зависят от масштаба: при отдалении шрифт меньше,
     // мельче 8 px подписи не рисуются, размеры скрываются раньше.
     const text = planTextScale(scale * 1000, { print });
+    const annotations = print ? 'all' : vd.annotations;
+    const showDimensions = annotations !== 'none';
+    const planDimensions = !print && !thumbnail && state.modeName === 'plan' && !state.roofPlan;
+    const showFurnitureDimensions = planDimensions && annotations === 'all';
     state._labelBoxes = [];
     if (detail) {
-      const annotations = print ? 'all' : vd.annotations;
-      if (text.labels && annotations !== 'none') {
+      if (text.labels && (planDimensions || showDimensions)) {
         const obstacles = labelObstacles(state.project, walls);
         for (const room of [...visibleRooms].sort((a, b) => Number(b.id === state.selection?.id) - Number(a.id === state.selection?.id))) drawRoomLabel(ctx, state, room, p2s, tokens, obstacles, text, print);
       }
       // Полупрозрачные размерные линии у всех комнат: внутренние и габаритные.
-      if (text.dims && annotations !== 'none' && (!thumbnail || planSnapshot)) {
-        drawAllRoomDims(ctx, state, walls, p2s, tokens, visibleRooms);
+      if (text.dims && showDimensions && (!thumbnail || planSnapshot)) {
+        drawAllRoomDims(ctx, state, walls, p2s, tokens, visibleRooms, planDimensions ? annotations : null);
+        if (showFurnitureDimensions) drawPlanFurnitureDimensions(ctx, state, walls, visibleItems, p2s, tokens);
       }
     }
     // Маркеры нестандартных зазоров «≠ N мм» (core/gaps.js) — только на экране
@@ -1100,7 +1106,7 @@ export function createRenderer(canvas) {
       ? [...walls,...(String(state.selection.key).startsWith('outline|')?openRoomOutlineWalls(state.project):[])].find((wall) => wall.key === state.selection.key &&
         (state.selection.from === undefined || Math.abs(wall.from - state.selection.from) < 1))
       : null;
-    if (selWall) drawSelectedWallUI(ctx, state, selWall, p2s, tokens);
+    if (selWall) drawSelectedWallUI(ctx, state, selWall, p2s, tokens, showDimensions);
     if (selWall?.kind === 'manual') drawManualWallAxis(ctx, state, selWall, p2s, tokens);
     const splitEdit = state.splitEdit;
     if (selWall && splitEdit?.key === selWall.key && Math.abs((splitEdit.from ?? selWall.from) - selWall.from) < 1) {
@@ -1115,11 +1121,11 @@ export function createRenderer(canvas) {
       for (const hp of openingHandles(state.project, selOpening, walls)) {
         drawHandleSquare(ctx, p2s(hp.x, hp.y), tokens);
       }
-      drawSelectedOpeningUI(ctx, state, selOpening, walls, p2s, scale, tokens);
+      drawSelectedOpeningUI(ctx, state, selOpening, walls, p2s, scale, tokens, showDimensions);
     }
     // Вставка окна/двери: размеры до стен и соседних проёмов слева и справа.
     const ghostOp = state.ghostDoor || state.ghostOpeningFull;
-    if (ghostOp && !ghostOp.corner && !print) drawOpeningGhostDims(ctx, state, ghostOp, walls, p2s, tokens);
+    if (ghostOp && !ghostOp.corner && !print && showDimensions) drawOpeningGhostDims(ctx, state, ghostOp, walls, p2s, tokens);
     // Проёмы в перекрытии (ui/render-slab.js): над лестницей — авто, ручные.
     if (state.modeName === 'plan' && !state.roofPlan) {
       drawSlabOpenings(ctx, { st: state, p2s, tokens, print });
@@ -1261,10 +1267,10 @@ export function createRenderer(canvas) {
       const topY = Math.min(...sc.map((p) => p.y));
       const midX = sc.reduce((sum, p) => sum + p.x, 0) / sc.length;
       const sizeLabel = `${selItem.w} × ${selItem.h} мм · ${Math.round(selItem.rotation || 0)}°`;
-      drawTextPill(ctx, sizeLabel, midX, topY - 12, tokens, tokens.accent);
+      if (showFurnitureDimensions) drawTextPill(ctx, sizeLabel, midX, topY - 12, tokens, tokens.accent);
       const handleMode = itemHandleMode(state.itemHandle, selItem.id);
       // Временные размеры до стен и соседней мебели (в режиме поворота — нет).
-      if (!print && state.modeName === 'plan' && handleMode !== 'rotate') {
+      if (showFurnitureDimensions && handleMode !== 'rotate') {
         const sizeW = ctx.measureText(sizeLabel).width + 10;
         drawTempDims(ctx, state, selItem, p2s, tokens,
           { x: midX - sizeW / 2, y: topY - 24, w: sizeW, h: 16 });
@@ -1293,7 +1299,7 @@ export function createRenderer(canvas) {
     // Группа мебели: общая рамка, подпись и ручки режима (как у одного предмета).
     const groupId = groupHandleId(state.selection);
     const groupBox = groupId ? groupBounds(groupItems(state.project, state.selection)) : null;
-    if (groupBox && !print) drawGroupFrame(ctx, state, groupBox, groupId, p2s, tokens, scale);
+    if (groupBox && !print) drawGroupFrame(ctx, state, groupBox, groupId, p2s, tokens, scale, showFurnitureDimensions);
     if (!print) {
       const bed = selectedBedsideBed(state);
       if (bed) drawBedsidePlus(ctx, state, bed, p2s, tokens);
@@ -2946,7 +2952,7 @@ function dimLabel(state, len) {
   return state.project.settings?.units === 'm' ? (len / 1000).toFixed(2).replace('.', ',') : String(len);
 }
 
-function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.project.rooms) {
+function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms, planMode) {
   ctx.lineWidth = 1;
   ctx.font = '10px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -2957,13 +2963,38 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
     const len = Math.hypot(s2.x - s1.x, s2.y - s1.y) || 1;
     return { x: (s2.x - s1.x) / len, y: (s2.y - s1.y) / len };
   };
+  const { rects, outline } = exteriorDimensionOutline(state.project, walls);
+  const rooms = [...visibleRooms]
+    .sort((a, b) => Number(b.id === selId) - Number(a.id === selId))
+    .map((room) => ({ room, ...computeRoomEdges(state.project, room) }));
+  const openings = planMode ? planDimensionOpenings(state.project, walls) : [];
+  const facadeOpenings = new Map(outline.map((edge) => [edge, facadeOpeningDimensions(walls, edge, openings)]));
+  const exterior = new Set([...facadeOpenings.values()].flat());
+  const roomChains = roomDoorDimensions(rooms.flatMap(({ edges }) => edges), openings.filter((opening) => !exterior.has(opening)));
+
+  const edgePoint = (edge) => (station, at) => edge.orient === 'h' ? w2s(station, at) : w2s(at, station);
+  const drawChain = (point, face, perp, normal, stations) => {
+    for (const station of stations) {
+      const onChain = point(station, perp);
+      drawWitness(ctx, point(station, face), { x: onChain.x + normal.x * 16, y: onChain.y + normal.y * 16 });
+    }
+    for (let i = 1; i < stations.length; i += 1) {
+      const start = stations[i - 1];
+      const end = stations[i];
+      const len = Math.round(end - start);
+      if (len < 1) continue;
+      const a = point(start, perp);
+      const b = point(end, perp);
+      const screenLen = Math.hypot(b.x - a.x, b.y - a.y);
+      drawDim(ctx, a, b, normal, 13, screenLen >= (planMode ? 18 : 28) ? dimLabel(state, len) : '', state._annotationLayout);
+    }
+  };
 
   // Внутренние размеры по реальному контуру комнаты. Для прямоугольной —
   // ширина (сверху) и глубина (слева); для Г/Т-образной — каждая грань со
   // своей длиной. Показываются у всех комнат (бледно), у выбранной — ярко.
-  for (const room of [...visibleRooms].sort((a, b) => Number(b.id === selId) - Number(a.id === selId))) {
+  for (const { room, rectangular, edges } of rooms) {
     const selected = room.id === selId;
-    const { rectangular, edges } = computeRoomEdges(state.project, room);
     ctx.strokeStyle = selected ? tokens.accent : tokens.muted;
     ctx.fillStyle = ctx.strokeStyle;
     ctx.globalAlpha = selected ? 1 : 0.42;
@@ -2982,15 +3013,22 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
       const n = horiz
         ? outwardScreen(mid, edge.at, 0, edge.inSide)
         : outwardScreen(edge.at, mid, edge.inSide, 0);
-      drawDim(ctx, p, q, n, 13, dimLabel(state, len), state._annotationLayout);
+      const stations = roomChains.get(edge);
+      if (stations) {
+        ctx.save();
+        ctx.globalAlpha = selected ? 1 : 0.7;
+        drawChain(edgePoint(edge), edge.at, perp, n, stations);
+        ctx.restore();
+      } else drawDim(ctx, p, q, n, 13, dimLabel(state, len), state._annotationLayout);
     };
 
     if (rectangular) {
-      // Минимум: верхняя (ширина) и левая (глубина) грани.
-      const top = edges.find((e) => e.orient === 'h' && Math.abs(e.at - room.y) < 1);
-      const left = edges.find((e) => e.orient === 'v' && Math.abs(e.at - room.x) < 1);
-      if (top) drawEdge(top);
-      if (left) drawEdge(left);
+      for (const edge of edges.filter((e) => roomChains.has(e))) drawEdge(edge);
+      for (const orient of ['h', 'v']) {
+        const plain = edges.filter((edge) => edge.orient === orient && !roomChains.has(edge));
+        const total = plain.find((edge) => edge.inSide > 0) || plain[0];
+        if (total) drawEdge(total);
+      }
     } else {
       for (const edge of edges) drawEdge(edge);
     }
@@ -3001,7 +3039,6 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
   // Наружные размеры — только для ДЕЙСТВИТЕЛЬНО внешних сторон дома.
   // Ближний пояс разбивает фасад по окнам, дверям и осям примыкающих
   // перегородок; дальний пояс показывает общий габарит по внешним граням стен.
-  const { rects, outline } = exteriorDimensionOutline(state.project, walls);
   if (outline.length && rects.length) {
     const detailOff = 450;
     const outOff = 850;
@@ -3036,42 +3073,25 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
         external = !rects.some((r) => overlap(r.y, r.y + r.h, edge.from, edge.to) && r.x + r.w > edge.at + 1);
         chainPerp = bb.maxX + outOff; dir = { x: 1, y: 0 };
       }
-      if (!external) continue;
-
       // Второй, ближний к фасаду пояс: косяки наружных проёмов и оси
       // внутренних стен. Если фасад не разбит ни одним элементом, не
       // дублируем на нём общий габарит.
-      const stations = facadeDimensionStations(state.project, walls, edge);
-      if (stations.length > 2) {
-        const detailPerp = edge.at + (horiz ? dir.y : dir.x) * detailOff;
-        const detailN = horiz
-          ? outwardScreen((edge.from + edge.to) / 2, detailPerp, 0, dir.y)
-          : outwardScreen(detailPerp, (edge.from + edge.to) / 2, dir.x, 0);
-        for (const station of stations) {
-          const fromWall = horiz ? w2s(station, edge.at) : w2s(edge.at, station);
-          const onChain = horiz ? w2s(station, detailPerp) : w2s(detailPerp, station);
-          drawWitness(ctx, fromWall, {
-            x: onChain.x + detailN.x * 16,
-            y: onChain.y + detailN.y * 16,
-          });
-        }
-        for (let i = 0; i < stations.length - 1; i += 1) {
-          const from = stations[i];
-          const to = stations[i + 1];
-          const len = Math.round(to - from);
-          if (len < 1) continue;
-          const a = horiz ? w2s(from, detailPerp) : w2s(detailPerp, from);
-          const b = horiz ? w2s(to, detailPerp) : w2s(detailPerp, to);
-          const screenLen = Math.hypot(b.x - a.x, b.y - a.y);
-          drawDim(ctx, a, b, detailN, 13, screenLen >= 28 ? dimLabel(state, len) : '', state._annotationLayout);
-        }
+      const edgeOpenings = facadeOpenings.get(edge);
+      const mid = (edge.from + edge.to) / 2;
+      const n = horiz ? outwardScreen(mid, edge.at, 0, dir.y) : outwardScreen(edge.at, mid, dir.x, 0);
+      const detailPerp = edge.at + (horiz ? dir.y : dir.x) * detailOff;
+      if (planMode === 'auto') {
+        const openingPerp = edge.at + (horiz ? dir.y : dir.x) * 130;
+        for (const { from, to } of edgeOpenings) drawChain(edgePoint(edge), edge.at, openingPerp, n, [from, to]);
+      } else if (external || edgeOpenings.length) {
+        const stations = facadeDimensionStations(state.project, walls, edge, planMode ? edgeOpenings : undefined);
+        if (stations.length > 2 || edgeOpenings.length) drawChain(edgePoint(edge), edge.at, detailPerp, n, stations);
       }
+      if (!external) continue;
 
       const p = horiz ? w2s(edge.from, chainPerp) : w2s(chainPerp, edge.from);
       const q = horiz ? w2s(edge.to, chainPerp) : w2s(chainPerp, edge.to);
       if (Math.hypot(q.x - p.x, q.y - p.y) < 40) continue;
-      const mid = (edge.from + edge.to) / 2;
-      const n = horiz ? outwardScreen(mid, chainPerp, 0, dir.y) : outwardScreen(chainPerp, mid, dir.x, 0);
       // Выноски от стены до самой размерной линии (учёт её выноса off=13,
       // плюс 3 px выхода за линию — как положено выносным линиям в CAD).
       const i1 = horiz ? w2s(edge.from, edge.at) : w2s(edge.at, edge.from);
@@ -3084,6 +3104,67 @@ function drawAllRoomDims(ctx, state, walls, w2s, tokens, visibleRooms = state.pr
     }
     ctx.globalAlpha = 1;
   }
+
+  // Наклонная стена не входит в прямоугольный контур. Выносим проёмы
+  // по её местной оси, от реальной грани стены.
+  const angled = new Map();
+  for (const { opening, wall, rect, from, to } of openings) {
+    if (wall.orient !== 'a') continue;
+    const host = hostOpeningRoom(state.project, opening, walls);
+    const outside = Boolean(host) || wall.wallType === 'exterior';
+    if (!outside && opening.kind !== 'door') continue;
+    const side = host?.outward ?? 1;
+    const face = rect.y + (side > 0 ? rect.h : 0);
+    if (!angled.has(wall)) angled.set(wall, { outside, side, face, spans: [] });
+    angled.get(wall).spans.push([from, to]);
+  }
+  ctx.strokeStyle = tokens.line;
+  ctx.fillStyle = tokens.line;
+  ctx.globalAlpha = 0.75;
+  for (const [wall, { outside, side, face, spans }] of angled) {
+    const offset = outside && planMode === 'all' ? 450 : 130;
+    const point = (station, across) => {
+      const { x, y } = wallWorldPoint(wall, station, across);
+      return w2s(x, y);
+    };
+    const start = wallWorldPoint(wall, wall.from, face);
+    const n = outwardScreen(start.x, start.y, side * wall.normal.x, side * wall.normal.y);
+    const chains = outside && planMode === 'auto' ? spans : [[...new Set([wall.from, ...spans.flat(), wall.to])].sort((a, b) => a - b)];
+    for (const stations of chains) drawChain(point, face, face + side * offset, n, stations);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawPlanFurnitureDimensions(ctx, state, walls, items, p2s, tokens) {
+  const sel = state.selection;
+  const selected = new Set(sel?.type === 'item' ? [sel.id] : sel?.itemIds);
+  const drawn = new Set();
+  const coordKey = ({ x, y }) => `${Math.round(x * 2)},${Math.round(y * 2)}`;
+  ctx.save();
+  for (const item of items) {
+    if (item.kind === 'stairs' || isStructural(item.kind) || selected.has(item.id)) continue;
+    ctx.font = '10px system-ui, sans-serif';
+    const corners = itemCorners(item).map((p) => p2s(p.x, p.y));
+    const center = p2s(item.x, item.y);
+    const top = Math.min(...corners.map((p) => p.y));
+    const label = `${dimLabel(state, Math.round(item.w))} × ${dimLabel(state, Math.round(item.h))}`;
+    drawTextPill(ctx, label, center.x, top - 2, tokens, tokens.accent, ctx.font);
+    ctx.strokeStyle = tokens.line;
+    ctx.fillStyle = tokens.line;
+    ctx.lineWidth = 0.8;
+    for (const { from, to, value } of tempDimensions(state.project, item, { walls, maxDist: Infinity })) {
+      const key = [coordKey(from), coordKey(to)].sort().join('|');
+      if (drawn.has(key)) continue;
+      drawn.add(key);
+      const a = p2s(from.x, from.y);
+      const b = p2s(to.x, to.y);
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      if (length < 5) continue;
+      const normal = { x: (a.y - b.y) / length, y: (b.x - a.x) / length };
+      drawDim(ctx, a, b, normal, 0, dimLabel(state, Math.round(value)));
+    }
+  }
+  ctx.restore();
 }
 
 // Ручки на торцах проёма (на осевой линии стены).
@@ -3230,7 +3311,7 @@ export function drawGlyphPreview(canvas, kind, w, h, stroke, options = null) {
 
 // Размерные линии до ближайших стен и стрелки-перевороты у выбранного проёма.
 // Зоны клика сохраняются в state._openingUI для обработки в pointerdown.
-function drawSelectedOpeningUI(ctx, state, opening, walls, w2s, scale, tokens) {
+function drawSelectedOpeningUI(ctx, state, opening, walls, w2s, scale, tokens, showDimensions) {
   if (opening.corner) return;
   const placed = openingRect(state.project, opening, walls);
   if (!placed) return;
@@ -3276,8 +3357,10 @@ function drawSelectedOpeningUI(ctx, state, opening, walls, w2s, scale, tokens) {
     ctx.fillText(`${label}`, mx, my + 4);
     ui.dims.push({ x: mx, y: my, kind, gap: label });
   };
-  drawGap(wall.from, centerAlong - half, leftGap, 'left');
-  drawGap(centerAlong + half, wall.to, rightGap, 'right');
+  if (showDimensions) {
+    drawGap(wall.from, centerAlong - half, leftGap, 'left');
+    drawGap(centerAlong + half, wall.to, rightGap, 'right');
+  }
 
   // Стрелки-перевороты (только у двери): перпендикулярная = куда открывается,
   // вдоль стены = сторона петель.
@@ -3319,7 +3402,7 @@ function drawSelectedOpeningUI(ctx, state, opening, walls, w2s, scale, tokens) {
 // Размер от выбранной стены до противоположной внутренней грани помещения.
 // У общей стены показываются оба помещения. Подписи кликабельны и используют
 // тот же инлайн-ввод, что размеры дверей и окон.
-function drawSelectedWallUI(ctx, state, wall, w2s, tokens) {
+function drawSelectedWallUI(ctx, state, wall, w2s, tokens, showDimensions) {
   if(wall.kind==='outline') {
     const a=w2s(wall.center.x1,wall.center.y1),b=w2s(wall.center.x2,wall.center.y2);
     ctx.save();ctx.strokeStyle=tokens.accent;ctx.lineWidth=5;
@@ -3335,7 +3418,7 @@ function drawSelectedWallUI(ctx, state, wall, w2s, tokens) {
   // нажатие на ручку открывало поле размера вместо сдвига стены).
   const gripAt = w2s((wall.center.x1 + wall.center.x2) / 2, (wall.center.y1 + wall.center.y2) / 2);
   const onGrip = (box) => box.x < gripAt.x + 16 && box.x + box.w > gripAt.x - 16 && box.y < gripAt.y + 16 && box.y + box.h > gripAt.y - 16;
-  for (const dim of wallRoomDimensions(state.project, wall)) {
+  for (const dim of showDimensions ? wallRoomDimensions(state.project, wall) : []) {
     const a = dim.orient === 'h' ? w2s(dim.along, dim.edge.edge) : w2s(dim.edge.edge, dim.along);
     const b = dim.orient === 'h' ? w2s(dim.along, dim.opposite.edge) : w2s(dim.opposite.edge, dim.along);
     // Линия не перечёркивает подписи комнат: их рамки вырезаются из клипа.
@@ -3544,7 +3627,7 @@ function lsHandleOverlay(state, objects, print) {
 
 // Рамка группы мебели в осях дома (box — описывающий прямоугольник),
 // подпись «N предм. · W × H мм» и ручки текущего режима.
-function drawGroupFrame(ctx, state, box, groupId, p2s, tokens, scale) {
+function drawGroupFrame(ctx, state, box, groupId, p2s, tokens, scale, showDimensions) {
   const sc = groupCorners(box).map((c) => p2s(c.x, c.y));
   ctx.strokeStyle = tokens.accent;
   ctx.lineWidth = 1.5;
@@ -3558,8 +3641,8 @@ function drawGroupFrame(ctx, state, box, groupId, p2s, tokens, scale) {
     + (mode === 'rotate' && deg != null ? ` · ${Math.round(deg)}°` : '');
   const topY = Math.min(...sc.map((p) => p.y));
   const midX = sc.reduce((sum, p) => sum + p.x, 0) / sc.length;
-  drawTextPill(ctx, label, midX, topY - 12, tokens, tokens.accent);
-  if (state.modeName === 'plan' && mode !== 'rotate') {
+  if (showDimensions) drawTextPill(ctx, label, midX, topY - 12, tokens, tokens.accent);
+  if (showDimensions && mode !== 'rotate') {
     const labelWidth = ctx.measureText(label).width + 10;
     drawTempDims(ctx, state, groupItems(state.project, state.selection), p2s, tokens,
       { x: midX - labelWidth / 2, y: topY - 24, w: labelWidth, h: 16 });
@@ -3661,7 +3744,7 @@ function drawTempDims(ctx, state, item, p2s, tokens, avoid) {
     if (len < 2) continue;
     const ux = (b.x - a.x) / len;
     const uy = (b.y - a.y) / len;
-    ctx.strokeStyle = tokens.accent;
+    ctx.strokeStyle = tokens.line;
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 3]);
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
@@ -3698,13 +3781,13 @@ function drawTempDims(ctx, state, item, p2s, tokens, avoid) {
     }
     boxes.push(box);
     ctx.fillStyle = tokens.surface;
-    ctx.strokeStyle = tokens.accent;
+    ctx.strokeStyle = tokens.line;
     ctx.lineWidth = 1;
     ctx.beginPath();
     roundRectPath(ctx, box.x, box.y, w, h, 4);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = tokens.accent;
+    ctx.fillStyle = tokens.line;
     ctx.fillText(label, box.x + w / 2, box.y + h / 2 + 0.5);
     // Цель попадания — не меньше minHit (на телефоне ~36 px).
     const hw = Math.max(w, minHit);
