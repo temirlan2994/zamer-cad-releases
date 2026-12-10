@@ -2349,6 +2349,24 @@ export function refreshSiteOpportunity() {
   return result;
 }
 
+function positionCirculationLegend() {
+  const legend = byId('homeCirculationLegend');
+  if (!legend || legend.hidden) return;
+  const dock = legend.parentElement;
+  const canvas = dock.parentElement.getBoundingClientRect();
+  const palette = document.querySelector('#projectRoute .project-route-bar');
+  const bar = palette.getBoundingClientRect();
+  const right = dock.getBoundingClientRect().right;
+  const overlap = bar.height > 0 && bar.right > canvas.left && bar.left < right
+    && bar.top < canvas.bottom && bar.bottom > canvas.top
+    && getComputedStyle(palette).visibility === 'visible';
+  const gap = 12;
+  const sideWidth = Math.floor(right - bar.right - gap);
+  const above = overlap && sideWidth < 260;
+  dock.style.setProperty('--circulation-width', overlap && !above ? `${sideWidth}px` : '100%');
+  dock.style.setProperty('--circulation-bottom', above ? `${Math.ceil(canvas.bottom - bar.top + 8)}px` : '34px');
+}
+
 export function renderProjectRoute() {
   const root = byId('projectRoute');
   if (!root) return;
@@ -2390,13 +2408,14 @@ export function renderProjectRoute() {
     const metric = homeCirculationLegend.querySelector('[data-circulation-legend-metric]');
     if (metric) metric.textContent = view.metric === 'frequency'
       ? CIRCULATION_PERIOD_LABEL[view.period] || 'частота выбранного периода'
-      : 'число рассчитанных маршрутов';
+      : 'число маршрутов';
   }
   root.classList.toggle('has-project', Boolean(state.project));
   if (panelOpen) renderPanel(latestModel);
   renderStageBar();
   syncRouteMenuStatuses();
   syncOpenState();
+  positionCirculationLegend();
 }
 
 export function bindProjectRoute() {
@@ -2409,6 +2428,9 @@ export function bindProjectRoute() {
   const body = byId('projectRouteBody');
   if (!root || !steps || !body) return;
   bound = true;
+  const legendLayout = new ResizeObserver(positionCirculationLegend);
+  legendLayout.observe(byId('canvas'));
+  legendLayout.observe(root.querySelector('.project-route-bar'));
   document.addEventListener('kepler:open-climate', (event) => {
     if (event.detail?.location) openSolarSettings(event.detail.opener);
     else openPanel('climate', null, event.detail?.opener);
@@ -2596,6 +2618,7 @@ export function bindProjectRoute() {
   globalThis.addEventListener?.('pagehide', saveWorkflowPosition);
   globalThis.addEventListener?.('resize', () => {
     if (panelOpen) syncOpenState();
+    positionCirculationLegend();
   });
   renderProjectRoute();
 }

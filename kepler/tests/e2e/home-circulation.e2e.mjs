@@ -167,6 +167,38 @@ describe('движение и проходы', () => {
     assert.equal(state.panelHidden, true);
     assert.deepEqual(app.errors, []);
   });
+
+  it('легенда помещается рядом с палитрой, а на узком экране поднимается над ней', async () => {
+    const { page } = app;
+    const legend = page.locator('#homeCirculationLegend');
+    const viewport = page.viewportSize();
+    if (!await legend.isVisible()) {
+      await openCirculation(page);
+      await page.click('[data-home-circulation-action="toggle-overlay"]');
+    }
+    await legend.waitFor();
+    try {
+      for (const width of [1920, 1600, 1280, 780, 390]) {
+        await page.setViewportSize({ ...viewport, width });
+        const [label, palette, canvas, zoom] = await Promise.all([
+          legend.boundingBox(),
+          page.locator('#projectRoute .project-route-bar').boundingBox(),
+          page.locator('#canvas').boundingBox(),
+          page.locator(width <= 640 ? '#fitFab' : '.zoom-controls').boundingBox(),
+        ]);
+        assert.ok(label.x >= canvas.x && label.x + label.width <= canvas.x + canvas.width, `легенда в холсте при ${width}px`);
+        if (width >= 1600) assert.ok(label.x >= palette.x + palette.width + 8, `легенда справа при ${width}px`);
+        else assert.ok(label.y + label.height <= palette.y - 6, `легенда над палитрой при ${width}px`);
+        assert.ok(zoom.y + zoom.height <= label.y - 6, `масштаб над легендой при ${width}px`);
+        if (width === 1920) {
+          const tops = await legend.locator(':scope > :not([hidden])').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
+          assert.ok(tops.length > 1 && Math.max(...tops) - Math.min(...tops) <= 2, 'условные обозначения в одной строке');
+        }
+      }
+    } finally {
+      await page.setViewportSize(viewport);
+    }
+  });
 });
 
 describe('движение на телефоне', () => {
