@@ -4,6 +4,7 @@ import { levelWindowOpenings } from '../core/spanning-windows.js';
 import { isFixedSizeComp, pointInComposite } from '../core/composite.js';
 import { isOpenRoom, isShaft } from '../core/catalog.js';
 import { itemsEditable, planHitStack } from '../core/hit-stack.js';
+import { activePlanItems } from '../core/view-display.js';
 import { itemRect } from '../core/furnish.js';
 import { roomById } from '../core/model.js';
 import { distanceToPolyline, polylineMidpoints } from '../core/site.js';
@@ -237,7 +238,7 @@ export function hitSiteMidpoint(screen) {
 // Плановые хит-тесты: точка p — в локальных координатах дома.
 export function hitItem(p) {
   if (!itemsEditable(state.view.scale)) return null; // издали — только помещение
-  const items = state.project.items;
+  const items = activePlanItems(state);
   for (let i = items.length - 1; i >= 0; i -= 1) {
     // Диван-конструктор — только по модулям: пустой внутренний угол Г/П не его.
     if (isFixedSizeComp(items[i])) {
@@ -260,7 +261,7 @@ function openingContains(opening, p) {
 // Все объекты под одной точкой — от верхнего к нижнему. Используется для
 // циклического выбора двойным/тройным кликом, как в графических редакторах.
 export function hitPlanStack(p) {
-  return planHitStack(state.project, state.walls, state.view.scale, p);
+  return planHitStack(state.project, state.walls, state.view.scale, p, activePlanItems(state));
 }
 
 export function hitOpening(p) {

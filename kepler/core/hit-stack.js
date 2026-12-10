@@ -32,10 +32,10 @@ function openingContains(project, walls, opening, point, scale) {
   return openingContainsPoint(placed,point,pad);
 }
 
-export function planHitStack(project, walls, scale, point) {
+export function planHitStack(project, walls, scale, point, items = project.items) {
   const hits = [];
-  for (let i = project.items.length - 1; i >= 0 && itemsEditable(scale); i -= 1) {
-    const item = project.items[i];
+  for (let i = items.length - 1; i >= 0 && itemsEditable(scale); i -= 1) {
+    const item = items[i];
     if (itemContains(item, point)) hits.push({ type: 'item', id: item.id, entity: item });
   }
   const openings = levelWindowOpenings(project, walls);

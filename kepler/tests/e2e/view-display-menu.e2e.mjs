@@ -1,6 +1,6 @@
 import {it} from 'node:test';
 import assert from 'node:assert/strict';
-import { openNew, openSample, setPlanDimensions, startApp } from './helpers.mjs';
+import { openNew, openSample, setPlanDimensions, startApp, zoomToItems } from './helpers.mjs';
 
 for(const mobile of [false,true])it(`${mobile?'телефон':'компьютер'}: отображение в верхней строке, настройки своего вида и закрытие меню`,async()=>{
   const app=await startApp(mobile?{mobile:true}:{width:1600,height:900});const {page}=app;
@@ -43,13 +43,19 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
     assert.equal(await rooms.locator('svg').count(),2);
     assert.equal(await appearance.getByRole('radiogroup',{name:'Свет'}).count(),0);
     assert.equal(await appearance.getByRole('checkbox',{name:'Тень дома по солнцу'}).count(),0);
-    const shadow=appearance.getByRole('checkbox',{name:'Тень',exact:true});
-    assert.equal(await appearance.locator('.views-shadow-toggle svg').isVisible(),true);
+    const shadow=appearance.getByRole('radiogroup',{name:'Тень',exact:true});
+    assert.equal(await shadow.locator('svg').count(),2);
+    assert.deepEqual(await shadow.locator('.views-icon-title').allTextContents(),['Показать','Скрыть']);
+    const showShadow=shadow.getByRole('radio',{name:'Показать'});
+    const hideShadow=shadow.getByRole('radio',{name:'Скрыть'});
     assert.equal(await appearance.locator('label[for="viewsShadowLength"] svg').isVisible(),true);
-    assert.equal(await page.locator('#propsBody #viewsShadows').count(),0);
-    await shadow.uncheck();
+    assert.equal(await page.locator('#propsBody input[name="viewsShadows"]').count(),0);
+    await hideShadow.click();
+    assert.equal(await hideShadow.isChecked(),true);
     assert.equal(await page.locator('#viewsShadowLength').count(),0,'shadow options hide when shadows are off');
-    await shadow.check();
+    if(mobile) await showShadow.click();
+    else await hideShadow.press('ArrowLeft');
+    assert.equal(await showShadow.isChecked(),true);
     await page.locator('#viewsShadowLength').focus();await page.keyboard.press('End');
     if(!mobile){
       const slider=await page.locator('#viewsShadowLength').elementHandle();
@@ -92,6 +98,63 @@ for(const mobile of [false,true])it(`${mobile?'телефон':'компьюте
     }
     assert.deepEqual(app.errors,[]);
   }finally{await app.close();}
+});
+
+it('слой мебели скрывает предмет и его размеры, возвращает по кнопке и сохраняет предмет в проекте', async () => {
+  const app = await startApp({ width: 1440, height: 900 });
+  try {
+    const { page } = app;
+    await openNew(page);
+    const id = await page.evaluate(async () => {
+      const { createItem, createRoom } = await import('./core/model.js');
+      const { mutate } = await import('./ui/store.js');
+      const { project } = window.__kepler.state;
+      const table = createItem('table', 1800, 2200, 1200, 750);
+      mutate(() => { project.rooms.push(createRoom('living', 0, 0, 6000, 4400)); project.items.push(table); });
+      return table.id;
+    });
+    await zoomToItems(page, 0.1, [id]);
+    await setPlanDimensions(page, 'all');
+    const inspect = () => page.evaluate(async () => {
+      const { renderer } = await import('./ui/dom.js');
+      const { hitItem } = await import('./ui/hit.js');
+      const { state, planToScreen } = window.__kepler;
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+      const labels = [];
+      const fillText = ctx.fillText;
+      ctx.fillText = function (text, ...args) { labels.push(text); fillText.call(this, text, ...args); };
+      try { renderer.draw(state); } finally { ctx.fillText = fillText; }
+      const dpr = canvas.width / canvas.clientWidth;
+      const p = planToScreen(1980, 2310);
+      return { fill: Array.from(ctx.getImageData(Math.round(p.x * dpr), Math.round(p.y * dpr), 1, 1).data),
+        labels, hit: hitItem({ x: 1800, y: 2200 })?.id, count: state.project.items.length, selection: state.selection };
+    });
+    await page.evaluate(id => window.__kepler.select({ type: 'item', id }), id);
+    await page.click('#viewAppearanceToggle');
+    const furniture = page.getByRole('radiogroup', { name: 'Мебель' });
+    const show = furniture.getByRole('radio', { name: 'Показать' });
+    const hide = furniture.getByRole('radio', { name: 'Скрыть' });
+    assert.ok(await show.isChecked());
+    const shown = await inspect();
+    assert.ok(shown.labels.includes('1200 × 750'));
+    assert.equal(shown.hit, id);
+    await hide.click();
+    assert.ok(await hide.isChecked());
+    const hidden = await inspect();
+    assert.notDeepEqual(hidden.fill, shown.fill);
+    assert.ok(!hidden.labels.includes('1200 × 750'));
+    assert.equal(hidden.hit, undefined);
+    assert.equal(hidden.count, 1);
+    assert.equal(hidden.selection, null);
+    await show.click();
+    assert.ok(await show.isChecked());
+    const restored = await inspect();
+    assert.deepEqual(restored.fill, shown.fill);
+    assert.ok(restored.labels.includes('1200 × 750'));
+    assert.equal(restored.hit, id);
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
 });
 
 it('три режима размеров различаются на плане с мебелью, окном и дверью', async () => {

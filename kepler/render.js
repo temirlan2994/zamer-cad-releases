@@ -84,7 +84,7 @@ import { drawPlanGrids } from './ui/render-axes.js';
 import { drawErgonomics } from './ui/render-ergonomics.js';
 import { drawPlanShadows } from './ui/plan-shadows.js';
 import { currentLightAnalysis, drawRoomLightAnalysis } from './ui/render-solar.js';
-import { VIEW_DISPLAY_DEFAULT, viewDisplay, viewIdOf } from './core/view-display.js';
+import { planItemsForDisplay, VIEW_DISPLAY_DEFAULT, viewDisplay, viewIdOf } from './core/view-display.js';
 import { drawGridLocks } from './ui/grid-locks.js';
 import { drawSiteOpportunity } from './ui/render-site-opportunity.js';
 import { drawHomeFlowsOverlay } from './ui/render-home-flows.js';
@@ -592,9 +592,11 @@ export function createRenderer(canvas) {
       ? state.project.rooms
       : state.project.rooms.filter((room) => visibleRoomIds.has(room.id));
     const roomVisible = (room) => visibleRoomIds.has(room.id);
+    const furnitureVisible = state.modeName !== 'plan' || vd.furniture;
+    const planItems = planItemsForDisplay(state.project.items, furnitureVisible);
     const visibleItems = !detail ? [] : opts.cull === false
-      ? state.project.items
-      : state.project.items.filter((item) => rectInPlanViewport(itemBounds(item), planViewport));
+      ? planItems
+      : planItems.filter((item) => rectInPlanViewport(itemBounds(item), planViewport));
     const onScreenPlan = state.modeName === 'plan' && (thumbnail || (!print && opts.site !== false));
     const planShadows = onScreenPlan && vd.shadows;
     const shadowScope = !planShadows || opts.cull === false || thumbnail ? null
@@ -604,8 +606,8 @@ export function createRenderer(canvas) {
       ? walls.filter((wall) => wallInPlanViewport(wall, shadowScope.source))
       : walls;
     const shadowItems = !planShadows || !detail ? [] : shadowScope
-      ? state.project.items.filter((item) => rectInPlanViewport(itemBounds(item), shadowScope.source))
-      : state.project.items;
+      ? planItems.filter((item) => rectInPlanViewport(itemBounds(item), shadowScope.source))
+      : planItems;
     {
       // Этаж ниже — бледные стены (подложка для выравнивания этажей).
       if (!landscape && state.belowWalls?.length) {
@@ -829,7 +831,10 @@ export function createRenderer(canvas) {
       }
       if (!landscape) drawSlabUnderlays(ctx, state, tokens, px, { print });
       // Эргономика мебели (ui/render-ergonomics.js): зоны и тесные места — только на экране.
-      if (detail && !print && state.modeName === 'plan') drawErgonomics(ctx, { st: state, walls, tokens, px, p2s, dpr, scale, print });
+      if (detail && !print && state.modeName === 'plan') {
+        if (vd.furniture) drawErgonomics(ctx, { st: state, walls, tokens, px, p2s, dpr, scale, print });
+        else state._ergoDrawn = null;
+      }
     }
 
     // 7. Участок поверх полов (граница, красная линия, въезд) и
@@ -1082,21 +1087,21 @@ export function createRenderer(canvas) {
     const showDimensions = annotations !== 'none';
     const planDimensions = !print && !thumbnail && state.modeName === 'plan' && !state.roofPlan;
     const selItem = state.selection?.type === 'item'
-      ? state.project.items.find((item) => item.id === state.selection.id) : null;
+      ? planItems.find((item) => item.id === state.selection.id) : null;
     const groupId = groupHandleId(state.selection);
-    const members = groupId ? groupItems(state.project, state.selection) : [];
+    const members = groupId ? planItemsForDisplay(groupItems(state.project, state.selection), furnitureVisible) : [];
     const groupBox = groupBounds(members);
     state._tempDimsUI = null;
     state._labelBoxes = [];
     if (detail) {
       if (text.labels && (planDimensions || showDimensions)) {
-        const obstacles = labelObstacles(state.project, walls);
+        const obstacles = labelObstacles(state.project, walls, planItems);
         for (const room of [...visibleRooms].sort((a, b) => Number(b.id === state.selection?.id) - Number(a.id === state.selection?.id))) drawRoomLabel(ctx, state, room, p2s, tokens, obstacles, text, print);
       }
       // Полупрозрачные размерные линии у всех комнат: внутренние и габаритные.
       if (text.dims && showDimensions && (!thumbnail || planSnapshot)) {
         drawAllRoomDims(ctx, state, walls, p2s, tokens, visibleRooms, planDimensions ? annotations : null);
-        if (planDimensions && annotations === 'all') {
+        if (planDimensions && vd.furniture && annotations === 'all') {
           drawPlanFurnitureDimensions(ctx, state, walls, visibleItems, p2s, tokens, { selItem, groupBox, groupId, members });
         }
       }
@@ -1290,7 +1295,7 @@ export function createRenderer(canvas) {
 
     // Группа мебели: общая рамка и ручки режима (как у одного предмета).
     if (groupBox && !print) drawGroupFrame(ctx, state, groupBox, groupId, p2s, tokens, scale);
-    if (!print) {
+    if (!print && vd.furniture) {
       const bed = selectedBedsideBed(state);
       if (bed) drawBedsidePlus(ctx, state, bed, p2s, tokens);
     }

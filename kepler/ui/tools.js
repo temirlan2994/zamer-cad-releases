@@ -11,18 +11,31 @@ import { renderSelectionToolbar } from './selection-toolbar.js';
 import { closeLibrarySheet } from './mobile.js';
 import { hideSplitInput, pendingSplitHas, positionSplitInput, revertPendingSplit } from './split-input.js';
 import { requestDraw } from './view.js';
-import { refresh3dSelection } from './view3d.js';
+import { is3dOpen, refresh3dSelection } from './view3d.js';
 import { clearDrawSnap } from './draw-snap-ui.js';
 import { groupHandleId } from '../core/group-handles.js';
 import { lsHandleKey } from '../core/landscape-handles.js';
 import { isRoofPlan } from './plan-roofs.js';
 import { cancelEditingGesture } from './edit-guard.js';
 import { isGlazedAssembly } from '../core/glazed-openings.js';
+import { activePlanItems } from '../core/view-display.js';
+
+function visibleSelection(selection) {
+  if ((selection?.type !== 'item' && selection?.type !== 'multi') || is3dOpen()) return selection;
+  const items = activePlanItems(state);
+  if (items === state.project.items) return selection;
+  const ids = new Set(items.map((item) => item.id));
+  if (selection.type === 'item') return ids.has(selection.id) ? selection : null;
+  const itemIds = selection.itemIds.filter((id) => ids.has(id));
+  if (!itemIds.length && !selection.roomIds?.length && !selection.wallIds?.length) return null;
+  return { ...selection, itemIds };
+}
 
 export function selectObject(selection) {
   // Касание: выбор откладывается до тапа (ui/input.js), чтобы панорама пальцем
   // ничего не выделяла.
   if (state.touchDeferSelect) { state.touchDeferred = { selection }; return; }
+  selection = visibleSelection(selection);
   if (state.tool?.kind === 'move-furniture') cancelTool();
   const split = state.splitEdit;
   if (split && (selection?.type !== 'wall' || selection.key !== split.key ||

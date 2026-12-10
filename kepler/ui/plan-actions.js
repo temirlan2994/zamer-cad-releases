@@ -3,6 +3,7 @@
 import { CORNER_PRESET, cornerWindowGeometry } from '../core/corner-windows.js';
 import { wallLocalPoint } from '../core/wall-frame.js';
 import { isGlazedAssembly } from '../core/glazed-openings.js';
+import { activePlanItems } from '../core/view-display.js';
 import { siteEntries, syncPrimaryEntry } from '../core/site-entries.js';
 import { levelWindowOpenings } from '../core/spanning-windows.js';
 import { wallZRange } from '../core/wall-z-range.js';
@@ -430,6 +431,11 @@ export function toggleInMulti(kind, id) {
 }
 
 export function selectPlanObjects(roomIds, itemIds, wallIds = []) {
+  const items = activePlanItems(state);
+  if (items !== state.project.items) {
+    const visible = new Set(items.map((item) => item.id));
+    itemIds = itemIds.filter((id) => visible.has(id));
+  }
   const total = roomIds.length + itemIds.length + wallIds.length;
   if (total === 0) { selectObject(null); return; }
   if (total === 1) {
@@ -443,7 +449,7 @@ export function selectPlanObjects(roomIds, itemIds, wallIds = []) {
 // Выбрать всю группу мебели как мультивыбор. Возвращает этот выбор: на
 // касании selectObject откладывается, и state.selection ещё старый.
 export function selectGroup(groupId) {
-  const itemIds = state.project.items.filter((i) => i.group === groupId).map((i) => i.id);
+  const itemIds = activePlanItems(state).filter((i) => i.group === groupId).map((i) => i.id);
   const sel = itemIds.length <= 1
     ? (itemIds.length ? { type: 'item', id: itemIds[0] } : null)
     : { type: 'multi', roomIds: [], itemIds };
