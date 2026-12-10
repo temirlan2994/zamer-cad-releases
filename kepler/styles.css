@@ -704,14 +704,12 @@ body:not(.mode-site):not(.mode-landscape):not(.v3-open) .home-engineering-canvas
   pointer-events: none;
 }
 body:not(.mode-site):not(.mode-landscape):not(.v3-open) .home-circulation-canvas-legend:not([hidden]) {
-  position: absolute;
-  right: 12px;
-  bottom: 34px;
-  z-index: 4;
+  max-width: 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 7px 9px;
+  gap: 4px 8px;
+  padding: 7px 8px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: color-mix(in srgb, var(--surface) 92%, transparent);
@@ -726,10 +724,12 @@ body:not(.mode-site):not(.mode-landscape):not(.v3-open) .home-circulation-canvas
 .home-program-canvas-legend span,
 .home-engineering-canvas-legend span,
 .home-circulation-canvas-legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.home-circulation-canvas-legend span { min-width: 0; max-width: 100%; white-space: normal; }
 .home-circulation-canvas-legend b { font: inherit; font-weight: 400; }
 .home-program-canvas-legend i,
 .home-engineering-canvas-legend i,
 .home-circulation-canvas-legend i { width: 12px; height: 8px; border-radius: 2px; background: #728096; }
+.home-circulation-canvas-legend i { flex: none; }
 .home-program-canvas-legend i[data-tone="living"] { background: #795bd7; }
 .home-program-canvas-legend i[data-tone="kitchen"] { background: #278fc1; }
 .home-program-canvas-legend i[data-tone="wet"] { background: #14a1a4; }
@@ -1294,13 +1294,27 @@ body:is(.v3-walking, .v3-walk-choosing) :is(#selectionToolbar, #projectRoute, .l
 .level-bar button.active { background: var(--accent); color: #fff; }
 .level-bar button.add { width: 28px; padding: 0; font-size: 17px; font-weight: 500; }
 
-.zoom-controls {
+.canvas-zoom {
+  --zoom-gutter: 14px;
   position: absolute;
-  right: 14px;
+  right: var(--zoom-gutter);
   bottom: 40px;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+body:not(.mode-site):not(.mode-landscape):not(.v3-open) .canvas-zoom:has(> .home-circulation-canvas-legend:not([hidden])) {
+  bottom: max(var(--circulation-bottom, 34px), calc(var(--ribbon-h, 0px) + 8px));
+  max-width: min(var(--circulation-width, 100%), calc(100% - 2 * var(--zoom-gutter)));
+  z-index: 4;
+}
+.zoom-controls {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
+  pointer-events: auto;
 }
 .zoom-controls button { width: 38px; height: 38px; padding: 0; font-size: 17px; background: var(--surface); box-shadow: var(--shadow); }
 
@@ -2915,8 +2929,9 @@ body.mode-roofplan .solar-legend, body.v3-open .solar-legend, body.elevation-ope
      эргономика — в «⚠ Замечаниях». Кнопки колонки остаются в DOM: ряды их зеркалят. --- */
   .toolstrip { display: none; }
   .tb-tip { display: none !important; }
+  .canvas-zoom { --zoom-gutter: 8px; bottom: max(calc(var(--ribbon-h) + 26px), calc(var(--route-h) + 8px)); }
   .fit-fab {
-    position: absolute; right: 8px; bottom: max(calc(var(--ribbon-h) + 26px), calc(var(--route-h) + 8px)); z-index: 4;
+    z-index: 4; pointer-events: auto;
     display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 0; border-radius: 50%;
     background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); color: var(--text);
   }
@@ -3652,12 +3667,7 @@ body.mode-roofplan .solar-legend, body.v3-open .solar-legend, body.elevation-ope
     gap: 4px 9px;
   }
   body:not(.mode-site):not(.mode-landscape):not(.v3-open) .home-circulation-canvas-legend:not([hidden]) {
-    right: 8px;
-    left: 8px;
-    bottom: calc(var(--ribbon-h) + 8px);
-    flex-wrap: wrap;
     justify-content: center;
-    gap: 4px 9px;
   }
   .home-program-canvas-legend strong,
   .home-engineering-canvas-legend strong,
