@@ -4,6 +4,12 @@ import assert from 'node:assert/strict';
 
 import { startApp, openNew } from './helpers.mjs';
 
+async function selectUnits(page, label) {
+  await page.click('#projectSettingsBtn');
+  await page.locator('#unitsSel').getByText(label, { exact: true }).click();
+  await page.click('#projectSettingsClose');
+}
+
 describe('автоматическая оболочка дома', () => {
   let app;
 
@@ -52,7 +58,9 @@ describe('автоматическая оболочка дома', () => {
     await card.waitFor();
     const datum = page.locator('#buildingZeroAboveGround');
     assert.equal(await datum.getAttribute('aria-invalid'), 'true');
+    assert.equal(await datum.getAttribute('placeholder'), 'например 1000');
 
+    await selectUnits(page, 'м');
     await datum.fill('1,00');
     await datum.press('Tab');
     await page.waitForFunction(() => window.__kepler.state.project.envelope.zeroAboveGround === 1000);
@@ -80,6 +88,67 @@ describe('автоматическая оболочка дома', () => {
     await page.click('#view3dBtn');
     assert.equal(await page.isChecked('#v3Roof'), true);
     assert.equal((await page.evaluate(() => window.__kepler.debug3d())).roof, true);
+    assert.deepEqual(app.errors, []);
+  });
+
+  it('переключает все линейные размеры оболочки, ограничения и ввод', async () => {
+    const { page } = app;
+    await page.click('#modePlanBtn');
+    const card = page.locator('.envelope-card');
+    const dimensions = () => card.locator('input[type="number"]:not(#roofPitch), #buildingZeroAboveGround')
+      .evaluateAll((fields) => fields.map((field) => ({
+        id: field.id,
+        value: Number(field.value),
+        unit: field.labels[0].firstElementChild.textContent.split(', ').at(-1),
+        limits: ['min', 'max', 'step'].map((attr) => field.hasAttribute(attr) ? Number(field.getAttribute(attr)) : null),
+      })));
+    const openSystem = async (id) => {
+      const tab = card.locator(`[data-envelope-tab="${id}"]`);
+      if (await tab.getAttribute('aria-expanded') === 'false') await tab.click();
+    };
+    const setLength = async (id, value) => {
+      const field = card.locator(`#${id}`);
+      await field.fill(value);
+      await field.press('Tab');
+    };
+
+    const meters = await dimensions();
+    assert.equal(meters.length, 10);
+    assert.ok(meters.every(({ unit }) => unit === 'м'));
+
+    await selectUnits(page, 'мм');
+    assert.deepEqual(await dimensions(), meters.map(({ id, value, limits }) => ({
+      id, value: Math.round(value * 1000), unit: 'мм', limits: limits.map((limit) => limit == null ? null : Math.round(limit * 1000)),
+    })));
+    assert.match(await card.locator('header small').first().textContent(), /Земля -1000 мм/);
+    assert.equal(await card.locator('#roofPitch').inputValue(), '15');
+
+    await openSystem('foundation');
+    await card.locator('[data-foundation-type="piles"]').click();
+    assert.equal(await card.locator('#foundationPileDiameter').inputValue(), '300');
+    await setLength('foundationPileDiameter', '350');
+    await openSystem('slabs');
+    await setLength('levelSlabThickness', '345');
+    await openSystem('roof');
+    await setLength('roofOverhang', '725');
+
+    await selectUnits(page, 'м');
+    assert.equal(await card.locator('#foundationPileDiameter').inputValue(), '0.35');
+    assert.equal(await card.locator('#levelSlabThickness').inputValue(), '0.345');
+    assert.equal(await card.locator('#roofOverhang').inputValue(), '0.725');
+    await setLength('linkedRoofParapet', '0.205');
+    await openSystem('earthworks');
+    await setLength('earthworksOffset', '-0.125');
+
+    await selectUnits(page, 'мм');
+    assert.deepEqual(await page.evaluate(() => {
+      const project = window.__kepler.state.project;
+      const { foundation, roof, earthworks, slabs } = project.envelope;
+      return [foundation.pileDiameter, roof.overhang, roof.parapetHeight, earthworks.gradeOffset,
+        slabs.thickness, project.levels[0].slabThickness];
+    }), [350, 725, 205, -125, 345, 345]);
+    assert.equal(await card.locator('#earthworksOffset').inputValue(), '-125');
+    assert.equal(await card.locator('#linkedRoofParapet').inputValue(), '205');
     assert.deepEqual(app.errors, []);
   });
 });
