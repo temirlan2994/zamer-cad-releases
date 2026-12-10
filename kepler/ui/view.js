@@ -257,7 +257,7 @@ export function fitView() {
 
 // Показать прямоугольник плана (оси дома) без смены режима: центр — в
 // середину видимой части холста; масштаб меняется, только если объект не
-// влезает или совсем мелкий. opts.left — поле слева, px (открытая панель).
+// влезает или совсем мелкий. opts.left и opts.right — поля открытых панелей, px.
 export function showPlanRect(rect, opts = {}) {
   if (!rect) return;
   stopZoom();
@@ -273,7 +273,7 @@ export function showPlanRect(rect, opts = {}) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   const left = Math.min(opts.left ?? 24, width * 0.6);
-  const box = { left, top: 60, width: Math.max(width - left - 24, 40), height: Math.max(height - 60 - 70, 40) };
+  const box = { left, top: 60, width: Math.max(width - left - (opts.right ?? 24), 40), height: Math.max(height - 60 - 70, 40) };
   const fit = Math.min(box.width / Math.max(maxX - minX, 1), box.height / Math.max(maxY - minY, 1));
   const scale = Math.min(0.6, Math.max(0.004, Math.min(fit, Math.max(state.view.scale, fit * 0.35))));
   markViewTouched();

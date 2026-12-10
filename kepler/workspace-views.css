@@ -38,7 +38,18 @@
 .wv-view-settings .issues-btn.warn { background: var(--surface); border-color: var(--border); }
 .wv-view-settings .issues-btn:is(:hover, [aria-expanded="true"]) { background: var(--surface-2); border-color: var(--accent); }
 .wv-view-settings .issues-btn .ptab-tip { left: auto; right: 0; white-space: nowrap; }
-.wv-view-settings .issues-btn:is(:hover, :focus-visible) .ptab-tip { display: block; }
+.wv-view-settings .issues-btn[aria-expanded="false"]:is(:hover, :focus-visible) .ptab-tip { display: block; }
+.issues-panel[popover] {
+  --issues-width: min(360px, calc(100vw - 16px));
+  position: fixed;
+  inset: var(--issues-top) clamp(8px, var(--issues-right), calc(100vw - var(--issues-width) - 8px)) auto auto;
+  width: var(--issues-width);
+  max-height: min(620px, calc(100dvh - var(--issues-top) - 8px));
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+}
+.issues-panel[popover] .issues-head > strong { font-size: 14px; }
 .view-display-menu {
   position:fixed; inset:auto; margin:0; width:300px; max-width:calc(100vw - 16px); max-height:calc(100dvh - 120px);
   padding:12px; overflow-y:auto; border:1px solid var(--border); border-radius:12px;

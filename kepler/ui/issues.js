@@ -69,47 +69,58 @@ function setDismissed(id, on) {
 }
 
 export function isIssuesOpen() {
-  return el('issuesPanel') ? !el('issuesPanel').hidden : false;
+  const panel = el('issuesPanel');
+  return panel.hasAttribute('popover') ? panel.matches(':popover-open') : !panel.hidden;
 }
 
 export function setIssuesOpen(open) {
   const panel = el('issuesPanel');
-  if (!panel) return;
+  const btn = el('issuesBtn');
+  if (open === isIssuesOpen()) return;
+  if (panel.hasAttribute('popover')) {
+    if (open) panel.showPopover({ source: btn });
+    else panel.hidePopover();
+    return;
+  }
   panel.hidden = !open;
-  el('issuesBtn')?.setAttribute('aria-expanded', String(open));
-  document.body.classList.toggle('issues-open', open);
-  syncPropsTabs();
-  if (open && state.analytics?.dirty) flushAnalytics();
-  else if (open) renderIssues();
+  btn.setAttribute('aria-expanded', String(open));
+  if (open) refreshOpenIssues();
 }
 
-// На компьютере список открывается в правой панели. На телефоне кнопка
-// и список находятся на холсте. При смене ширины переносим те же узлы.
+function refreshOpenIssues() {
+  if (state.analytics?.dirty) flushAnalytics();
+  else renderIssues();
+}
+
+// На компьютере — выпадающая панель, на телефоне — нижний лист на холсте.
 function placeIssues() {
   const btn = el('issuesBtn');
   const panel = el('issuesPanel');
-  const props = el('propsPanel');
   const settings = document.querySelector('#workspaceViews .wv-view-settings');
   const wrap = document.querySelector('.canvas-wrap');
-  if (!btn || !panel || !props || !settings || !wrap) return;
+  const open = isIssuesOpen();
+  if (open) setIssuesOpen(false);
   if (narrow()) {
-    if (btn.parentElement !== wrap) wrap.insertBefore(btn, wrap.children[1] || null);
-    if (panel.parentElement !== wrap) btn.after(panel);
+    panel.hidden = true;
+    panel.removeAttribute('popover');
+    btn.removeAttribute('popovertarget');
+    wrap.insertBefore(btn, wrap.children[1] || null);
+    btn.after(panel);
   } else {
-    if (btn.parentElement !== settings) settings.appendChild(btn);
-    if (panel.parentElement !== props) props.appendChild(panel);
+    settings.appendChild(btn);
+    settings.after(panel);
+    panel.setAttribute('popover', 'auto');
+    panel.hidden = false;
+    btn.setAttribute('popovertarget', panel.id);
   }
-  syncPropsTabs();
+  if (open) setIssuesOpen(true);
 }
 
-// Пока открыт список замечаний, подписи вкладок панели не подсвечены.
-function syncPropsTabs() {
-  const open = isIssuesOpen() && !narrow();
-  for (const b of document.querySelectorAll('#propsPanel [data-props-tab]')) {
-    const on = !open && b.dataset.propsTab === (state.propsTab || 'props');
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-selected', String(on));
-  }
+function positionIssues() {
+  const rect = el('issuesBtn').getBoundingClientRect();
+  const panel = el('issuesPanel');
+  panel.style.setProperty('--issues-top', `${rect.bottom + 6}px`);
+  panel.style.setProperty('--issues-right', `${innerWidth - rect.right}px`);
 }
 
 const entryById = (id) => (state.issues?.groups || []).flatMap((g) => g.items).find((it) => it.id === id) || null;
@@ -190,15 +201,24 @@ export function renderIssues() {
         <button type="button" class="issues-hidden-toggle" data-hidden-toggle aria-expanded="${hiddenOpen}">${hiddenOpen ? '▾' : '▸'} Скрытые (${hidden.length})</button>
         ${hiddenOpen ? `<ul>${hiddenList}</ul>` : ''}
       </div>` : '';
+  const scrollTop = panel.querySelector('.issues-body')?.scrollTop || 0;
+  const active = document.activeElement;
+  const focusAttrs = panel.contains(active) && active.matches('button') ? Object.entries(active.dataset) : [];
   panel.innerHTML = `
     <div class="issues-head"><strong>Замечания</strong>
-      <span class="badge ${issues.count ? 'warn' : onCount === summary.length ? 'ok' : ''}">${issues.count ? `замечаний: ${issues.count}` : 'Замечаний: 0'}</span>
-      <button type="button" class="icon-btn issues-close" data-issues-close title="Закрыть (Esc)" aria-label="Закрыть">✕</button></div>
+      <span class="badge ${issues.count ? 'warn' : onCount === summary.length ? 'ok' : ''}" aria-label="Замечаний: ${issues.count}">${issues.count}</span>
+      <button type="button" class="icon-btn issues-close" data-issues-close title="Закрыть (Esc)" aria-label="Закрыть замечания"${panel.hasAttribute('popover') ? ' autofocus' : ''}>✕</button></div>
     <p class="issues-coverage">Проверяется групп: ${onCount} из ${summary.length}${onCount < summary.length ? ` · не проверяются: ${summary.length - onCount}` : ''}${state.analytics?.dirty ? ' · результаты обновляются' : ''}</p>
     <div class="issues-chips" role="group" aria-label="Группы замечаний">${chips}</div>
     <div class="issues-body">${groups}${issues.count ? '' : `<p class="empty-hint issues-quiet">${quiet}.</p>`}${hiddenHtml}
       <p class="empty-hint">Ориентир: СанПиН 1.2.3685-21 (инсоляция), СП 55.13330 (дома одноквартирные). Подсказка для концепции, не экспертиза.</p>
     </div>`;
+  panel.querySelector('.issues-body').scrollTop = scrollTop;
+  if (focusAttrs.length) {
+    const same = [...panel.querySelectorAll('button')].find((button) =>
+      focusAttrs.every(([key, value]) => button.dataset[key] === value));
+    same?.focus({ preventScroll: true });
+  }
 }
 
 // Пересчёт после правки (store.afterChange) — сама сборка в core/issues.js.
@@ -236,18 +256,18 @@ export function goToIssue(entry) {
       selectObject({ type: t.type, id: t.id });
     }
   }
-  const mobile = narrow();
-  if (mobile) setIssuesOpen(false);
+  if (narrow()) setIssuesOpen(false);
   if (entry.focus) {
-    // Открытая панель на компьютере закрывает левый верх холста — объект
-    // ставим правее неё.
-    let left = 24;
-    const panel = el('issuesPanel');
-    const canvas = el('canvas');
-    if (!mobile && panel && !panel.hidden && canvas && panel.closest('.canvas-wrap')) {
-      left = Math.max(left, panel.getBoundingClientRect().right - canvas.getBoundingClientRect().left + 16);
+    let right = 24;
+    if (isIssuesOpen()) {
+      const canvas = el('canvas').getBoundingClientRect();
+      const panel = el('issuesPanel').getBoundingClientRect();
+      if (panel.left < canvas.right && panel.right > canvas.left) {
+        if (panel.left - canvas.left < 160) setIssuesOpen(false);
+        else right = Math.max(right, canvas.right - panel.left + 16);
+      }
     }
-    showPlanRect(entry.focus, { left });
+    showPlanRect(entry.focus, { right });
   }
   flash(entry.focus);
   renderIssues();
@@ -274,17 +294,32 @@ export function bindIssues() {
   const btn = el('issuesBtn');
   const panel = el('issuesPanel');
   if (!btn || !panel) return;
+  panel.addEventListener('beforetoggle', (event) => {
+    const open = event.newState === 'open';
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      positionIssues();
+      refreshOpenIssues();
+    }
+  });
   placeIssues();
   window.matchMedia?.('(max-width: 640px)').addEventListener?.('change', placeIssues);
+  window.addEventListener('resize', () => {
+    if (panel.matches(':popover-open')) positionIssues();
+  });
   btn.addEventListener('click', (event) => {
     event.stopPropagation();
-    setIssuesOpen(panel.hidden);
+    if (narrow()) setIssuesOpen(!isIssuesOpen());
   });
   panel.addEventListener('click', (event) => {
     // Клики внутри — не «клик вне» (после правки список перерисовывается и
     // цель клика уже не в документе).
     event.stopPropagation();
-    if (event.target.closest('[data-issues-close]')) { setIssuesOpen(false); return; }
+    if (event.target.closest('[data-issues-close]')) {
+      setIssuesOpen(false);
+      btn.focus({ preventScroll: true });
+      return;
+    }
     const chip = event.target.closest('[data-issue-group]');
     if (chip) {
       const on = chip.getAttribute('aria-pressed') !== 'true';
@@ -309,15 +344,16 @@ export function bindIssues() {
     if (go) goToIssue(entryById(go.dataset.goto));
   });
   document.addEventListener('click', (event) => {
-    // На компьютере это закреплённая задача инспектора, а не popover.
-    // Открытие меню и выбор геометрии не должны закрывать журнал.
-    if (narrow() && !panel.hidden && !panel.contains(event.target) && !btn.contains(event.target)
+    if (narrow() && isIssuesOpen() && !panel.contains(event.target) && !btn.contains(event.target)
       && !event.target.closest('#workspaceViews, #workbenchNav, #workbenchPanel')) setIssuesOpen(false);
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !panel.hidden && !document.querySelector('dialog:modal')) {
+    if (event.key === 'Escape' && isIssuesOpen() && !document.querySelector('dialog:modal')) {
+      const restoreFocus = panel.contains(document.activeElement);
+      event.preventDefault();
       event.stopPropagation();
       setIssuesOpen(false);
+      if (restoreFocus) btn.focus({ preventScroll: true });
     }
   }, true);
   renderIssues();
