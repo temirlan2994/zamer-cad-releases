@@ -21,6 +21,31 @@ describe('автоматическая оболочка дома', () => {
 
   after(async () => { await app?.close(); });
 
+  it('колесо мыши прокручивает карточки горизонтально, а у края — панель', async () => {
+    const { page } = app;
+    const selector = '[data-envelope-status-bar]';
+    const row = page.locator(selector);
+    await row.waitFor();
+    const { x, y, width, height } = await row.boundingBox();
+    const overflow = await row.evaluate((nav) => nav.scrollWidth - nav.clientWidth);
+    assert.ok(overflow > 0);
+
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.wheel(0, overflow);
+    await page.waitForFunction(([selector, right]) => document.querySelector(selector).scrollLeft === right, [selector, overflow]);
+    await page.mouse.wheel(0, -overflow);
+    await page.waitForFunction((selector) => document.querySelector(selector).scrollLeft === 0, selector);
+
+    await page.mouse.wheel(0, overflow);
+    await page.waitForFunction(([selector, right]) => document.querySelector(selector).scrollLeft === right, [selector, overflow]);
+    const panel = page.locator('#propsPanel');
+    assert.equal(await panel.evaluate((props) => props.scrollTop), 0);
+    await page.mouse.wheel(0, 120);
+    await page.waitForFunction(() => document.getElementById('propsPanel').scrollTop > 0);
+    await panel.evaluate((props) => { props.scrollTop = 0; });
+    await row.evaluate((nav) => { nav.scrollLeft = 0; });
+  });
+
   it('после первого помещения просит ±0.000 и сразу собирает дом', async () => {
     const { page } = app;
     const card = page.locator('.envelope-card[data-status="pending"]');

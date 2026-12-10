@@ -7,7 +7,7 @@ import {
 import { furnitureCategoryGroups, furnitureForRoomCategory, searchRoomFurniture } from '../core/furniture-room-catalog.js';
 import { analyzeHomeProgram } from '../core/home-program.js';
 import { drawGlyphPreview } from '../render.js';
-import { el, refs } from './dom.js';
+import { el, refs, scrollHorizontallyOnWheel } from './dom.js';
 import { state } from './state.js';
 import { bindLandscapeLibrary, renderLandscapeLibrary } from './landscape.js';
 import { bindOpeningLibrary, renderOpeningLibrary } from './opening-library.js';
@@ -163,16 +163,7 @@ function bindCatalogNavigation() {
     button.addEventListener('click', () => chooseFurnitureFilter(group.id));
     el('furnitureFilters').append(button);
   }
-  const filters = el('furnitureFilters');
-  filters.addEventListener('wheel', event => {
-    // Keep trackpad horizontal scrolling and browser pinch/zoom native.
-    if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-    if (filters.scrollWidth <= filters.clientWidth) return;
-    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? filters.clientWidth : 1;
-    const before = filters.scrollLeft;
-    filters.scrollLeft += event.deltaY * unit;
-    if (filters.scrollLeft !== before) event.preventDefault();
-  }, {passive:false});
+  el('furnitureFilters').addEventListener('wheel', scrollHorizontallyOnWheel, { passive: false });
   const tabs = el('objectCatalogTabs');
   const toggle = el('catalogSearchToggle');
   toggle.addEventListener('click', () => {
