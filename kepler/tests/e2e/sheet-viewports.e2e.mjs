@@ -213,6 +213,8 @@ describe('листы пользователя — компьютер 1440', () =
 
   it('альбом включает лист пользователя, предпросмотр скачивает только этот лист A2 книжного', async () => {
     const { page } = app;
+    await page.click('#sheetsExportBtn');
+    assert.equal(await page.locator('#sheetsPngScope').textContent(), 'Выбранный лист');
     const f = await download(page, () => page.getByRole('button', { name: 'PDF всего альбома' }).click());
     assert.match(f.name, /\.pdf$/);
     const text = f.bytes.toString('latin1');

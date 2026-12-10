@@ -83,7 +83,8 @@ export function toggleSheet(kind) {
     if (PANEL_TAB[kind]) {
       document.body.classList.add(PROPS); // сначала лист: карточка уже скрыта и не вернёт вкладку «Свойства»
       setPropsTab(PANEL_TAB[kind]);
-      el('propsPanel').scrollTop = 0;
+      const panel = el('propsPanel');
+      (panel.querySelector('.sheets-content') || panel).scrollTop = 0;
     } else if (kind === 'more') {
       document.body.classList.add(MORE);
     } else {

@@ -307,7 +307,7 @@ describe('телефон 390×844: мобильная раскладка', () =>
     await page.tap('#mobileBar [data-sheet="sheets"]');
     await settle(page);
     assert.equal(await has(page, 'sheet-props'), true);
-    assert.equal(await page.isVisible('#sheetsPdfBtn'), true, 'сразу видны листы');
+    assert.equal(await page.isVisible('#sheetsExportBtn'), true, 'экспорт виден внизу списка');
     assert.equal(await page.getAttribute('#mobileBar [data-sheet="sheets"]', 'aria-pressed'), 'true');
     const [sheet, nav] = await Promise.all([box(page, '#propsPanel'), box(page, '#mobileBar')]);
     assert.ok(sheet.y + sheet.height <= nav.y + 1, 'лист не закрывает навигацию');
