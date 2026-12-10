@@ -14,6 +14,28 @@ import { mutate, PROJECT_CHANGE_EVENT } from './store.js';
 const rotationId = 'projectBuildingRot';
 let renderedLevel;
 
+const projectUnits = () => state.project.settings.units === 'm' ? 'm' : 'mm';
+const lengthScale = () => projectUnits() === 'm' ? 1000 : 1;
+const lengthUnit = () => projectUnits() === 'm' ? 'м' : 'мм';
+const lengthUnitHtml = () => `<span class="project-length-unit">${lengthUnit()}</span>`;
+
+function lengthValue(mm, scale) {
+  const value = Math.round(mm);
+  return scale === 1 ? String(value) : (value / scale).toFixed(value % 10 === 0 ? 2 : 3);
+}
+
+function lengthAttributes(mm, scale, { step = 10, min, max } = {}) {
+  return `type="number" inputmode="${scale === 1 ? 'numeric' : 'decimal'}" step="${step / scale}"`
+    + (min === undefined ? '' : ` min="${min / scale}"`)
+    + (max === undefined ? '' : ` max="${max / scale}"`)
+    + ` value="${lengthValue(mm, scale)}"`;
+}
+
+function readLength(input, fallback) {
+  const value = input.valueAsNumber * lengthScale();
+  return Math.round(value || fallback);
+}
+
 function windowCountLabel(count) {
   const last = count % 10;
   const lastTwo = count % 100;
@@ -31,33 +53,35 @@ function tallWindowDimensions(level) {
 
 export function levelSettingsHtml(level) {
   const project = state.project;
+  const scale = lengthScale();
+  const unit = lengthUnitHtml();
   const { bottom, height, top } = tallWindowDimensions(level);
   const linked = (level.openings || []).filter((opening) => opening.kind === 'window' && opening.heightMode === 'level').length;
   return `<div class="prop-block">
     <label class="prop-field"><span>Название</span><input id="levelName" value="${escapeHtml(level.name)}"></label>
     <div class="prop-grid">
-      <label class="prop-field"><span>Отметка от ±0.000, м</span>
-        <input id="levelElev" type="number" step="0.05" value="${(level.elevation / 1000).toFixed(2)}"></label>
-      <label class="prop-field"><span>Высота этажа, м</span>
-        <input id="levelHeight" type="number" step="0.05" min="2" value="${(level.height / 1000).toFixed(2)}"></label>
+      <label class="prop-field"><span>Отметка от ±0.000, ${unit}</span>
+        <input id="levelElev" ${lengthAttributes(level.elevation, scale, { step: 50 })}></label>
+      <label class="prop-field"><span>Высота этажа, ${unit}</span>
+        <input id="levelHeight" ${lengthAttributes(level.height, scale, { step: 50, min: 2000 })}></label>
     </div>
     <label class="check-row"><input id="levelElevationsLinked" type="checkbox" ${project.settings.linkLevelElevations !== false ? 'checked' : ''}><span>Сдвигать верхние этажи при изменении отметки или высоты</span></label>
     <div class="prop-grid">
-      <label class="prop-field"><span>Чистая высота, м</span>
-        <input id="levelCeiling" value="${(roomCeiling({}, level) / 1000).toFixed(2)}" disabled></label>
-      <label class="prop-field"><span>Перекрытие, м</span>
-        <input id="slabThickness" type="number" step="0.05" min="0.12" max="0.6" value="${((level.slabThickness || 300) / 1000).toFixed(2)}"></label>
+      <label class="prop-field"><span>Чистая высота, ${unit}</span>
+        <input id="levelCeiling" value="${lengthValue(roomCeiling({}, level), scale)}" disabled></label>
+      <label class="prop-field"><span>Перекрытие, ${unit}</span>
+        <input id="slabThickness" ${lengthAttributes(level.slabThickness || 300, scale, { step: 50, min: 120, max: 600 })}></label>
     </div>
     <div class="prop-row"><strong>Окна в пол</strong></div>
     <label class="check-row"><input id="allLevelWindowGaps" type="checkbox" ${project.settings.linkTallWindowsAcrossLevels === true ? 'checked' : ''}>
       <span>Общие отступы для всех этажей</span></label>
     <div class="prop-grid">
-      <label class="prop-field"><span>Снизу, мм</span>
-        <input id="tallWindowBottomGap" type="number" inputmode="numeric" step="10" min="0" value="${Math.round(bottom)}"></label>
-      <label class="prop-field"><span>Сверху, мм</span>
-        <input id="tallWindowTopGap" type="number" inputmode="numeric" step="10" min="0" value="${Math.round(top)}"></label>
+      <label class="prop-field"><span>Снизу, ${unit}</span>
+        <input id="tallWindowBottomGap" ${lengthAttributes(bottom, scale, { min: 0 })}></label>
+      <label class="prop-field"><span>Сверху, ${unit}</span>
+        <input id="tallWindowTopGap" ${lengthAttributes(top, scale, { min: 0 })}></label>
     </div>
-    <div class="prop-row" id="tallWindowComputedHeight"><span>Общая высота</span><strong>${Math.round(height)} мм${linked ? ` · ${windowCountLabel(linked)}` : ''}</strong></div>
+    <div class="prop-row" id="tallWindowComputedHeight"><span>Общая высота</span><strong>${lengthValue(height, scale).replace('.', ',')} ${lengthUnit()}${linked ? ` · ${windowCountLabel(linked)}` : ''}</strong></div>
     ${project.levels.length > 1 ? '<button type="button" id="deleteLevel" class="danger">Удалить этаж</button>' : ''}
   </div>`;
 }
@@ -80,16 +104,16 @@ export function bindLevelSettings(panel, level, refresh) {
     }
   };
   field('levelElev').addEventListener('change', (event) => {
-    changeGeometry({ elevation: Math.round(Number(event.target.value) * 1000) });
+    changeGeometry({ elevation: readLength(event.target, 0) });
   });
   field('levelHeight').addEventListener('change', (event) => {
-    changeGeometry({ height: Math.max(2000, Math.round((Number(event.target.value) || 3) * 1000)) });
+    changeGeometry({ height: Math.max(2000, readLength(event.target, 3000)) });
   });
   field('levelElevationsLinked').addEventListener('change', (event) => {
     mutate(() => { state.project.settings.linkLevelElevations = event.target.checked; });
   });
   field('slabThickness').addEventListener('change', (event) => {
-    const next = Math.round((Number(event.target.value) || 0.3) * 1000);
+    const next = readLength(event.target, 300);
     mutate(() => { level.slabThickness = Math.min(600, Math.max(120, next)); });
   });
   const updateGaps = (values) => {
@@ -109,7 +133,7 @@ export function bindLevelSettings(panel, level, refresh) {
   });
   for (const [id, key] of [['tallWindowBottomGap', 'bottom'], ['tallWindowTopGap', 'top']]) {
     field(id).addEventListener('change', (event) => {
-      mutate(() => updateGaps({ [key]: Math.max(0, Math.round(Number(event.target.value) || 0)) }));
+      mutate(() => updateGaps({ [key]: Math.max(0, readLength(event.target, 0)) }));
     });
   }
   field('deleteLevel')?.addEventListener('click', () => deleteLevel(level.id));
@@ -118,6 +142,8 @@ export function bindLevelSettings(panel, level, refresh) {
 function renderProjectSettings() {
   const body = el('projectSettingsBody');
   const { project } = state;
+  const units = projectUnits();
+  const scale = lengthScale();
   const level = activeLevel(project);
   const hasSite = Boolean(project.site?.boundary?.length || project.site?.underlay);
   const showLevel = !isPhone();
@@ -126,18 +152,20 @@ function renderProjectSettings() {
   template.innerHTML = `
     <div class="prop-block">
       ${hasSite ? buildingRotationField(rotationId) : ''}
-      <label class="prop-field"><span>Размеры на плане</span>
-        <select id="unitsSel">
-          <option value="mm" ${project.settings.units !== 'm' ? 'selected' : ''}>в миллиметрах — 5000</option>
-          <option value="m" ${project.settings.units === 'm' ? 'selected' : ''}>в метрах — 5,00</option>
-        </select></label>
+      <div class="project-units-row">
+        <span id="projectUnitsLabel"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 8h20v8H2zM6 8v4m4-4v2m4-2v4m4-4v2"/></svg>Размеры на плане</span>
+        <div class="seg" id="unitsSel" role="radiogroup" aria-labelledby="projectUnitsLabel">
+          <label class="seg-opt"><input type="radio" name="projectUnits" value="m" ${units === 'm' ? 'checked' : ''}><span>м</span></label>
+          <label class="seg-opt"><input type="radio" name="projectUnits" value="mm" ${units === 'mm' ? 'checked' : ''}><span>мм</span></label>
+        </div>
+      </div>
     </div>
-    <h3>Стены по умолчанию, мм</h3>
+    <h3>Стены по умолчанию, ${lengthUnitHtml()}</h3>
     <div class="prop-block">
       <div class="prop-grid">
         ${[['exterior', 'defExterior', 'Наружные'], ['bearing', 'defBearing', 'Несущие'], ['partition', 'defPartition', 'Перегородки']].map(([key, id, label]) => `
           <label class="prop-field"><span>${label}</span>
-            <input id="${id}" data-wall-default="${key}" type="number" step="10" min="${WALL_T_MIN}" max="${WALL_T_MAX}" value="${wallClassThickness(project.settings, key)}"></label>`).join('')}
+            <input id="${id}" data-wall-default="${key}" ${lengthAttributes(wallClassThickness(project.settings, key), scale, { min: WALL_T_MIN, max: WALL_T_MAX })}></label>`).join('')}
       </div>
       <p class="empty-hint">Толщина наружных стен обновится сразу. Для перегородок новое значение действует при следующей стыковке.</p>
     </div>
@@ -147,9 +175,18 @@ function renderProjectSettings() {
     // Меняем значения без замены полей: правка по blur не отменяет следующий клик.
     const current = [...body.querySelectorAll('input, select')];
     template.content.querySelectorAll('input, select').forEach((field, i) => {
-      if (field.type === 'checkbox') current[i].checked = field.checked;
+      if (field.type === 'checkbox' || field.type === 'radio') current[i].checked = field.checked;
       else if (current[i].value !== field.value) current[i].value = field.value;
+      if (field.type === 'number') {
+        for (const attr of ['min', 'max', 'step', 'inputmode']) {
+          const value = field.getAttribute(attr);
+          if (value !== current[i].getAttribute(attr)) current[i].setAttribute(attr, value);
+        }
+      }
     });
+    for (const label of body.querySelectorAll('.project-length-unit')) {
+      label.textContent = lengthUnit();
+    }
     if (showLevel) {
       body.querySelector('#tallWindowComputedHeight strong').textContent =
         template.content.querySelector('#tallWindowComputedHeight strong').textContent;
@@ -165,11 +202,11 @@ function renderProjectSettings() {
   if (focusId) el(focusId)?.focus({ preventScroll: true });
   bindBuildingRotation(body, rotationId);
   body.querySelector('#unitsSel').addEventListener('change', (event) => {
-    mutate(() => { state.project.settings.units = event.target.value === 'm' ? 'm' : 'mm'; });
+    if (!mutate(() => { state.project.settings.units = event.target.value; })) renderProjectSettings();
   });
   for (const input of body.querySelectorAll('[data-wall-default]')) {
     input.addEventListener('change', () => {
-      mutate(() => { setWallDefaults(state.project, { [input.dataset.wallDefault]: input.value }); });
+      mutate(() => { setWallDefaults(state.project, { [input.dataset.wallDefault]: readLength(input) }); });
     });
   }
   if (showLevel) bindLevelSettings(body, level, renderProjectSettings);

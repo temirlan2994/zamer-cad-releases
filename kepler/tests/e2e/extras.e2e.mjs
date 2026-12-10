@@ -52,7 +52,7 @@ describe('шаблоны и удобства', () => {
     await app.page.keyboard.press('Escape');
     await app.page.keyboard.press('Escape'); // закрыть библиотеку
     await app.page.click('#projectSettingsBtn');
-    await app.page.selectOption('#unitsSel', 'm');
+    await app.page.locator('#unitsSel').getByText('м', { exact: true }).click();
     assert.equal(await app.page.evaluate(() => window.__kepler.state.project.settings.units), 'm');
     await app.page.click('#projectSettingsClose');
   });

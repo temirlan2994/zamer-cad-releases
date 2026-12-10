@@ -62,14 +62,16 @@ describe('телефон 390×844: мобильная раскладка', () =>
     const panel = page.getByRole('dialog', { name: 'Настройки проекта' });
     await panel.waitFor();
     assert.ok(inScreen(await panel.boundingBox()));
-    const units = page.locator('#unitsSel');
-    const previous = await units.inputValue();
-    await units.selectOption(previous === 'm' ? 'mm' : 'm');
+    const units = panel.locator('#unitsSel');
+    const selected = units.locator('input:checked');
+    const previous = await selected.inputValue();
+    const tapUnit = (unit) => units.getByText(unit === 'm' ? 'м' : 'мм', { exact: true }).tap();
+    await tapUnit(previous === 'm' ? 'mm' : 'm');
     await panel.getByRole('button', { name: 'Закрыть настройки проекта' }).tap();
     assert.equal(await panel.isVisible(), false);
     await gear.tap();
-    assert.notEqual(await units.inputValue(), previous);
-    await units.selectOption(previous);
+    assert.notEqual(await selected.inputValue(), previous);
+    await tapUnit(previous);
     await panel.getByRole('button', { name: 'Закрыть настройки проекта' }).tap();
   });
 
