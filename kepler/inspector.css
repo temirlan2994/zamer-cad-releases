@@ -52,10 +52,6 @@
 .props .props-body .add-row > :first-child { flex: 1 1 auto; }
 .props .props-body .add-row em { font-size: 12px; }
 
-@media (min-width: 801px) {
-  .props .props-tabs .issues-btn[aria-expanded="true"] { flex: 1.8 1 0; gap: 5px; }
-  .props .issues-btn[aria-expanded="true"] .issues-label { display: inline; font-size: 12px; }
-}
 @media (pointer: coarse), (max-width: 720px) {
   .props .desktop-selection-hint { display: none; }
   .props .prop-field :is(input, select, textarea) { font-size: 16px; }

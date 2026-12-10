@@ -1,5 +1,5 @@
-// Вкладка «⚠ Замечания» правой панели (на телефоне — кнопка «⚠ N» в углу
-// холста) и список замечаний: связность и
+// Кнопка «Замечания» в верхней полосе видов (на телефоне — в углу холста)
+// и список замечаний: связность и
 // двери, нормы, свет, проходы у мебели, перекрытия, стены и зазоры — всё
 // одним списком по группам (core/issues.js). Клик по замечанию — выбрать
 // объект, показать его на плане (этаж и режим «План» — при необходимости) и
@@ -83,30 +83,26 @@ export function setIssuesOpen(open) {
   else if (open) renderIssues();
 }
 
-// Компьютер: «⚠ Замечания» — третья вкладка правой панели, список — вместо
-// её содержимого. Телефон: кнопка и лист — на холсте (правая панель там —
-// выдвижная). Узлы переносятся целиком, обработчики остаются.
+// На компьютере список открывается в правой панели. На телефоне кнопка
+// и список находятся на холсте. При смене ширины переносим те же узлы.
 function placeIssues() {
   const btn = el('issuesBtn');
   const panel = el('issuesPanel');
   const props = el('propsPanel');
-  const tabs = props?.querySelector('.props-tabs');
+  const settings = document.querySelector('#workspaceViews .wv-view-settings');
   const wrap = document.querySelector('.canvas-wrap');
-  if (!btn || !panel || !tabs || !wrap) return;
+  if (!btn || !panel || !props || !settings || !wrap) return;
   if (narrow()) {
     if (btn.parentElement !== wrap) wrap.insertBefore(btn, wrap.children[1] || null);
     if (panel.parentElement !== wrap) btn.after(panel);
-    btn.removeAttribute('role');
-    btn.removeAttribute('aria-selected');
   } else {
-    if (btn.parentElement !== tabs) tabs.appendChild(btn);
+    if (btn.parentElement !== settings) settings.appendChild(btn);
     if (panel.parentElement !== props) props.appendChild(panel);
-    btn.setAttribute('role', 'tab');
   }
   syncPropsTabs();
 }
 
-// Открытые замечания — активная вкладка, «Свойства»/«ТЭП» гаснут.
+// Пока открыт список замечаний, подписи вкладок панели не подсвечены.
 function syncPropsTabs() {
   const open = isIssuesOpen() && !narrow();
   for (const b of document.querySelectorAll('#propsPanel [data-props-tab]')) {
@@ -114,9 +110,6 @@ function syncPropsTabs() {
     b.classList.toggle('active', on);
     b.setAttribute('aria-selected', String(on));
   }
-  const btn = el('issuesBtn');
-  if (btn?.closest('.props-tabs')) { btn.setAttribute('aria-selected', String(open)); if(state.workbench) btn.tabIndex=open?0:-1; }
-  else if(btn) { btn.removeAttribute('aria-selected'); btn.tabIndex=0; }
 }
 
 const entryById = (id) => (state.issues?.groups || []).flatMap((g) => g.items).find((it) => it.id === id) || null;
@@ -180,12 +173,8 @@ export function renderIssues() {
   btn.classList.toggle('ok', !issues.count && onCount === summary.length);
   const count = el('issuesCount');
   if (count) { count.textContent = String(issues.count); count.hidden = !issues.count; }
-  // Без title: подсказка — своя (.ptab-tip), сразу при наведении.
   const label = issues.count ? `Замечания: ${issues.count} — показать список` : `Замечания: нет (включено групп: ${onCount} из ${summary.length})`;
-  btn.removeAttribute('title');
   btn.setAttribute('aria-label', label);
-  const tip = el('ptabTip-issues');
-  if (tip) tip.innerHTML = '<b>Замечания</b>'; // только название (число — значком на кнопке)
   const chips = summary.map((g) => {
     const label = g.enabled ? `${g.short} ${g.count}` : `${g.short} выкл`;
     return `<button type="button" class="issue-chip${g.enabled && g.count ? ' has-warn' : ''}" data-issue-group="${g.id}" aria-pressed="${g.enabled}" title="${escapeHtml(g.title)} — ${g.enabled ? 'выключить' : 'включить'}">${escapeHtml(label)}</button>`;

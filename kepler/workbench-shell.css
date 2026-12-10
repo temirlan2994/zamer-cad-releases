@@ -30,6 +30,7 @@ body.workbench-enabled .view-navigation { display: flex; flex: none; min-height:
 .wb-view-label, #wbViewTitle { color: var(--muted); padding: 0 8px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.workbench-enabled #workspaceViews { min-height: 0; padding: 0; gap: 0; flex: none; }
 body.workbench-enabled #workspaceViews .wv-tabs, body.workbench-enabled #workspaceViews .wv-close { display: none; }
+body.workbench-enabled .wv-view-settings { margin: 0 0 0 6px; }
 body.workbench-enabled #workspaceViewPicker { min-height: 34px; font-size: 12px; }
 #workbenchPanel { grid-area: left; min-width: 0; min-height: 0; overflow: hidden; display: none; flex-direction: column; border-right: 1px solid var(--border); background: var(--surface); z-index: 52; }
 body.wb-left-open #workbenchPanel { display: flex; }

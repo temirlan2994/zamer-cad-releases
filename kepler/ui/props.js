@@ -117,8 +117,8 @@ let lastSelKey = null;
 let projectOpen = false; // секция «Проект» раскрыта
 let viewOpen = false; // секция «Вид: …» в «Участке»/«Ландшафте» раскрыта
 
-// Вкладки и тело — в разметке (index.html); третья вкладка «⚠ Замечания» —
-// ui/issues.js (пока открыта, «Свойства»/«ТЭП» не подсвечены).
+// Вкладки и тело — в разметке (index.html). Список замечаний (ui/issues.js)
+// временно занимает правую панель.
 function propsBody() {
   const root = refs.props;
   const tabs = root.querySelector(':scope > .props-tabs');
@@ -164,7 +164,7 @@ function propsBody() {
     const on = !issues && btn.dataset.propsTab === state.propsTab;
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-selected', String(on));
-    if (state.workbench) btn.tabIndex = on ? 0 : -1;
+    if (state.workbench) btn.tabIndex = btn.dataset.propsTab === state.propsTab ? 0 : -1;
   }
   return body;
 }

@@ -72,7 +72,7 @@ export function bindToolbar() {
   });
   bindToolstrip(); // остальные кнопки панели инструментов (ui/toolstrip.js)
   bindViewPanel(); // «Вид» на панели инструментов — поворот вида (ui/view-align.js)
-  bindIssues(); // «⚠ N» — замечания и нормы в левом верхнем углу холста (ui/issues.js)
+  bindIssues();
   el('zoomInBtn').addEventListener('click', () => zoomAt({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, 1.25));
   el('zoomOutBtn').addEventListener('click', () => zoomAt({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, 0.8));
   el('dimInputField').addEventListener('keydown', (e) => {
