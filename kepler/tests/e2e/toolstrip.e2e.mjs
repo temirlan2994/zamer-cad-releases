@@ -226,11 +226,12 @@ describe('свойства: вкладка «ТЭП и площади», уда�
   });
   after(async () => { await app?.close(); });
 
-  it('«Проект» — параметры без площадей, вариантов, клавиш и движка стен', async () => {
+  it('«Настройки проекта» — параметры без площадей, вариантов, клавиш и движка стен', async () => {
     const { page } = app;
     assert.equal(await page.isVisible('#propsTabMain'), true);
     assert.equal(await page.getAttribute('#propsTabMain', 'aria-selected'), 'true');
-    const text = await page.textContent('#propsBody');
+    await page.click('#projectSettingsBtn');
+    const text = await page.textContent('#projectSettingsPanel');
     assert.match(text, /Настройки проекта/i);
     for (const s of ['Помещений', 'Варианты', 'Сгенерировать', 'Управление', 'Движок стен', 'Состав', 'Площадь застройки']) {
       assert.ok(!text.includes(s), `нет «${s}»`);
@@ -240,6 +241,7 @@ describe('свойства: вкладка «ТЭП и площади», уда�
     }
     assert.ok(await page.$('#levelName'), 'этаж остаётся');
     assert.ok(await page.$('#unitsSel'), 'единицы остаются');
+    await page.click('#projectSettingsClose');
   });
 
   it('вкладка: подвкладки «ТЭП» (показатели дома) и «Экспликация»; строка выбирает помещение', async () => {

@@ -22,15 +22,15 @@ import { bindEnvelopeSettings, envelopeSettingsHtml } from './envelope-settings.
 
 // Поле «Поворот дома»: оси комнат относительно участка (°, по часовой).
 // Дом поворачивается на месте; по виду — «Развернуть оси дома по виду» (ui/view-align.js).
-export function buildingRotationField() {
+export function buildingRotationField(id = 'buildingRot') {
   const deg = state.project.building.rotation;
   const shown = Number((deg > 180 ? deg - 360 : deg).toFixed(2));
   return `<label class="prop-field"><span>Поворот дома, ° (оси комнат к участку)</span>
-        <input id="buildingRot" type="number" step="0.5" value="${shown}"></label>`;
+        <input id="${id}" type="number" step="0.5" value="${shown}"></label>`;
 }
 
-export function bindBuildingRotation(panel) {
-  panel.querySelector('#buildingRot')?.addEventListener('change', (e) => {
+export function bindBuildingRotation(panel, id = 'buildingRot') {
+  panel.querySelector(`#${id}`)?.addEventListener('change', (e) => {
     const warning = setBuildingRotation(Number(e.target.value) || 0);
     if (warning) toast(`⚠ ${warning}`, true);
   });

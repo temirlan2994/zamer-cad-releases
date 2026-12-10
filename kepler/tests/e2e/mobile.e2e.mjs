@@ -54,6 +54,25 @@ describe('телефон 390×844: мобильная раскладка', () =>
     assert.deepEqual(await offscreen(page), []);
   });
 
+  it('шестерёнка открывает настройки проекта на телефоне', async () => {
+    const { page } = app;
+    const gear = page.getByRole('button', { name: 'Настройки проекта' });
+    assert.ok(inScreen(await gear.boundingBox()));
+    await gear.tap();
+    const panel = page.getByRole('dialog', { name: 'Настройки проекта' });
+    await panel.waitFor();
+    assert.ok(inScreen(await panel.boundingBox()));
+    const units = page.locator('#unitsSel');
+    const previous = await units.inputValue();
+    await units.selectOption(previous === 'm' ? 'mm' : 'm');
+    await panel.getByRole('button', { name: 'Закрыть настройки проекта' }).tap();
+    assert.equal(await panel.isVisible(), false);
+    await gear.tap();
+    assert.notEqual(await units.inputValue(), previous);
+    await units.selectOption(previous);
+    await panel.getByRole('button', { name: 'Закрыть настройки проекта' }).tap();
+  });
+
   it('колонки инструментов нет: план во всю ширину, привязки сверху, «Вписать» — кнопкой на плане', async () => {
     const { page } = app;
     assert.equal(await page.isVisible('#toolStrip'), false, 'колонка скрыта');

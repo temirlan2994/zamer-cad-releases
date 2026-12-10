@@ -51,9 +51,10 @@ describe('шаблоны и удобства', () => {
   it('размеры в метрах', async () => {
     await app.page.keyboard.press('Escape');
     await app.page.keyboard.press('Escape'); // закрыть библиотеку
-    await app.page.click('#projectSummary'); // настройки проекта — свёрнутая секция «Проект»
+    await app.page.click('#projectSettingsBtn');
     await app.page.selectOption('#unitsSel', 'm');
     assert.equal(await app.page.evaluate(() => window.__kepler.state.project.settings.units), 'm');
+    await app.page.click('#projectSettingsClose');
   });
 
   it('отмена не подменяет загруженный шаблон пустым проектом', async () => {

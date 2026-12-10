@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { startApp, openSample, openRouteView } from './helpers.mjs';
 
 const TABS = [
-  { id: 'propsTabMain', label: 'Свойства', body: '#projectSection' },
+  { id: 'propsTabMain', label: 'Свойства', body: '#viewPropsTitle' },
   { id: 'propsTabViews', label: 'Виды', body: '#viewTree' },
   { id: 'propsTabSheets', label: 'Листы', body: '#sheetsList' },
   { id: 'propsTabTep', label: 'Площади', body: '#tepHouse' },

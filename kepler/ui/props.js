@@ -18,7 +18,7 @@ import { gridById, renderGridProps, renderGridToolOptions } from './grids.js';
 import { furnitureDef, isShaft, roomType, roomTypesByCategory } from '../core/catalog.js';
 import { itemTitle, itemsInRoom } from '../core/furnish.js';
 import {
-  activeLevel, roomById, roomCeiling, setLevelTallWindowOffsets,
+  activeLevel, roomById, roomCeiling,
 } from '../core/model.js';
 import { MIN_ROOM_SIZE, MIN_SHAFT_SIZE, roomNetAreaM2 } from '../core/rooms.js';
 import {
@@ -33,12 +33,10 @@ import { CORNER_PRESET, cornerWindowGeometry } from '../core/corner-windows.js';
 import { glazedOpeningMinWidth, isGlazedAssembly, resizeGlazedOpening } from '../core/glazed-openings.js';
 import { bindGlazedOpeningFields, glazedElevationMarkup, glazedOpeningFields } from './glazed-opening-props.js';
 import { wallZRange } from '../core/wall-z-range.js';
-import { changeLevelGeometry } from '../core/level-changes.js';
 import { fitOpeningOffset } from '../core/opening-spacing.js';
-import { setWallDefaults } from '../core/wall-thickness.js';
 import { canvas, escapeHtml, refs, toast } from './dom.js';
 import { findWall } from './hit.js';
-import { addRoomAbove, deleteLevel, switchLevel } from './levels.js';
+import { addRoomAbove, switchLevel } from './levels.js';
 import { closeSheets, isPhone, syncMobileBar } from './mobile.js';
 import { renderTepPanel } from './props-tep.js';
 import {
@@ -52,9 +50,8 @@ import {
   addFurniture, autoDockAfterGesture, changeManualWall, changeWallKind, changeWallThickness, commitPlacedRoom, eatOverlapsAfter, overlappingTopRooms,
   reconcileOpenings,
 } from './plan-actions.js';
-import {
-  bindBuildingRotation, buildingRotationField, renderSiteObjectProps, renderSiteSettings,
-} from './props-site.js';
+import { renderSiteObjectProps, renderSiteSettings } from './props-site.js';
+import { bindLevelSettings, levelSettingsHtml } from './project-settings.js';
 import { resizeVerdict } from './snap.js';
 import {
   STAIR_BUILDS, STAIR_ENVIRONMENTS, STAIR_MATERIALS, STAIR_RAILINGS, STAIR_SHAPES, applyStairPreset, stairAppearance, stairBuild, materializeStair, setStairParam, setStairRise, stairCalculation, stairParamKeys, stairParamValue, stairShape,
@@ -84,8 +81,8 @@ import {
 import { bindEnvelopeSettings, envelopeSettingsHtml } from './envelope-settings.js';
 
 // Вкладки над панелью (ряд значков), как в Revit: «Свойства» (выбранный
-// объект; ничего не выбрано — настройки активного вида или выбранного листа,
-// внизу — свёрнутая секция «Проект»), «Виды» (дерево видов,
+// объект; ничего не выбрано — настройки активного вида или выбранного листа),
+// «Виды» (дерево видов,
 // ui/props-views.js), «Листы» (список листов, ui/props-sheets.js), «ТЭП»
 // (экспликация и показатели, ui/props-tep.js). Выбор нового объекта
 // возвращает вкладку «Свойства».
@@ -114,7 +111,6 @@ function bindOpeningPurpose(panel, prefix) {
 
 const PROPS_TABS = ['props', 'views', 'sheets', 'tep'];
 let lastSelKey = null;
-let projectOpen = false; // секция «Проект» раскрыта
 let viewOpen = false; // секция «Вид: …» в «Участке»/«Ландшафте» раскрыта
 
 // Вкладки и тело панели — в разметке (index.html).
@@ -251,19 +247,6 @@ function withViewSection(panel, renderMode) {
   bindViewSettings(panel.querySelector('#viewSection'), renderProps);
 }
 
-// Чистая высота по умолчанию: высота этажа минус перекрытие (core/norms.js).
-function defaultCeiling() {
-  const level = activeLevel(state.project);
-  return roomCeiling({}, level);
-}
-
-function windowCountLabel(count) {
-  const n10 = count % 10; const n100 = count % 100;
-  const word = n10 === 1 && n100 !== 11 ? 'окно'
-    : n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? 'окна' : 'окон';
-  return `${count} ${word}`;
-}
-
 function renderElevationProps(panel) {
   panel.innerHTML = `
     <h2 id="viewPropsTitle">Вид: ${escapeHtml(activeViewTitle())}</h2>
@@ -275,139 +258,22 @@ function renderElevationProps(panel) {
 function renderProjectProps(panel) {
   const analytical = floorAnalyticalViewById(state.project, state.analyticalView?.id);
   if (analytical) { renderAnalyticalProps(panel, analytical); return; }
-  const site = state.project.site;
-  const hasSite = Boolean(site?.boundary?.length || site?.underlay);
-  const level = activeLevel(state.project);
-  const multi = state.project.levels.length > 1;
-  // Ничего не выбрано: подсказка, а настройки проекта — свёрнутой секцией
-  // «Проект» внизу (раскрыта ли — помнится, пока открыта вкладка).
-  const prev = panel.querySelector('#projectSection');
-  if (prev) projectOpen = prev.open; // событие toggle приходит позже — читаем сразу
   const phone = isPhone();
+  const level = activeLevel(state.project);
   const levelSection = panel.querySelector('#levelSection');
   const keepLevelOpen = levelSection?.open && levelSection.dataset.level === level.id;
   const focusLevelSummary = keepLevelOpen && document.activeElement?.id === 'levelSummary';
-  const linkedWindowProbe = { kind: 'window', heightMode: 'level' };
-  const tallWindowBottom = openingSill(linkedWindowProbe, level);
-  const tallWindowHeight = openingHeight(linkedWindowProbe, level);
-  const tallWindowTop = Math.max(0, level.height - tallWindowBottom - tallWindowHeight);
-  const linkedWindowCount = (level.openings || []).filter((opening) => (
-    opening.kind === 'window' && opening.heightMode === 'level'
-  )).length;
-  const levelFields = `
-    <div class="prop-block">
-      <label class="prop-field"><span>Название</span><input id="levelName" value="${escapeHtml(level.name)}"></label>
-      <div class="prop-grid">
-        <label class="prop-field"><span>Отметка от ±0.000, м</span>
-          <input id="levelElev" type="number" step="0.05" value="${(level.elevation / 1000).toFixed(2)}"></label>
-        <label class="prop-field"><span>Высота этажа, м</span>
-          <input id="levelHeight" type="number" step="0.05" min="2" value="${(level.height / 1000).toFixed(2)}"></label>
-      </div>
-      <label class="check-row"><input id="levelElevationsLinked" type="checkbox" ${state.project.settings.linkLevelElevations !== false ? 'checked' : ''}><span>Сдвигать верхние этажи при изменении отметки или высоты</span></label>
-      <div class="prop-grid">
-        <label class="prop-field"><span>Чистая высота, м</span>
-          <input value="${(defaultCeiling() / 1000).toFixed(2)}" disabled></label>
-        <label class="prop-field"><span>Перекрытие, м</span>
-          <input id="slabThickness" type="number" step="0.05" min="0.12" max="0.6" value="${((level.slabThickness || 300) / 1000).toFixed(2)}"></label>
-      </div>
-      <div class="prop-row"><strong>Окна в пол</strong></div>
-      <label class="check-row"><input id="allLevelWindowGaps" type="checkbox" ${state.project.settings.linkTallWindowsAcrossLevels === true ? 'checked' : ''}>
-        <span>Общие отступы для всех этажей</span></label>
-      <div class="prop-grid">
-        <label class="prop-field"><span>Снизу, мм</span>
-          <input id="tallWindowBottomGap" type="number" inputmode="numeric" step="10" min="0" value="${Math.round(tallWindowBottom)}"></label>
-        <label class="prop-field"><span>Сверху, мм</span>
-          <input id="tallWindowTopGap" type="number" inputmode="numeric" step="10" min="0" value="${Math.round(tallWindowTop)}"></label>
-      </div>
-      <div class="prop-row" id="tallWindowComputedHeight"><span>Общая высота</span><strong>${Math.round(tallWindowHeight)} мм${linkedWindowCount ? ` · ${windowCountLabel(linkedWindowCount)}` : ''}</strong></div>
-      ${multi ? '<button id="deleteLevel" class="danger">Удалить этаж</button>' : ''}
-    </div>`;
   panel.innerHTML = `
     <h2 id="viewPropsTitle">Вид: ${escapeHtml(activeViewTitle())}</h2>
     ${envelopeSettingsHtml()}
     ${viewSettingsHtml()}
     ${phone ? `<details class="vs-sec" id="levelSection" data-level="${escapeHtml(level.id)}"${keepLevelOpen ? ' open' : ''}>
-      <summary id="levelSummary">Параметры этажа</summary>${levelFields}
-    </details>` : ''}
-    <details class="project-section" id="projectSection"${projectOpen ? ' open' : ''}>
-    <summary id="projectSummary">Настройки проекта</summary>
-    <div class="prop-block">
-      ${hasSite ? buildingRotationField() : ''}
-      <label class="prop-field"><span>Размеры на плане</span>
-        <select id="unitsSel">
-          <option value="mm" ${state.project.settings.units !== 'm' ? 'selected' : ''}>в миллиметрах — 5000</option>
-          <option value="m" ${state.project.settings.units === 'm' ? 'selected' : ''}>в метрах — 5,00</option>
-        </select></label>
-    </div>
-    <h3>Стены по умолчанию, мм</h3>
-    <div class="prop-block">
-      <div class="prop-grid">
-        <label class="prop-field"><span>Наружные</span>
-          <input id="defExterior" data-wall-default="exterior" type="number" step="10" min="${WALL_T_MIN}" max="${WALL_T_MAX}" value="${wallClassThickness(state.project.settings, 'exterior')}"></label>
-        <label class="prop-field"><span>Несущие</span>
-          <input id="defBearing" data-wall-default="bearing" type="number" step="10" min="${WALL_T_MIN}" max="${WALL_T_MAX}" value="${wallClassThickness(state.project.settings, 'bearing')}"></label>
-        <label class="prop-field"><span>Перегородки</span>
-          <input id="defPartition" data-wall-default="partition" type="number" step="10" min="${WALL_T_MIN}" max="${WALL_T_MAX}" value="${wallClassThickness(state.project.settings, 'partition')}"></label>
-      </div>
-      <p class="empty-hint">Толщина наружных стен обновится сразу. Для перегородок новое значение действует при следующей стыковке.</p>
-    </div>
-    ${phone ? '' : `<h3>Этаж</h3>${levelFields}`}
-    </details>`;
+      <summary id="levelSummary">Параметры этажа</summary>${levelSettingsHtml(level)}
+    </details>` : ''}`;
   if (focusLevelSummary) panel.querySelector('#levelSummary')?.focus({ preventScroll: true });
-  panel.querySelector('#projectSection').addEventListener('toggle', (e) => { projectOpen = e.target.open; });
   bindViewSettings(panel, renderProps);
   bindEnvelopeSettings(panel);
-  bindBuildingRotation(panel);
-  panel.querySelector('#unitsSel').addEventListener('change', (e) => {
-    mutate(() => { state.project.settings.units = e.target.value === 'm' ? 'm' : 'mm'; });
-  });
-  panel.querySelectorAll('[data-wall-default]').forEach((input) => {
-    input.addEventListener('change', (e) => {
-      mutate(() => { setWallDefaults(state.project, { [input.dataset.wallDefault]: e.target.value }); });
-    });
-  });
-  panel.querySelector('#levelName').addEventListener('change', (e) => {
-    const name = e.target.value.trim();
-    if (name) mutate(() => { level.name = name; });
-  });
-  panel.querySelector('#levelElev').addEventListener('change', (e) => {
-    try {
-      let result; mutate(() => { result = changeLevelGeometry(state.project, level.id, { elevation: Math.round(Number(e.target.value)*1000) }); });
-      if (result?.detached.length) toast(`Фасадные элементы, потерявшие опору: ${result.detached.length}. Они удалены; Ctrl+Z вернёт прежнее состояние.`, true);
-    }
-    catch (error) { toast(error.message, true); renderProps(); }
-  });
-  panel.querySelector('#levelHeight').addEventListener('change', (e) => {
-    try {
-      let result; mutate(() => { result = changeLevelGeometry(state.project, level.id, { height: Math.max(2000, Math.round((Number(e.target.value) || 3)*1000)) }); });
-      if (result?.detached.length) toast(`Фасадные элементы, потерявшие опору: ${result.detached.length}. Они удалены; Ctrl+Z вернёт прежнее состояние.`, true);
-    } catch (error) { toast(error.message, true); renderProps(); }
-  });
-  panel.querySelector('#levelElevationsLinked').addEventListener('change', (e) => {
-    mutate(() => { state.project.settings.linkLevelElevations = e.target.checked; });
-  });
-  panel.querySelector('#slabThickness').addEventListener('change', (e) => {
-    const next = Math.round((Number(e.target.value) || 0.3) * 1000);
-    mutate(() => { level.slabThickness = Math.min(600, Math.max(120, next)); });
-  });
-  const updateGaps = (values) => {
-    const gaps = setLevelTallWindowOffsets(level, values);
-    if (state.project.settings.linkTallWindowsAcrossLevels === true) {
-      for (const floor of state.project.levels) setLevelTallWindowOffsets(floor, gaps);
-    }
-  };
-  panel.querySelector('#allLevelWindowGaps').addEventListener('change', (e) => {
-    mutate(() => {
-      state.project.settings.linkTallWindowsAcrossLevels = e.target.checked;
-      if (e.target.checked) updateGaps({ top: tallWindowTop, bottom: tallWindowBottom });
-    });
-  });
-  for (const [id, key] of [['tallWindowBottomGap', 'bottom'], ['tallWindowTopGap', 'top']]) {
-    panel.querySelector(`#${id}`).addEventListener('change', (e) => {
-      mutate(() => updateGaps({ [key]: Math.max(0, Math.round(Number(e.target.value) || 0)) }));
-    });
-  }
-  panel.querySelector('#deleteLevel')?.addEventListener('click', () => deleteLevel(level.id));
+  if (phone) bindLevelSettings(panel, level, renderProps);
 }
 
 // Тип помещения — список по категориям (optgroup). Шахта — вертикальный

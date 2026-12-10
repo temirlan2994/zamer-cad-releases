@@ -20,9 +20,9 @@ describe('повёрнутый дом', () => {
   after(async () => { await app?.close(); });
 
   it('поле «Поворот дома» поворачивает дом на месте, «План» остаётся прямым', async () => {
-    await app.page.click('#projectSummary'); // секция «Проект»
-    await app.page.fill('#buildingRot', '30');
-    await app.page.locator('#buildingRot').blur();
+    await app.page.click('#projectSettingsBtn');
+    await app.page.fill('#projectBuildingRot', '30');
+    await app.page.click('#projectSettingsClose');
     const s = await app.page.evaluate(() => ({
       rot: window.__kepler.state.project.building.rotation,
       view: (window.__kepler.state.view.rotation * 180) / Math.PI,

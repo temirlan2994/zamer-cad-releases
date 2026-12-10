@@ -257,19 +257,27 @@ describe('раскладка: колонка инструментов, библ�
     assert.equal(await page.$eval('#toolOptionsBody', (n) => n.childElementCount), 0);
   });
 
-  it('правая панель: «Свойства», «Виды», «Листы», «Площади»; проект — свёрнутой секцией', async () => {
+  it('настройки проекта открываются из шапки поверх текущего вида', async () => {
     const { page } = app;
     const tabs = await page.$$eval('#propsPanel .props-tabs > button', (ns) => ns.map((n) => n.id));
     assert.deepEqual(tabs, ['propsTabMain', 'propsTabViews', 'propsTabSheets', 'propsTabTep']);
     assert.equal(await page.$('#propsPanel .library, #propsPanel #roomCards'), null, 'библиотеки в правой панели нет');
-    assert.equal(await page.$eval('#projectSection', (n) => n.open), false, '«Проект» свёрнут');
-    assert.equal(await page.isVisible('#levelName'), false);
-    await page.click('#projectSummary');
+    assert.equal(await page.locator('#propsPanel #unitsSel').count(), 0);
+    const trigger = page.locator('.topbar #projectSettingsBtn');
+    const settings = page.getByRole('dialog', { name: 'Настройки проекта' });
+    const [help, gear] = await Promise.all([page.locator('#helpBtn').boundingBox(), trigger.boundingBox()]);
+    assert.ok(gear.x >= help.x + help.width, 'шестерёнка сразу после справки');
+    assert.equal(await settings.isVisible(), false);
+    await trigger.press('Enter');
+    assert.equal(await settings.isVisible(), true);
     assert.equal(await page.isVisible('#levelName'), true);
     assert.equal(await page.isVisible('#unitsSel'), true);
-    // Перерисовка панели не сворачивает секцию.
+    // Перерисовка свойств не закрывает настройки проекта.
     await page.evaluate(() => window.__kepler.select(null));
-    assert.equal(await page.$eval('#projectSection', (n) => n.open), true);
+    assert.equal(await settings.isVisible(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await settings.isVisible(), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'projectSettingsBtn');
     await page.click('#issuesBtn');
     assert.equal(await page.locator('#workspaceViews #issuesPanel:popover-open').isVisible(), true);
     assert.equal(await page.isVisible('#propsBody'), true);
@@ -281,6 +289,10 @@ describe('раскладка: колонка инструментов, библ�
     const id = await page.evaluate(() => window.__kepler.state.project.rooms[0].id);
     await page.evaluate((rid) => window.__kepler.selectRoom(rid), id);
     assert.equal(await page.isVisible('#roomName'), true, 'свойства выбранной комнаты');
+    await trigger.click();
+    assert.equal(await settings.isVisible(), true);
+    assert.equal(await page.isVisible('#roomName'), true);
+    await settings.getByRole('button', { name: 'Закрыть настройки проекта' }).click();
     assert.deepEqual(app.errors, []);
   });
 });

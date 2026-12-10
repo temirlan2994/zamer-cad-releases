@@ -47,6 +47,7 @@ import {
 } from './ui/storage-scope.js';
 import { shouldUseRemoteProject } from './ui/startup-cloud.js';
 import { syncProjectNameUi } from './ui/project-name.js';
+import { bindProjectSettings } from './ui/project-settings.js';
 import { bindPwa } from './ui/pwa.js';
 import { bindProjectRoute, renderProjectRoute } from './ui/project-route.js';
 import { bindConceptWorkspace } from './ui/concept-workspace.js';
@@ -58,6 +59,7 @@ import { bindWorkbench } from './ui/workbench.js';
 (async function boot() {
   bindCanvasInput();
   bindToolbar();
+  bindProjectSettings(renderProps);
   bindSelectionToolbar();
   bindSplitInput();
   bindMobile();

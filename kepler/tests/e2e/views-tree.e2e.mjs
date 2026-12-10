@@ -101,7 +101,7 @@ describe('дерево видов, свойства вида, листы, ТЭП
     assert.equal(await page.getByRole('radiogroup',{name:'Размеры'}).isVisible(),true);
     assert.equal(await page.getByRole('radiogroup',{name:'Тень',exact:true}).isVisible(),true);
     await page.click('#viewAppearanceToggle');
-    assert.equal(await page.$eval('#projectSection', (n) => n.open), false, '«Проект» — свёрнут внизу');
+    assert.equal(await page.isVisible('#projectSettingsPanel'), false, 'настройки проекта открываются отдельно');
     const id = await page.evaluate(() => window.__kepler.state.project.rooms[0].id);
     await page.evaluate((rid) => window.__kepler.selectRoom(rid), id);
     assert.equal(await page.isVisible('#roomName'), true);
