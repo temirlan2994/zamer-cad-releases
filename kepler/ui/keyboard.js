@@ -163,7 +163,7 @@ export function bindKeyboard() {
     }
     const tag = event.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    // Координационные оси: G — инструмент, Tab — направление, стрелки — сдвиг (ui/grids.js).
+    // Координационные оси: G — инструмент, R — направление, стрелки — сдвиг (ui/grids.js).
     if (!planCovered() && handleGridKey(event)) { event.preventDefault(); return; }
     // K — инструмент «Крыша» (ui/roofs.js).
     if (!planCovered() && event.code === 'KeyK' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&

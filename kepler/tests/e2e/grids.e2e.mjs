@@ -1,5 +1,5 @@
 // e2e: координационные оси реальной мышью — инструмент «Ось» (кнопка, G,
-// Tab), клики ставят оси 1, 2 и А, ось видна на плане (флаг и пиксели),
+// R), клики ставят оси 1, 2 и А, ось видна на плане (флаг и пиксели),
 // выбор кликом по кружку, перетаскивание линии и кружка, «Свойства» оси,
 // Delete и Ctrl+Z, «Оси по стенам», магнит комнаты к оси при переносе,
 // сохранение и загрузка, настройка «Показывать оси», оси на листе плана;
@@ -63,7 +63,7 @@ describe('Координационные оси на плане', () => {
     const { page } = app;
     assert.ok(await page.isVisible('#docsGroupBtn'));
     await openToolFamily(page, 'gridToolBtn');
-    assert.match(await page.textContent('#tbTip-grid'), /Ось.*Tab.*Esc/s);
+    assert.match(await page.textContent('#tbTip-grid'), /Ось.*R — сменить.*Esc/s);
     await page.keyboard.press('KeyG');
     assert.equal(await page.evaluate(() => window.__kepler.state.tool?.kind), 'grid');
     assert.ok(await page.$eval('#gridToolBtn', (b) => b.classList.contains('active')));
@@ -72,9 +72,13 @@ describe('Координационные оси на плане', () => {
     await clickToolbarTool(page, 'gridToolBtn');
     assert.equal(await page.evaluate(() => window.__kepler.state.tool?.kind), 'grid');
     assert.ok(await page.isVisible('#toGridKind'));
+    await page.keyboard.press('KeyR');
+    assert.equal(await page.inputValue('#toGridKind'), 'y');
+    await page.keyboard.press('KeyR');
+    assert.equal(await page.inputValue('#toGridKind'), 'x');
   });
 
-  it('клики ставят оси 1 и 2 (вертикальные), Tab — горизонтальная А; ось видна', async () => {
+  it('клики ставят оси 1 и 2, R переключает на горизонтальную А, Tab не поворачивает', async () => {
     const { page } = app;
     await page.selectOption('#toGridKind', 'x');
     const a = await toClient(page, 13000, 3000);
@@ -84,6 +88,7 @@ describe('Координационные оси на плане', () => {
     const b = await toClient(page, 16000, 3000);
     await page.mouse.move(b.x, b.y, { steps: 5 });
     await page.mouse.click(b.x, b.y);
+    await page.keyboard.press('KeyR');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => window.__kepler.state.tool.gkind), 'y');
     const c = await toClient(page, 5000, 10500);
