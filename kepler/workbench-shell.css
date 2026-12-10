@@ -71,8 +71,6 @@ body.workbench-enabled.wb-inspector-open #propsPanel { display: flex; flex-direc
 body.workbench-enabled .props .ptab, body.workbench-enabled .props .ptab.active { flex: 1 1 0; min-height: 40px; }
 body.workbench-enabled .props-tabs .ptab-label { display: none; }
 body.workbench-enabled .props-tabs .ptab-tip { display: none; }
-body.workbench-enabled .props > .issues-panel { margin: 0; padding: 8px 12px; overflow-y: auto; min-height: 0; }
-.issues-coverage { font-size: 12px; color: var(--muted); margin: 8px 0; }
 body.workbench-enabled .level-dock { display: none; }
 body.workbench-enabled .canvas-wrap:has(.selection-toolbar:not([hidden])) .issues-btn { top: 8px; }
 #workbenchStatus { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 26px; gap: 12px; padding: 3px 12px; border-top: 1px solid var(--border); color: var(--muted); background: var(--surface); font-size: 11px; }

@@ -133,7 +133,7 @@ test('new workbench: budget drafts survive tabs, analysis, closing, reload and s
   } finally { await app.close(); }
 });
 
-test('new workbench: opening/closing view chooser preserves issues; changing mode clears stale actions', async () => {
+test('new workbench: opening view chooser dismisses issues; changing mode clears stale actions', async () => {
   const app = await startApp({ width:1440,height:1000,workbench:true });const {page}=app;
   try {
     await openSample(page); await space(page,'checks');
@@ -141,7 +141,7 @@ test('new workbench: opening/closing view chooser preserves issues; changing mod
     assert.match(await page.locator('.issues-coverage').innerText(),/из 7/);
     await page.click('#workspaceViewPicker');
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('#issuesPanel').isVisible(),true);
+    assert.equal(await page.locator('#issuesPanel').isVisible(),false);
     await space(page,'house');
     await page.evaluate(() => window.__kepler.selectRoom(window.__kepler.state.project.rooms[0].id));
     assert.equal(await page.locator('#selectionToolbar').isVisible(),true);

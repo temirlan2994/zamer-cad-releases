@@ -271,9 +271,9 @@ describe('раскладка: колонка инструментов, библ�
     await page.evaluate(() => window.__kepler.select(null));
     assert.equal(await page.$eval('#projectSection', (n) => n.open), true);
     await page.click('#issuesBtn');
-    assert.equal(await page.$eval('#issuesPanel', (n) => Boolean(n.closest('#propsPanel')) && !n.hidden), true, 'замечания — в правой панели');
-    assert.equal(await page.isVisible('#propsBody'), false);
-    assert.equal(await page.getAttribute('#propsTabMain', 'aria-selected'), 'false');
+    assert.equal(await page.locator('#workspaceViews #issuesPanel:popover-open').isVisible(), true);
+    assert.equal(await page.isVisible('#propsBody'), true);
+    assert.equal(await page.getAttribute('#propsTabMain', 'aria-selected'), 'true');
     await page.click('#propsTabMain');
     assert.equal(await page.isHidden('#issuesPanel'), true);
     assert.equal(await page.isVisible('#propsBody'), true);

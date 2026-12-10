@@ -67,7 +67,7 @@ export function setWorkbenchWorkspace(id, { keepTask = false } = {}) {
     if (id === 'house' && !is3dOpen()) openView(`plan:${state.project.activeLevel}`);
     if (id === 'site' && !is3dOpen() && !['site', 'landscape'].includes(state.modeName)) openView('site');
     if (id === 'project') openConceptWorkspace('overview');
-    if (id === 'checks') { wb.inspectorOpen = true; if (innerWidth < 1100) wb.leftOpen = false; setIssuesOpen(true); }
+    if (id === 'checks') setIssuesOpen(true);
     if (id === 'deliverables') {
       wb.documentBrowser = true;
       wb.inspectorOpen = true;
@@ -174,8 +174,7 @@ async function executeCommand(id) {
       break;
     case 'props': wb.documentBrowser = command.workspace === 'deliverables'; showInspector(command.target); break;
     case 'issues':
-      if (el('issuesPanel').hidden) click('issuesBtn');
-      wb.inspectorOpen = true;
+      setIssuesOpen(true);
       break;
     case 'facade':
       openView('3d');
@@ -393,12 +392,6 @@ export function bindWorkbench() {
   const viewbar = document.createElement('div'); viewbar.id = 'workbenchViewBar';
   viewbar.innerHTML = '<button type="button" id="wbToolsToggle" aria-controls="workbenchPanel" aria-expanded="true">☰ Инструменты</button><span class="wb-view-label">Вид</span><button type="button" id="wbPlanView" aria-pressed="true">План</button><button type="button" id="wbModelView" aria-pressed="false">3D</button><label class="sr-only" for="wbLevelSelect">Этаж представления</label><select id="wbLevelSelect"></select><span id="wbViewTitle"></span><button type="button" id="wbInspectorToggle" aria-controls="propsPanel" aria-expanded="true">Свойства</button>';
   document.querySelector('.view-navigation').prepend(viewbar);
-  el('issuesBtn').addEventListener('click', () => {
-    if (isPhone() || el('issuesPanel').hidden) return;
-    wb.inspectorOpen = true;
-    if (innerWidth < 1100) wb.leftOpen = false;
-    sync();
-  });
   el('wbPlanView').addEventListener('click', () => { closeTasks(); closeAnalyticalView({ restoreFocus: false }); openView(wb.workspace === 'site' ? (state.modeName === 'landscape' ? 'landscape' : 'site') : `plan:${state.project.activeLevel}`); });
   el('wbModelView').addEventListener('click', () => { closeTasks(); openView('3d'); });
   el('wbLevelSelect').addEventListener('change', (event) => {

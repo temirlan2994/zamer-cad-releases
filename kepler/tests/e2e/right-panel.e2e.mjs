@@ -105,12 +105,33 @@ describe('правая панель, компьютер 1280', () => {
     await button.focus();
     await page.keyboard.press('Enter');
     assert.equal(await button.getAttribute('aria-expanded'), 'true');
-    assert.equal(await inspector.locator('#issuesPanel').isVisible(), true);
-    assert.equal(await inspector.locator('#propsBody').isVisible(), false);
+    const popup = page.locator('#workspaceViews #issuesPanel');
+    const [triggerBox, popupBox] = await Promise.all([button.boundingBox(), popup.boundingBox()]);
+    assert.equal(Math.round(popupBox.x + popupBox.width), Math.round(triggerBox.x + triggerBox.width));
+    assert.equal(popupBox.y, triggerBox.y + triggerBox.height + 6);
+    assert.equal(await inspector.locator('#propsBody').isVisible(), true);
+    assert.equal(await page.getAttribute('#propsTabTep', 'aria-selected'), 'true');
     await page.keyboard.press('Escape');
     assert.equal(await button.getAttribute('aria-expanded'), 'false');
-    assert.equal(await inspector.locator('#issuesPanel').isVisible(), false);
-    assert.equal(await page.getAttribute('#propsTabTep', 'aria-selected'), 'true');
+    assert.equal(await popup.isVisible(), false);
+
+    await button.click();
+    await button.click();
+    assert.equal(await popup.isVisible(), false);
+    await button.click();
+    await popup.locator('[data-issues-close]').click();
+    assert.equal(await popup.isVisible(), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'issuesBtn');
+
+    const displayMenu = page.locator('#viewAppearanceMenu');
+    await page.click('#viewAppearanceToggle');
+    await button.click();
+    assert.equal(await displayMenu.isVisible(), false);
+    assert.equal(await popup.isVisible(), true);
+    await page.click('#viewAppearanceToggle');
+    assert.equal(await displayMenu.isVisible(), true);
+    assert.equal(await popup.isVisible(), false);
+    await page.keyboard.press('Escape');
   });
 
   it('«Свойства» вида: кнопка поворота открывает настройки вида', async () => {

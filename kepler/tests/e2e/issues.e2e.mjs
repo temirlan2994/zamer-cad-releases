@@ -66,6 +66,22 @@ describe('замечания: кнопка «⚠» и панель', () => {
     assert.equal(await app.page.$$eval('#issuesPanel .issue.warn', (ns) => ns.length) >= s.count, true);
   });
 
+  it('длинный список прокручивается внутри шторки', async () => {
+    const { page } = app;
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ ...viewport, height: 360 });
+    try {
+      const list = page.locator('#issuesPanel .issues-body');
+      assert.equal(await list.evaluate((node) => node.scrollHeight > node.clientHeight), true);
+      await list.hover();
+      await page.mouse.wheel(0, 120);
+      await page.waitForFunction(() => document.querySelector('#issuesPanel .issues-body').scrollTop > 0);
+      assert.equal(await page.locator('#issuesPanel .issues-head').isVisible(), true);
+    } finally {
+      await page.setViewportSize(viewport);
+    }
+  });
+
   it('клик по замечанию выбирает объект, показывает его на холсте и подсвечивает', async () => {
     const entry = await firstTarget(app.page);
     assert.ok(entry, 'есть замечание с комнатой или предметом');
@@ -75,22 +91,21 @@ describe('замечания: кнопка «⚠» и панель', () => {
     assert.equal(got.sel?.type, entry.target.type);
     assert.equal(got.sel?.id, entry.target.id);
     assert.ok(got.flash?.rects?.length, 'подсветка места');
-    // Центр объекта — на видимой части холста (панель замечаний — вкладка правой панели, холст не закрывает).
+    // Центр объекта остаётся на видимой части холста слева от шторки.
     const pos = await app.page.evaluate((f) => {
       const c = document.getElementById('canvas').getBoundingClientRect();
       const p = document.getElementById('issuesPanel').getBoundingClientRect();
       const s = window.__kepler.planToScreen(f.x + f.w / 2, f.y + f.h / 2);
-      return { x: s.x + c.left, y: s.y + c.top, c: { l: c.left, r: c.right, t: c.top, b: c.bottom }, panelRight: p.right };
+      return { x: s.x + c.left, y: s.y + c.top, c: { l: c.left, t: c.top, b: c.bottom }, panelLeft: p.left };
     }, entry.focus);
-    assert.ok(pos.panelRight > pos.c.r, 'панель — справа от холста');
-    assert.ok(pos.x > pos.c.l && pos.x < pos.c.r, `x ${pos.x} вне ${pos.panelRight}…${pos.c.r}`);
+    assert.ok(pos.x > pos.c.l && pos.x < pos.panelLeft, `x ${pos.x} вне ${pos.c.l}…${pos.panelLeft}`);
     assert.ok(pos.y > pos.c.t && pos.y < pos.c.b, `y ${pos.y}`);
     assert.equal(await app.page.isVisible('#issuesPanel'), true);
     assert.match(await app.page.getAttribute(`#issuesPanel [data-issue-id="${entry.id}"]`, 'class'), /selected/);
     assert.equal(await app.page.evaluate(() => window.__kepler.state.modeName), 'plan');
   });
 
-  it('список обновляется при правке; клик вне сохраняет журнал, Esc закрывает', async () => {
+  it('список обновляется при правке; клик вне и Esc закрывают шторку', async () => {
     const entry = await firstTarget(app.page);
     if (entry.target.type === 'room') await app.page.evaluate((id) => window.__kepler.selectRoom(id), entry.target.id);
     const before = await issuesState(app.page);
@@ -103,7 +118,9 @@ describe('замечания: кнопка «⚠» и панель', () => {
     assert.equal(await app.page.isVisible('#issuesCount'), after.count > 0);
     assert.equal(await app.page.isVisible('#issuesPanel'), true, 'правка не закрывает панель');
     await app.page.keyboard.press('Control+z');
-    await app.page.click('.brand'); // закреплённый журнал остаётся открытым
+    await app.page.click('.brand');
+    assert.equal(await app.page.isVisible('#issuesPanel'), false);
+    await app.page.click('#issuesBtn');
     assert.equal(await app.page.isVisible('#issuesPanel'), true);
     await app.page.keyboard.press('Escape');
     assert.equal(await app.page.isVisible('#issuesPanel'), false);
