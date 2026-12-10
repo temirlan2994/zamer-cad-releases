@@ -10,6 +10,7 @@ import { openHomeMission, openAnalyticalView, closeAnalyticalView } from './proj
 import { activateSiteTool } from './toolstrip.js';
 import { activeViewTitle, openView } from './props-views.js';
 import { renderProps } from './props.js';
+import { openProjectSettings } from './project-settings.js';
 import { renderSelectionToolbar } from './selection-toolbar.js';
 import { cancelTool, selectObject } from './tools.js';
 import { setEditorMode } from './modes.js';
@@ -165,10 +166,14 @@ async function executeCommand(id) {
       break;
     case 'inspect':
       if (command.mode) prepareMode(command.mode);
+      if (command.target === 'levelSection' && !isPhone()) {
+        openProjectSettings();
+        break;
+      }
       if (command.target) selectObject(null);
       showInspector();
       if (command.target) {
-        const section = el(command.target) || (command.target === 'levelSection' ? el('projectSection') : null);
+        const section = el(command.target);
         if (section) { section.open = true; section.scrollIntoView({ block: 'nearest' }); }
       }
       break;

@@ -406,7 +406,7 @@ describe('свойства поэтажной аналитики', () => {
       await page.click('#propsTabSheets');
       await pickWorkspaceView(page, 'analytics', `analysis:light:${first}`);
       assert.equal(await page.locator('#propsTabMain').getAttribute('aria-selected'), 'true');
-      assert.equal(await page.locator('#projectSection').count(), 0);
+      assert.equal(await page.locator('#propsPanel #unitsSel').count(), 0);
       await page.getByLabel('Карта всех помещений').selectOption('direct');
       await page.click(`#levelBar [data-level="${second}"]`);
       assert.match(await page.innerText('#solarLegend'), /Прямое солнце · все помещения/);
@@ -429,7 +429,10 @@ describe('свойства поэтажной аналитики', () => {
       await page.getByLabel('Карта проходимости', { exact: true }).check();
       assert.equal(await page.evaluate(() => window.__kepler.state.ergo.heat), true);
       await pickWorkspaceView(page, 'plans', `plan:${second}`);
-      assert.ok(await page.locator('#projectSection').isVisible());
+      await page.click('#projectSettingsBtn');
+      assert.ok(await page.locator('#projectSettingsPanel #levelName').isVisible());
+      assert.equal(await page.locator('#levelName').inputValue(),
+        await page.evaluate((id) => window.__kepler.state.project.levels.find((level) => level.id === id).name, second));
       assert.deepEqual(app.errors, []);
     } finally { await app.close(); }
   });

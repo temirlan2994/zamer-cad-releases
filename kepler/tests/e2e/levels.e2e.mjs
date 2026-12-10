@@ -67,7 +67,7 @@ describe('этажи', () => {
     assert.equal((await levels(app.page)).list.length, 1);
     await app.page.click('#levelBar button.add');
     await app.page.keyboard.press('Escape');
-    if (!(await app.page.isVisible('#deleteLevel'))) await app.page.click('#projectSummary'); // секция «Проект»
+    await app.page.click('#projectSettingsBtn');
     await app.page.click('#deleteLevel');
     const s = await levels(app.page);
     assert.equal(s.list.length, 1);
@@ -116,7 +116,7 @@ describe('общие отступы окон в пол', () => {
       const project = window.__kepler.state.project;
       return layoutSignature(project, project.rooms[0]);
     });
-    if (!(await page.isVisible('#tallWindowBottomGap'))) await page.click('#projectSummary');
+    if (!(await page.isVisible('#tallWindowBottomGap'))) await page.click('#projectSettingsBtn');
     await page.fill('#tallWindowBottomGap', '0');
     await page.press('#tallWindowBottomGap', 'Tab');
     await page.fill('#tallWindowTopGap', '200');
@@ -143,6 +143,7 @@ describe('общие отступы окон в пол', () => {
       return layoutSignature(project, project.rooms[0]);
     }), signatureBefore, 'общие отступы инвалидируют готовый вариант авторасстановки');
 
+    await page.click('#projectSettingsClose');
     await page.evaluate(async () => {
       const { selectObject } = await import('./ui/tools.js');
       selectObject({ type: 'opening', id: 'linked-a' });
@@ -157,7 +158,7 @@ describe('общие отступы окон в пол', () => {
       const { selectObject } = await import('./ui/tools.js');
       selectObject(null);
     });
-    if (!(await page.isVisible('#tallWindowBottomGap'))) await page.click('#projectSummary');
+    if (!(await page.isVisible('#tallWindowBottomGap'))) await page.click('#projectSettingsBtn');
     await page.fill('#tallWindowBottomGap', '100');
     await page.press('#tallWindowBottomGap', 'Tab');
     await page.fill('#tallWindowTopGap', '400');
@@ -191,7 +192,7 @@ describe('надстройка комнаты', () => {
       await page.keyboard.press('Control+y');
       assert.equal((await levels(page)).list.length, 2);
       await page.click('#levelBar button:first-child');
-      await page.click('#projectSummary');
+      await page.click('#projectSettingsBtn');
       assert.equal(await page.isChecked('#allLevelWindowGaps'), true);
       await page.fill('#tallWindowTopGap', '240');
       await page.press('#tallWindowTopGap', 'Tab');
@@ -201,6 +202,7 @@ describe('надстройка комнаты', () => {
       await page.fill('#tallWindowTopGap', '320');
       await page.press('#tallWindowTopGap', 'Tab');
       assert.deepEqual(await gaps(), [320, 240]);
+      await page.click('#projectSettingsClose');
       await page.evaluate(async () => {
         const { selectObject } = await import('./ui/tools.js');
         selectObject({ type: 'room', id: window.__kepler.state.project.rooms[0].id });

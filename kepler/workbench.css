@@ -50,6 +50,31 @@
 .topbar .top-actions { flex: none; flex-wrap: nowrap; margin-left: auto; gap: 2px; }
 .topbar .top-actions .icon-btn { padding: 0 6px; }
 .topbar .top-actions #helpBtn { font-size: 16px; }
+.topbar #projectSettingsBtn { margin-left: 6px; border-color: #718278; }
+.topbar #projectSettingsBtn[aria-expanded="true"] { background: #3a4942; border-color: var(--desk-lime); }
+.project-settings-panel {
+  position: fixed; inset: var(--settings-top) var(--settings-right) auto auto; margin: 0; padding: 0;
+  width: min(380px, calc(100vw - 16px)); max-height: calc(100dvh - var(--settings-top) - 8px);
+  overflow: hidden; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-size: 13px;
+}
+.project-settings-panel:popover-open { display: flex; flex-direction: column; }
+.project-settings-panel > header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex: none; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--border);
+}
+.project-settings-panel h2 { margin: 0; font-size: 15px; }
+.project-settings-panel h3 { margin: 14px 0 7px; font-size: 13px; }
+#projectSettingsClose {
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border: 0; background: transparent; color: var(--muted); font-size: 21px;
+}
+#projectSettingsClose:hover { background: var(--surface-2); color: var(--text); }
+#projectSettingsBody { min-height: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 1240px) {
+  .topbar #projectSettingsBtn { margin-left: 0; }
+  .topbar #projectSettingsBtn > span { display: none; }
+}
 .topbar .top-actions .more-btn { display: none; }
 .topbar .top-sep { height: 17px; margin: 0 4px; background: #5c6b62; }
 .topbar #exportBtn { background: var(--desk-lime); color: #1c2d22; font-weight: 700; }
@@ -113,10 +138,17 @@
   .topbar .brand { margin-right: 2px; }
   .topbar .revision-button .account-chip { display: none; }
 }
-@media (min-width: 641px) and (max-width: 885px) {
+@media (min-width: 641px) and (max-width: 920px) {
   .topbar .revision-button > span, .topbar #saveBtn > span { display: none; }
   .topbar .brand .app-version { margin-left: 2px; }
   .topbar .top-sep { margin-inline: 2px; }
+}
+@media (min-width: 641px) and (max-width: 760px) {
+  .topbar .project-name { min-width: 0; }
+  .topbar :is(.project-home, #conceptBtn) > span { display: none; }
+}
+@media (min-width: 641px) and (max-width: 710px) {
+  .topbar { flex-wrap: wrap; }
 }
 @media (max-width: 640px) {
   .topbar {
@@ -127,6 +159,7 @@
   .topbar .project-name { min-width: 0; font-size: 15px; }
   .topbar .top-actions .more-btn { display: inline-flex; font-size: 20px; }
   .topbar .top-actions > button { min-width: 44px; height: 44px; }
+  #projectSettingsClose { width: 44px; height: 44px; }
   .topbar .top-actions #saveBtn { display: none; }
   #projectRoute { border: 0; }
   #projectRoute .project-route-bar { display: none; }

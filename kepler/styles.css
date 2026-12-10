@@ -2574,13 +2574,6 @@ body.mode-roofplan .solar-legend, body.v3-open .solar-legend, body.elevation-ope
 
 /* --- Правая панель: пусто — подсказка и свёрнутая секция «Проект» внизу --- */
 .props-empty .empty-hint { margin: 0 0 8px; }
-.props:has(> .props-body > .project-section) { display: flex; flex-direction: column; }
-.props-body:has(> .project-section) { flex: 1 0 auto; display: flex; flex-direction: column; }
-.project-section { margin-top: auto; padding-top: 6px; border-top: 1px solid var(--border); }
-.project-section > summary { padding: 6px 0; font-weight: 650; font-size: 13px; cursor: pointer; }
-.project-section > summary small { margin-left: 4px; font-weight: 400; font-size: 11.5px; color: var(--muted); }
-.project-section[open] > summary { margin-bottom: 8px; }
-.project-section h3 { margin-top: 12px; }
 /* --- Компьютер и планшет --- */
 @media (min-width: 641px) {
   .workspace {
