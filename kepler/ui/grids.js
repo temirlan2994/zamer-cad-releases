@@ -4,7 +4,7 @@
 // привязки — ui/plan-grids.js.
 //
 // Инструмент: курсор ведёт призрак оси (вертикальная — по движению вдоль x,
-// горизонтальная — вдоль y; Tab — сменить и закрепить), привязка к граням и
+// горизонтальная — вдоль y; R — сменить и закрепить), привязка к граням и
 // углам стен, другим осям, иначе к шагу по зуму; Shift — без привязки; клик —
 // ось с автономером; инструмент остаётся для серии; Esc — выйти.
 //
@@ -31,7 +31,7 @@ import { renderProps, renderToolOptions } from './props.js';
 import { cancelTool, selectObject, setTool } from './tools.js';
 import { requestDraw } from './view.js';
 
-export const GRID_HINT = 'Ось: клик — поставить · Tab — вертикальная/горизонтальная · Shift — без привязки · Esc — выйти';
+export const GRID_HINT = 'Ось: клик — поставить · R — вертикальная/горизонтальная · Shift — без привязки · Esc — выйти';
 
 export const grids = () => state.project?.grids || [];
 export const gridById = (id) => grids().find((g) => g.id === id) || null;
@@ -164,7 +164,7 @@ export function setGridToolKind(kind, lock = true) {
 export function gridToolHover(plan, event) {
   const t = state.tool;
   if (t?.kind !== 'grid') return;
-  // Направление — по движению курсора (в осях дома), пока не закреплено Tab.
+  // Направление — по движению курсора (в осях дома), пока не закреплено клавишей R.
   if (t.last && !t.locked) {
     const k = state.view.scale || 0.1;
     t.acc = { x: t.acc.x * 0.8 + (plan.x - t.last.x) * k, y: t.acc.y * 0.8 + (plan.y - t.last.y) * k };
@@ -203,7 +203,7 @@ export function renderGridToolOptions(body) {
         <option value="x" ${t.gkind === 'x' ? 'selected' : ''}>Вертикальная · 1, 2, 3…</option>
         <option value="y" ${t.gkind === 'y' ? 'selected' : ''}>Горизонтальная · А, Б, В…</option>
       </select></label>
-    <span class="to-note">клик — поставить ось · Tab — сменить · Shift — без привязки</span>`;
+    <span class="to-note">клик — поставить ось · R — сменить · Shift — без привязки</span>`;
   body.querySelector('#toGridKind').addEventListener('change', (e) => setGridToolKind(e.target.value));
 }
 
@@ -314,7 +314,7 @@ export function gridDragEnd(drag) {
   afterChange();
 }
 
-// Клавиши: G — инструмент; Tab — сменить направление; стрелки — сдвиг
+// Клавиши: G — инструмент; R — сменить направление; стрелки — сдвиг
 // выбранной оси. true — клавиша съедена.
 export function handleGridKey(event) {
   const mod = event.ctrlKey || event.metaKey || event.altKey;
@@ -324,7 +324,7 @@ export function handleGridKey(event) {
     import('./toolstrip.js').then((m) => m.renderToolstrip());
     return true;
   }
-  if (isGridTool() && event.key === 'Tab' && !mod) {
+  if (isGridTool() && event.code === 'KeyR' && !mod) {
     setGridToolKind(state.tool.gkind === 'x' ? 'y' : 'x');
     return true;
   }
