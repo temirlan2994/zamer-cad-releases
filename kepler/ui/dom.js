@@ -10,6 +10,17 @@ export function el(id) {
   return document.getElementById(id);
 }
 
+export function scrollHorizontallyOnWheel(event) {
+  // Сохраняем горизонтальную прокрутку трекпадом и масштабирование браузера.
+  if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+  const scroller = event.currentTarget;
+  if (scroller.scrollWidth <= scroller.clientWidth) return;
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroller.clientWidth : 1;
+  const before = scroller.scrollLeft;
+  scroller.scrollLeft += event.deltaY * unit;
+  if (scroller.scrollLeft !== before) event.preventDefault();
+}
+
 export const refs = {
   projectName: el('projectName'),
   roomCards: el('roomCards'),

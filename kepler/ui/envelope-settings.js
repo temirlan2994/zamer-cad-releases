@@ -10,7 +10,7 @@ import { PARAPET_HEIGHT, ROOF_MATERIALS } from '../core/roofs.js';
 import { houseTerrain } from '../core/terrain.js';
 import { deriveEnvelopeStatus } from '../core/envelope-status.js';
 import { analyzeEarthworks } from '../core/earthworks.js';
-import { escapeHtml, toast } from './dom.js';
+import { escapeHtml, scrollHorizontallyOnWheel, toast } from './dom.js';
 import { state } from './state.js';
 import { mutate } from './store.js';
 
@@ -163,6 +163,7 @@ function metersValue(event, min, max, label) {
 
 export function bindEnvelopeSettings(panel, project = state.project) {
   const q = (id) => panel.querySelector(`#${id}`);
+  panel.querySelector('[data-envelope-status-bar]')?.addEventListener('wheel', scrollHorizontallyOnWheel, { passive: false });
   panel.querySelector('.wb-envelope')?.addEventListener('toggle', (event) => { if (state.workbench) state.workbench.envelopeOpen = event.target.open; });
   const set = (fn) => mutate(() => fn(project.envelope));
   panel.querySelectorAll('[data-envelope-tab]').forEach((button) => button.addEventListener('click', () => {
