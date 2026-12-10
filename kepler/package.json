@@ -1,6 +1,6 @@
 {
   "name": "kepler-plan",
-  "version": "0.5.21",
+  "version": "0.5.22",
   "private": true,
   "type": "module",
   "description": "kep•ler 3D — быстрый концепт-планировщик домов (чистый JS + canvas)",

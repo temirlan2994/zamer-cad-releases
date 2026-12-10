@@ -1,3 +1,5 @@
+import { isStructural } from './catalog.js';
+
 // Отображение и освещение вида — у каждого вида свои (как «Свойства вида» в
 // Revit): план каждого этажа, «Участок», «Ландшафт». Хранятся в проекте,
 // project.viewDisplay[viewId], — только отличия от умолчаний; нет записи —
@@ -12,7 +14,7 @@
 //   sunShadow — тень дома по солнцу (инсоляция), когда на участке включено солнце.
 
 export const VIEW_DISPLAY_DEFAULT = Object.freeze({
-  rooms: 'color', shadows: true, light: 'sun', length: 'medium', sunShadow: true, annotations: 'auto',
+  rooms: 'color', shadows: true, light: 'sun', length: 'medium', sunShadow: true, annotations: 'auto', furniture: true,
 });
 
 const CHOICES = {
@@ -21,7 +23,7 @@ const CHOICES = {
   light: ['sun', 'fixed'],
   length: ['short', 'medium', 'long'],
 };
-const FLAGS = ['shadows', 'sunShadow'];
+const FLAGS = ['shadows', 'sunShadow', 'furniture'];
 
 // Множитель длины теней.
 export const SHADOW_LENGTH_K = Object.freeze({ short: 0.6, medium: 1, long: 1.6 });
@@ -44,6 +46,15 @@ export function viewIdOf(project, modeName = 'plan') {
 
 export function viewDisplay(project, viewId) {
   return normalizeViewDisplay(project?.viewDisplay?.[viewId]);
+}
+
+export function planItemsForDisplay(items, furniture) {
+  return furniture ? items : items.filter((item) => item.kind === 'stairs' || isStructural(item.kind));
+}
+
+export function activePlanItems({ project, modeName, analyticalView }) {
+  const id = analyticalView?.id || viewIdOf(project, modeName);
+  return planItemsForDisplay(project?.items || [], modeName !== 'plan' || viewDisplay(project, id).furniture);
 }
 
 // Меняет настройки вида: в проекте остаются только отличия от умолчаний.

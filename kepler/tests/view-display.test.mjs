@@ -2,7 +2,8 @@
 // значений, у каждого вида своё, в проекте — только отличия от умолчаний.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { VIEW_DISPLAY_DEFAULT, normalizeViewDisplay, setViewDisplay, viewDisplay, viewIdOf } from '../core/view-display.js';
+import { activePlanItems, VIEW_DISPLAY_DEFAULT, normalizeViewDisplay, setViewDisplay, viewDisplay, viewIdOf } from '../core/view-display.js';
+import { createItem, createProject, deserializeProject, serializeProject } from '../core/model.js';
 
 test('без записи — умолчания; чужие значения отбрасываются', () => {
   assert.deepEqual(viewDisplay({}, 'plan:L1'), VIEW_DISPLAY_DEFAULT);
@@ -27,6 +28,16 @@ test('вид режима: план — активного этажа, учас�
   assert.equal(viewIdOf(p, 'plan'), 'plan:L2');
   assert.equal(viewIdOf(p, 'site'), 'site');
   assert.equal(viewIdOf(p, 'landscape'), 'landscape');
+});
+
+test('скрытие мебели сохраняется в проекте как свойство вида, конструкции остаются видимыми', () => {
+  const project = createProject('Слои плана');
+  for (const kind of ['table', 'stairs', 'column']) project.items.push(createItem(kind, 1000, 1000, 600, 600));
+  setViewDisplay(project, viewIdOf(project), { furniture: false });
+  const restored = deserializeProject(serializeProject(project));
+  assert.deepEqual(activePlanItems({ project: restored, modeName: 'plan' }).map(({ kind }) => kind), ['stairs', 'column']);
+  assert.equal(viewDisplay(restored, 'plan:another-floor').furniture, true);
+  assert.equal(restored.items.length, 3);
 });
 
 test('presets: hide optional annotations without changing geometry and keep each view independent', async () => {

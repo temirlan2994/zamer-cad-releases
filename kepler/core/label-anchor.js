@@ -51,9 +51,9 @@ function itemBox(item) {
 
 // Препятствия для подписей: мебель и лестницы, створки дверей с дугами,
 // проёмы, помещения (вложенная комната — препятствие для внешней).
-export function labelObstacles(project, walls) {
+export function labelObstacles(project, walls, items = project.items || []) {
   const out = [];
-  for (const item of project.items || []) out.push({ ...itemBox(item), kind: 'item' });
+  for (const item of items) out.push({ ...itemBox(item), kind: 'item' });
   for (const opening of project.openings || []) {
     const placed = openingRect(project, opening, walls);
     if (placed) out.push({ ...placed.rect, kind: 'opening' });
