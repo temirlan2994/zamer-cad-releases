@@ -1,5 +1,5 @@
-// e2e: правая панель — ряд из 5 значков (Свойства, Виды, Листы, ТЭП,
-// Замечания): подпись у активного раздела, у каждого — aria-label, role=tab и
+// e2e: правая панель — Свойства, Виды, Листы, Площади; замечания открываются
+// кнопкой в полосе видов. У вкладок — aria-label, role=tab,
 // мгновенная подсказка только название вкладки, не выходящая за экран;
 // клик переключает панели и aria-selected. «Виды» — дерево видов; настройки
 // вида (поворот — те же команды, что панель ⟲; ландшафт на плане) — во
@@ -15,21 +15,20 @@ const TABS = [
   { id: 'propsTabViews', label: 'Виды', body: '#viewTree' },
   { id: 'propsTabSheets', label: 'Листы', body: '#sheetsList' },
   { id: 'propsTabTep', label: 'Площади', body: '#tepHouse' },
-  { id: 'issuesBtn', label: 'Замечания', body: '#issuesPanel' },
 ];
-const TIPS = ['ptabTip-props', 'ptabTip-views', 'ptabTip-sheets', 'ptabTip-tep', 'ptabTip-issues'];
+const TIPS = ['ptabTip-props', 'ptabTip-views', 'ptabTip-sheets', 'ptabTip-tep'];
 
-describe('правая панель — 5 значков, компьютер 1280', () => {
+describe('правая панель, компьютер 1280', () => {
   let app;
   before(async () => { app = await startApp(); await openSample(app.page); });
   after(async () => { await app?.close(); });
 
-  it('пять вкладок со значками, доступными именами и подписью активного раздела', async () => {
+  it('четыре вкладки со значками, доступными именами и подписью активного раздела', async () => {
     const { page } = app;
     const btns = await page.$$eval('#propsPanel .props-tabs > button', (ns) => ns.map((n) => ({
       id: n.id, title: n.getAttribute('title'), label: n.getAttribute('aria-label'), role: n.getAttribute('role'), selected: n.getAttribute('aria-selected') === 'true',
-      icon: Boolean(n.querySelector('svg, .issues-icon')),
-      text: [...n.querySelectorAll(':scope > :not(.ptab-tip)')].filter((c) => c.offsetParent && !c.classList.contains('issues-icon') && !c.classList.contains('issues-count')).map((c) => c.textContent).join('').trim(),
+      icon: Boolean(n.querySelector('svg')),
+      text: n.querySelector('.ptab-label').offsetParent ? n.querySelector('.ptab-label').textContent : '',
     })));
     assert.deepEqual(btns.map((b) => b.id), TABS.map((t) => t.id));
     for (const [i, b] of btns.entries()) {
@@ -42,7 +41,8 @@ describe('правая панель — 5 значков, компьютер 128
     const row = await page.locator('#propsPanel .props-tabs').boundingBox();
     const boxes = await Promise.all(TABS.map((t) => page.locator(`#${t.id}`).boundingBox()));
     for (const b of boxes) assert.ok(Math.abs(b.y - boxes[0].y) < 1 && b.height <= 44, `в один ряд ${JSON.stringify(b)}`);
-    assert.ok(boxes[4].x + boxes[4].width <= row.x + row.width + 0.5);
+    const last = boxes.at(-1);
+    assert.ok(last.x + last.width <= row.x + row.width + 0.5);
   });
 
   it('подсказка — сразу при наведении, в экране, «название · что делает»', async () => {
@@ -73,9 +73,44 @@ describe('правая панель — 5 значков, компьютер 128
         assert.equal(await page.getAttribute(`#${o.id}`, 'aria-selected'), String(o.id === t.id), `${t.id}: ${o.id}`);
       }
       assert.equal(await page.isVisible(t.body), true, `${t.id}: ${t.body}`);
-      assert.match(await page.$eval(`#${t.id}`, (n) => n.className), t.id === 'issuesBtn' ? /issues-btn/ : /\bactive\b/);
+      assert.match(await page.$eval(`#${t.id}`, (n) => n.className), /\bactive\b/);
     }
     assert.deepEqual(app.errors, []);
+  });
+
+  it('кнопка «Замечания» справа от «Отображения» и вровень с границей панели', async () => {
+    const { page } = app;
+    const button = page.locator('#workspaceViews .wv-view-settings #viewAppearanceToggle + #issuesBtn');
+    const inspector = page.locator('#propsPanel');
+    const viewport = page.viewportSize();
+    try {
+      for (const width of [viewport.width, 780]) {
+        await page.setViewportSize({ ...viewport, width });
+        const [display, issues, panel] = await Promise.all([
+          page.locator('#viewAppearanceToggle').boundingBox(),
+          button.boundingBox(),
+          inspector.boundingBox(),
+        ]);
+        assert.equal(Math.round(issues.x + issues.width), Math.round(panel.x));
+        assert.equal(issues.y, display.y);
+        assert.ok(issues.x - display.x - display.width > 0);
+      }
+    } finally {
+      await page.setViewportSize(viewport);
+    }
+
+    await button.hover();
+    assert.equal(await page.locator('#issuesTip').isVisible(), true);
+    await page.click('#propsTabTep');
+    await button.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await button.getAttribute('aria-expanded'), 'true');
+    assert.equal(await inspector.locator('#issuesPanel').isVisible(), true);
+    assert.equal(await inspector.locator('#propsBody').isVisible(), false);
+    await page.keyboard.press('Escape');
+    assert.equal(await button.getAttribute('aria-expanded'), 'false');
+    assert.equal(await inspector.locator('#issuesPanel').isVisible(), false);
+    assert.equal(await page.getAttribute('#propsTabTep', 'aria-selected'), 'true');
   });
 
   it('«Свойства» вида: кнопка поворота открывает настройки вида', async () => {

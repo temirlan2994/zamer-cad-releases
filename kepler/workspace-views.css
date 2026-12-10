@@ -1,7 +1,8 @@
 #workspaceViews {
   --view-red: color-mix(in srgb, var(--danger) 72%, var(--text));
+  --wv-gutter: clamp(8px, 1.5vw, 24px);
   position: relative; z-index: 54; display: flex; align-items: center; flex: none;
-  gap: 10px; min-width: 0; padding: 4px clamp(8px, 1.5vw, 24px);
+  gap: 10px; min-width: 0; padding: 4px var(--wv-gutter);
   background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border);
 }
 .wv-close {
@@ -19,7 +20,10 @@
 }
 .wv-catalog { flex: none; }
 #workspaceViews .wv-chevron { width: 12px; height: 12px; }
-.wv-view-settings { display:flex; align-items:center; gap:6px; flex:none; margin-left:auto; margin-right:284px; }
+.wv-view-settings {
+  display: flex; align-items: center; gap: 6px; flex: none;
+  margin-left: auto; margin-right: calc(var(--props-width) - var(--wv-gutter));
+}
 .wv-view-settings:not(:has(button:not([hidden]))) { display:none; }
 .wv-display {
   display:inline-flex; align-items:center; gap:7px; flex:none;
@@ -27,6 +31,14 @@
   background:var(--surface); color:var(--text); font:600 13px/1.2 system-ui,sans-serif; cursor:pointer;
 }
 .wv-display:hover, .wv-display[aria-expanded="true"] { background:var(--surface-2); border-color:var(--accent); }
+.wv-view-settings .issues-btn {
+  position: relative; inset: auto; z-index: auto; justify-content: center;
+  height: 34px; min-width: 34px; padding: 0 8px; border-radius: 9px; box-shadow: none;
+}
+.wv-view-settings .issues-btn.warn { background: var(--surface); border-color: var(--border); }
+.wv-view-settings .issues-btn:is(:hover, [aria-expanded="true"]) { background: var(--surface-2); border-color: var(--accent); }
+.wv-view-settings .issues-btn .ptab-tip { left: auto; right: 0; white-space: nowrap; }
+.wv-view-settings .issues-btn:is(:hover, :focus-visible) .ptab-tip { display: block; }
 .view-display-menu {
   position:fixed; inset:auto; margin:0; width:300px; max-width:calc(100vw - 16px); max-height:calc(100dvh - 120px);
   padding:12px; overflow-y:auto; border:1px solid var(--border); border-radius:12px;
@@ -60,7 +72,6 @@
 .views-compact-options .views-setting-icon { width:23px; height:20px; }
 .views-shadow-length > label { display:inline-flex; align-items:center; gap:4px; }
 .views-shadow-length .views-setting-icon { width:23px; height:20px; }
-@media (min-width:641px) and (max-width:860px) { .wv-view-settings { margin-right:220px; } }
 @media (max-width:640px) {
   .wv-view-settings { margin-right:0; gap:4px; }
   .wv-display { min-height:40px; padding:0 8px; }

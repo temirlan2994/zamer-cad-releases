@@ -393,6 +393,12 @@ export function bindWorkbench() {
   const viewbar = document.createElement('div'); viewbar.id = 'workbenchViewBar';
   viewbar.innerHTML = '<button type="button" id="wbToolsToggle" aria-controls="workbenchPanel" aria-expanded="true">☰ Инструменты</button><span class="wb-view-label">Вид</span><button type="button" id="wbPlanView" aria-pressed="true">План</button><button type="button" id="wbModelView" aria-pressed="false">3D</button><label class="sr-only" for="wbLevelSelect">Этаж представления</label><select id="wbLevelSelect"></select><span id="wbViewTitle"></span><button type="button" id="wbInspectorToggle" aria-controls="propsPanel" aria-expanded="true">Свойства</button>';
   document.querySelector('.view-navigation').prepend(viewbar);
+  el('issuesBtn').addEventListener('click', () => {
+    if (isPhone() || el('issuesPanel').hidden) return;
+    wb.inspectorOpen = true;
+    if (innerWidth < 1100) wb.leftOpen = false;
+    sync();
+  });
   el('wbPlanView').addEventListener('click', () => { closeTasks(); closeAnalyticalView({ restoreFocus: false }); openView(wb.workspace === 'site' ? (state.modeName === 'landscape' ? 'landscape' : 'site') : `plan:${state.project.activeLevel}`); });
   el('wbModelView').addEventListener('click', () => { closeTasks(); openView('3d'); });
   el('wbLevelSelect').addEventListener('change', (event) => {
