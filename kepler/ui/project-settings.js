@@ -5,6 +5,7 @@ import { setWallDefaults } from '../core/wall-thickness.js';
 import { WALL_T_MAX, WALL_T_MIN, wallClassThickness } from '../core/walls.js';
 import { el, escapeHtml, toast } from './dom.js';
 import { PROJECT_REPLACED_EVENT } from './files.js';
+import { lengthAttributes, lengthScale, lengthUnit, lengthValue } from './length-units.js';
 import { deleteLevel } from './levels.js';
 import { isPhone } from './mobile.js';
 import { bindBuildingRotation, buildingRotationField } from './props-site.js';
@@ -14,25 +15,10 @@ import { mutate, PROJECT_CHANGE_EVENT } from './store.js';
 const rotationId = 'projectBuildingRot';
 let renderedLevel;
 
-const projectUnits = () => state.project.settings.units === 'm' ? 'm' : 'mm';
-const lengthScale = () => projectUnits() === 'm' ? 1000 : 1;
-const lengthUnit = () => projectUnits() === 'm' ? 'м' : 'мм';
-const lengthUnitHtml = () => `<span class="project-length-unit">${lengthUnit()}</span>`;
-
-function lengthValue(mm, scale) {
-  const value = Math.round(mm);
-  return scale === 1 ? String(value) : (value / scale).toFixed(value % 10 === 0 ? 2 : 3);
-}
-
-function lengthAttributes(mm, scale, { step = 10, min, max } = {}) {
-  return `type="number" inputmode="${scale === 1 ? 'numeric' : 'decimal'}" step="${step / scale}"`
-    + (min === undefined ? '' : ` min="${min / scale}"`)
-    + (max === undefined ? '' : ` max="${max / scale}"`)
-    + ` value="${lengthValue(mm, scale)}"`;
-}
+const lengthUnitHtml = (scale) => `<span class="project-length-unit">${lengthUnit(scale)}</span>`;
 
 function readLength(input, fallback) {
-  const value = input.valueAsNumber * lengthScale();
+  const value = input.valueAsNumber * lengthScale(state.project);
   return Math.round(value || fallback);
 }
 
@@ -53,8 +39,8 @@ function tallWindowDimensions(level) {
 
 export function levelSettingsHtml(level) {
   const project = state.project;
-  const scale = lengthScale();
-  const unit = lengthUnitHtml();
+  const scale = lengthScale(project);
+  const unit = lengthUnitHtml(scale);
   const { bottom, height, top } = tallWindowDimensions(level);
   const linked = (level.openings || []).filter((opening) => opening.kind === 'window' && opening.heightMode === 'level').length;
   return `<div class="prop-block">
@@ -81,7 +67,7 @@ export function levelSettingsHtml(level) {
       <label class="prop-field"><span>Сверху, ${unit}</span>
         <input id="tallWindowTopGap" ${lengthAttributes(top, scale, { min: 0 })}></label>
     </div>
-    <div class="prop-row" id="tallWindowComputedHeight"><span>Общая высота</span><strong>${lengthValue(height, scale).replace('.', ',')} ${lengthUnit()}${linked ? ` · ${windowCountLabel(linked)}` : ''}</strong></div>
+    <div class="prop-row" id="tallWindowComputedHeight"><span>Общая высота</span><strong>${lengthValue(height, scale).replace('.', ',')} ${lengthUnit(scale)}${linked ? ` · ${windowCountLabel(linked)}` : ''}</strong></div>
     ${project.levels.length > 1 ? '<button type="button" id="deleteLevel" class="danger">Удалить этаж</button>' : ''}
   </div>`;
 }
@@ -142,8 +128,7 @@ export function bindLevelSettings(panel, level, refresh) {
 function renderProjectSettings() {
   const body = el('projectSettingsBody');
   const { project } = state;
-  const units = projectUnits();
-  const scale = lengthScale();
+  const scale = lengthScale(project);
   const level = activeLevel(project);
   const hasSite = Boolean(project.site?.boundary?.length || project.site?.underlay);
   const showLevel = !isPhone();
@@ -155,12 +140,12 @@ function renderProjectSettings() {
       <div class="project-units-row">
         <span id="projectUnitsLabel"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 8h20v8H2zM6 8v4m4-4v2m4-2v4m4-4v2"/></svg>Размеры на плане</span>
         <div class="seg" id="unitsSel" role="radiogroup" aria-labelledby="projectUnitsLabel">
-          <label class="seg-opt"><input type="radio" name="projectUnits" value="m" ${units === 'm' ? 'checked' : ''}><span>м</span></label>
-          <label class="seg-opt"><input type="radio" name="projectUnits" value="mm" ${units === 'mm' ? 'checked' : ''}><span>мм</span></label>
+          <label class="seg-opt"><input type="radio" name="projectUnits" value="m" ${scale === 1000 ? 'checked' : ''}><span>м</span></label>
+          <label class="seg-opt"><input type="radio" name="projectUnits" value="mm" ${scale === 1 ? 'checked' : ''}><span>мм</span></label>
         </div>
       </div>
     </div>
-    <h3>Стены по умолчанию, ${lengthUnitHtml()}</h3>
+    <h3>Стены по умолчанию, ${lengthUnitHtml(scale)}</h3>
     <div class="prop-block">
       <div class="prop-grid">
         ${[['exterior', 'defExterior', 'Наружные'], ['bearing', 'defBearing', 'Несущие'], ['partition', 'defPartition', 'Перегородки']].map(([key, id, label]) => `
@@ -185,7 +170,7 @@ function renderProjectSettings() {
       }
     });
     for (const label of body.querySelectorAll('.project-length-unit')) {
-      label.textContent = lengthUnit();
+      label.textContent = lengthUnit(scale);
     }
     if (showLevel) {
       body.querySelector('#tallWindowComputedHeight strong').textContent =
