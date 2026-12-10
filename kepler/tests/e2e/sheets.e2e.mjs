@@ -58,7 +58,10 @@ describe('листы и экспликация', () => {
     await page.getByRole('tab', { name: 'Листы', exact: true }).click();
     const sheet = page.getByRole('option').filter({ hasText: 'План: 1 этаж' });
     await sheet.locator('.sheets-name').click();
-    await downloadOne(page.getByRole('button', { name: 'PDF выбранного листа' }));
+    await page.getByRole('tab', { name: 'Свойства', exact: true }).click();
+    assert.equal(await page.locator('#sheetView').isVisible(), false);
+    await downloadOne(page.locator('#sheetPropPdfOne'));
+    await page.getByRole('tab', { name: 'Листы', exact: true }).click();
     await sheet.getByRole('button', { name: 'Открыть' }).click();
     assert.equal(await page.locator('#projectRoute').isVisible(), false, 'палитра не перекрывает лист');
     await downloadOne(page.getByRole('button', { name: 'Скачать PDF этого листа' }));
