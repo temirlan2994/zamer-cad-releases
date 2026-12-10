@@ -169,6 +169,53 @@ describe('общие отступы окон в пол', () => {
     assert.deepEqual(values.custom, { sill: 700, height: 1600, mode: 'custom' });
     assert.deepEqual(app.errors, []);
   });
+
+  it('единицы плана переводят все поля настроек и числовые ограничения', async () => {
+    const { page } = app;
+    const fields = [
+      'defExterior', 'defBearing', 'defPartition', 'levelElev', 'levelHeight',
+      'levelCeiling', 'slabThickness', 'tallWindowBottomGap', 'tallWindowTopGap',
+    ];
+    const units = page.locator('#unitsSel');
+    const mm = units.getByText('мм', { exact: true });
+    const dimensions = () => page.evaluate((ids) => ids.map((id) => Number(document.getElementById(id).value)), fields);
+    const initial = await dimensions();
+
+    await units.getByText('м', { exact: true }).click();
+    assert.deepEqual(await dimensions(), initial.map((value) => value / 1000));
+    assert.ok((await page.locator('#projectSettingsBody .project-length-unit').allTextContents()).every((unit) => unit === 'м'));
+    assert.match(await page.textContent('#tallWindowComputedHeight'), /2,50 м · 1 окно/);
+    assert.equal(await page.getAttribute('#slabThickness', 'min'), '0.12');
+    assert.equal(await page.getAttribute('#slabThickness', 'step'), '0.05');
+
+    await page.fill('#defExterior', '0.315');
+    await page.press('#defExterior', 'Tab');
+    await page.fill('#levelElev', '-0.075');
+    await page.press('#levelElev', 'Tab');
+    await page.fill('#levelHeight', '3.25');
+    await page.press('#levelHeight', 'Tab');
+    await page.fill('#slabThickness', '0.18');
+    await page.press('#slabThickness', 'Tab');
+    await page.fill('#tallWindowBottomGap', '0.125');
+    await mm.click(); // Сначала сохраняется введённый отступ в метрах, затем переключаются поля.
+
+    assert.equal(await units.locator('input:checked').inputValue(), 'mm');
+    assert.ok((await page.locator('#projectSettingsBody .project-length-unit').allTextContents()).every((unit) => unit === 'мм'));
+    assert.equal(await page.getAttribute('#slabThickness', 'min'), '120');
+    assert.equal(await page.getAttribute('#slabThickness', 'step'), '50');
+    assert.deepEqual(await dimensions(), [315, initial[1], initial[2], -75, 3250, 3070, 180, 125, 400]);
+    assert.match(await page.textContent('#tallWindowComputedHeight'), /2725 мм · 1 окно/);
+    await page.fill('#tallWindowTopGap', '450');
+    await page.press('#tallWindowTopGap', 'Tab');
+    assert.match(await page.textContent('#tallWindowComputedHeight'), /2675 мм · 1 окно/);
+    assert.deepEqual(await page.evaluate(() => {
+      const project = window.__kepler.state.project;
+      const level = project.levels[0];
+      return [project.settings.exterior, level.elevation, level.height, level.slabThickness,
+        level.tallWindowBottomOffset, level.tallWindowTopOffset];
+    }), [315, -75, 3250, 180, 125, 450]);
+    assert.deepEqual(app.errors, []);
+  });
 });
 
 describe('надстройка комнаты', () => {
@@ -239,7 +286,7 @@ describe('этажи на телефоне', () => {
       assert.equal(await page.evaluate(() => document.activeElement.id), 'levelSummary');
       await page.fill('#levelName', 'Мансарда');
       await page.press('#levelName', 'Tab');
-      await page.fill('#levelHeight', '3.6');
+      await page.fill('#levelHeight', '3600');
       await page.press('#levelHeight', 'Tab');
       await page.waitForFunction(() => window.__kepler.state.project.levels.at(-1).height === 3600);
       await page.fill('#tallWindowBottomGap', '80');

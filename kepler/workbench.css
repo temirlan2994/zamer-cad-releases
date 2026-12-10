@@ -71,6 +71,18 @@
 }
 #projectSettingsClose:hover { background: var(--surface-2); color: var(--text); }
 #projectSettingsBody { min-height: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
+.project-units-row, #projectUnitsLabel { display: flex; align-items: center; gap: 8px; }
+.project-units-row { justify-content: space-between; }
+#projectUnitsLabel .ui-icon { color: var(--desk-accent); }
+.project-units-row .seg { flex: none; margin: 0; background: var(--surface); }
+.project-units-row .seg-opt { display: grid; place-items: center; min-width: 42px; min-height: 29px; }
+.project-units-row .seg-opt:has(:checked) {
+  background: color-mix(in srgb, var(--desk-accent) 14%, var(--surface));
+  color: var(--desk-accent); font-weight: 600;
+}
+@media (max-width: 640px) {
+  .project-units-row .seg-opt { min-height: 44px; }
+}
 @media (max-width: 1240px) {
   .topbar #projectSettingsBtn { margin-left: 0; }
   .topbar #projectSettingsBtn > span { display: none; }
