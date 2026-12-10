@@ -32,13 +32,51 @@ const CONTENTS = {
 };
 const ORIENT = { landscape: 'альбомная', portrait: 'книжная' };
 
+window.addEventListener('resize', () => document.querySelector('#sheetsExportMenu:popover-open')?.hidePopover());
+
+function bindSheetsExport(panel) {
+  const trigger = panel.querySelector('#sheetsExportBtn');
+  const menu = panel.querySelector('#sheetsExportMenu');
+  menu.addEventListener('beforetoggle', (event) => {
+    const open = event.newState === 'open';
+    trigger.setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    const rect = trigger.getBoundingClientRect();
+    menu.style.left = `${rect.left}px`;
+    menu.style.bottom = `${innerHeight - rect.top + 6}px`;
+    menu.style.width = `${rect.width}px`;
+    menu.style.maxHeight = `${Math.max(0, rect.top - 14)}px`;
+  });
+  trigger.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+  });
+  menu.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    menu.hidePopover();
+    trigger.focus({ preventScroll: true });
+  });
+  menu.querySelector('#sheetsPdfBtn').addEventListener('click', () => {
+    menu.hidePopover();
+    handleExport('sheet-pdf');
+  });
+  menu.querySelector('#sheetsPngBtn').addEventListener('click', () => {
+    menu.hidePopover();
+    if (state.sheetSel) downloadSheetPng(state.sheetSel);
+    else handleExport('sheet-png');
+  });
+}
+
 export function renderSheetsPanel(panel) {
   const project = state.project;
   const specs = sheetList(project);
   if (state.sheetSel && !findSheet(state.sheetSel, specs)) state.sheetSel = null;
   const selected = state.sheetSel;
   const autoOn = project.sheetsAuto !== false;
+  const scrollTop = panel.querySelector('.sheets-content')?.scrollTop || 0;
   panel.innerHTML = `
+    <div class="sheets-content">
     <h2>Листы</h2>
     <p class="subtitle">Альбом с рамкой и штампом. Клик — выбрать, двойной клик — открыть лист. На свой лист виды перетаскиваются из «Видов».</p>
     <div class="prop-actions sheets-top">
@@ -58,17 +96,31 @@ export function renderSheetsPanel(panel) {
   }).join('')}
     </ol>` : `
     <p class="empty-hint" id="sheetsEmpty">Листов нет: «+ Лист» — свой лист; автолисты появятся, когда будут комнаты на этаже или граница участка.</p>`}
-    <div class="prop-actions">
-      <button type="button" class="primary" id="sheetsPdfBtn" ${specs.length ? '' : 'disabled'}>PDF всего альбома</button>
-      <button type="button" id="sheetsPdfSelected" ${selected ? '' : 'hidden'}>PDF выбранного листа</button>
-      <button type="button" id="sheetsPngBtn" ${specs.length ? '' : 'disabled'}>${selected ? 'PNG — выбранный лист' : `PNG — лист текущего ${state.modeName === 'plan' ? 'этажа' : 'генплана'}`}</button>
-    </div>
     <h3>Оформление</h3>
     <div class="prop-block">
       <label class="check-row"><input type="checkbox" id="sheetsAuto" ${autoOn ? 'checked' : ''}><span>Автолисты: генплан, разрезы участка, планы этажей</span></label>
       <label class="check-row"><input type="checkbox" id="sheetsLsScreen" ${sheetStylePref() === 'screen' ? 'checked' : ''}><span>Генплан на листе — как на экране (иначе «Чертёж»)</span></label>
       <p class="hint">Разрезы на лист отмечаются в режиме «Ландшафт» (сводка → «Разрезы»). Ландшафт под планом этажа на лист не выводится.</p>
-    </div>`;
+    </div>
+    </div>
+    <footer class="sheets-export">
+      <button type="button" class="primary" id="sheetsExportBtn" popovertarget="sheetsExportMenu" aria-controls="sheetsExportMenu" aria-expanded="false" ${specs.length ? '' : 'disabled'}>
+        Экспорт
+        <svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 7.5 3-3 3 3"/></svg>
+      </button>
+      <div class="sheets-export-menu" id="sheetsExportMenu" popover="auto" role="group" aria-label="Формат экспорта листов">
+        <button type="button" id="sheetsPdfBtn" aria-label="PDF всего альбома" autofocus>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5M8 12h8m-8 4h6"/></svg>
+          <span><strong>PDF</strong><small>Весь альбом</small></span>
+        </button>
+        <button type="button" id="sheetsPngBtn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m3 17 5-4 3 3 5-5 5 5"/></svg>
+          <span><strong>PNG</strong><small id="sheetsPngScope">${selected ? 'Выбранный лист' : state.modeName === 'plan' ? 'Лист текущего этажа' : 'Лист генплана'}</small></span>
+        </button>
+      </div>
+    </footer>`;
+  panel.querySelector('.sheets-content').scrollTop = scrollTop;
+  bindSheetsExport(panel);
   panel.querySelectorAll('[data-sheet]').forEach((li) => {
     const key = li.dataset.sheet;
     li.addEventListener('click', (e) => {
@@ -81,9 +133,7 @@ export function renderSheetsPanel(panel) {
         if(state.workbench) n.querySelector('[data-sheet-select]')?.setAttribute('aria-pressed',String(on));
         else n.setAttribute('aria-selected', String(on));
       });
-      const png = panel.querySelector('#sheetsPngBtn');
-      if (png) png.textContent = 'PNG — выбранный лист';
-      panel.querySelector('#sheetsPdfSelected').hidden = false;
+      panel.querySelector('#sheetsPngScope').textContent = 'Выбранный лист';
     });
     li.addEventListener('dblclick', (e) => {
       if (e.target.closest('[data-sheet-open], [data-sheet-del]')) return;
@@ -99,12 +149,6 @@ export function renderSheetsPanel(panel) {
   }));
   panel.querySelectorAll('[data-sheet-del]').forEach((b) => b.addEventListener('click', () => deleteUserSheet(b.dataset.sheetDel)));
   panel.querySelector('#sheetsAddBtn').addEventListener('click', () => { const sheet = addUserSheet(); if (state.workbench && sheet) openSheet(`user:${sheet.id}`); });
-  panel.querySelector('#sheetsPdfBtn')?.addEventListener('click', () => handleExport('sheet-pdf'));
-  panel.querySelector('#sheetsPdfSelected').addEventListener('click', () => downloadSheetPdf(state.sheetSel));
-  panel.querySelector('#sheetsPngBtn')?.addEventListener('click', () => {
-    if (state.sheetSel) downloadSheetPng(state.sheetSel);
-    else handleExport('sheet-png');
-  });
   panel.querySelector('#sheetsAuto').addEventListener('change', (e) => {
     const on = e.target.checked;
     if (!on && state.sheetOpen && !state.sheetOpen.startsWith('user:')) closeSheet();

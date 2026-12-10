@@ -149,7 +149,7 @@ describe('правая панель, компьютер 1280', () => {
     assert.deepEqual(app.errors, []);
   });
 
-  it('«Листы»: список, лист на холсте, PDF', async () => {
+  it('«Листы»: открытие на холсте и экспорт PDF и PNG из нижнего меню', async () => {
     const { page } = app;
     await page.click('#propsTabSheets');
     const names = await page.$$eval('#sheetsList .sheets-name', (ns) => ns.map((n) => n.textContent));
@@ -159,9 +159,46 @@ describe('правая панель, компьютер 1280', () => {
     assert.equal(await page.$eval('#sheetViewImg', (n) => n.naturalWidth), 2480);
     await page.keyboard.press('Escape');
     assert.equal(await page.isHidden('#sheetView'), true);
+    const trigger = page.locator('#sheetsExportBtn');
+    const menu = page.locator('#sheetsExportMenu');
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ ...viewport, height: 420 });
+    try {
+      const panel = await page.locator('#propsPanel').boundingBox();
+      const initial = await trigger.boundingBox();
+      assert.ok(panel.y + panel.height - initial.y - initial.height <= 14);
+      const scrollTop = await page.locator('.sheets-content').evaluate((content) => {
+        content.scrollTop = content.scrollHeight;
+        return content.scrollTop;
+      });
+      assert.ok(scrollTop > 0);
+      assert.equal((await trigger.boundingBox()).y, initial.y);
+    } finally {
+      await page.setViewportSize(viewport);
+    }
+    assert.equal(await menu.isVisible(), false);
+    await trigger.press('Enter');
+    await menu.waitFor();
+    const [buttonBox, menuBox] = await Promise.all([trigger.boundingBox(), menu.boundingBox()]);
+    assert.ok(menuBox.y + menuBox.height < buttonBox.y, 'форматы раскрываются над кнопкой');
+    assert.equal(await menu.getByRole('button').count(), 2);
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.isVisible(), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'sheetsExportBtn');
+
+    await trigger.click();
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#sheetsPdfBtn')]);
     assert.match(dl.suggestedFilename(), /\.pdf$/);
     assert.match((await readFile(await dl.path())).toString('latin1'), /\/Count 2/);
+
+    await trigger.click();
+    assert.equal(await page.locator('#sheetsPngScope').textContent(), 'Лист текущего этажа');
+    const [png] = await Promise.all([page.waitForEvent('download'), page.click('#sheetsPngBtn')]);
+    assert.match(png.suggestedFilename(), /\.png$/);
+    const image = await readFile(await png.path());
+    assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.equal(image.readUInt32BE(16), 2480);
+    assert.equal(await menu.isVisible(), false);
     assert.deepEqual(app.errors, []);
   });
 });
@@ -179,7 +216,11 @@ describe('правая панель — телефон 390', () => {
     assert.equal(await page.$eval('#issuesBtn', (n) => Boolean(n.closest('.canvas-wrap'))), true);
     await page.tap('#mobileBar [data-sheet="sheets"]');
     await page.waitForTimeout(300);
+    await page.tap('#sheetsExportBtn');
     assert.equal(await page.isVisible('#sheetsPdfBtn'), true);
+    assert.equal(await page.isVisible('#sheetsPngBtn'), true);
+    await page.tap('#sheetsExportBtn');
+    assert.equal(await page.isVisible('#sheetsExportMenu'), false);
     await page.tap('#mobileBar [data-sheet="sheets"]');
     // 0.4.5: этап «Объём» открывается из палитры этапов внизу, а не вкладкой в окне аналитики.
     await openRouteView(page, 'envelope', { mobile: true });
